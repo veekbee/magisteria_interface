@@ -97,6 +97,19 @@ assets/fixture/fixture_client.bin
 !/assets/dressing/da6-compact/PIN
 !/assets/dressing/da6-compact/.gdignore
 
+# THE CATALOGUE CONTRACT: fetched, verified against the digest in the manifest,
+# and NEVER committed -- §25 backlog 765, decision 2177 (c). The reason is not
+# size: a second copy in this tree would have no digest binding it to a
+# dressing, and it is the copy the suite would pass against, which is the
+# control-that-cannot-fail defect in its purest form.
+#
+# THE PATTERN NAMES THE FILE AND NOT THE DIRECTORY, deliberately and unlike the
+# three blocks around it. `assets/dressing/` is not a directory of fetched bytes:
+# it HOLDS the per-dressing directories and their pins, so `/assets/dressing/**`
+# would take `da6-compact/PIN` and the new `assets/dressing/PIN` with it. One
+# file is ignored here because one file is fetched here.
+/assets/dressing/catalogue_contract.json
+
 # §25 backlog 730's reference: the humans lane's own fold of DA-6 compact at the
 # declared four years, and the renderer's palette (decision 2129, owner ruling
 # 2130). FETCHED AND NEVER COMMITTED, on the same footing as the dressing's own

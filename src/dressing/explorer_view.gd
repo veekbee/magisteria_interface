@@ -460,11 +460,54 @@ func _draw() -> void:
         var keys: Array = []
         for t in f.get("tiles", []):
             keys.append(DressingFold.tile_key(t))
+        # ⚠ A DETERMINISTIC ANCHOR FOR THE LABEL BELOW, AND NOT "WHICHEVER TILE
+        # CAME LAST". The topmost-then-leftmost drawn tile is the same tile on
+        # every redraw and at every zoom, so the string does not hop between
+        # tiles as the view moves. `outline_keys` returns a subset in its own
+        # order, which is not an order this view may rely on.
+        var label_at := Vector2.ZERO
+        var anchored := false
         for k in DressingDraw.outline_keys(keys, _centres):
             var c := _centres.centre_of(str(k))
             var p := _to_screen(c[0], c[1])
+            if not anchored or p.y < label_at.y or (p.y == label_at.y and p.x < label_at.x):
+                label_at = p
+                anchored = true
             draw_rect(Rect2(p - Vector2(side, side) * 0.5, Vector2(side, side)), edge, false,
                     maxf(side * 0.18, 1.0))
+        # §25 backlog 765, DECISION 2177 (a): a feature whose type the contract
+        # does not name is drawn as its recorded tiles **with the type's string
+        # on it**, and no placement of that type is offered.
+        #
+        # ⚠ THE HUD LINE IS NOT THIS, WHICH IS WHY THIS EXISTS. The line at the
+        # screen edge lists the unnamed types collectively; it does not tell the
+        # owner WHICH outline on the map is the unnamed one, and 2177 (a) exists
+        # because *the owner is the one who has to see it* -- a type in the
+        # artefacts and not in the contract is a defect on the producer's side.
+        # I had counted the collective line as satisfying this and it does not.
+        #
+        # ONLY UNNAMED TYPES ARE LABELLED, AND THAT IS THIS LANE'S READING: a
+        # string on every feature would bury the one signal 2177 (a) asks for.
+        # Flagged in the hand-back; the manager agreed, and design reading it
+        # otherwise is a one-line change here.
+        #
+        # ⚠ ASKED OF THE CONTRACT DIRECTLY, AND **NOT** OF `_types_unnamed`,
+        # BECAUSE THOSE TWO CAN DISAGREE ABOUT WHICH ROWS THEY DESCRIBE. The
+        # cached set is built by `_refresh_unnamed_types` from
+        # `_observed_types()`, which picks its rows on
+        # `_session_features.size() > 0`; THIS loop picks its rows on
+        # `in_session`. The two conditions are not the same one, so a session
+        # that is loaded but holds no features -- or stale session rows under a
+        # session no longer present -- would have the cache describing one
+        # collection while the map draws the other, and the label would land on
+        # the wrong feature or not at all. Asking per feature cannot drift from
+        # what is being drawn, because it IS what is being drawn. The cache
+        # keeps its own job, the collective HUD line.
+        var ftype := str(f.get("type", ""))
+        if anchored and ftype != "" and _contract != null and _contract.present \
+                and not _contract.names(ftype):
+            _text(label_at + Vector2(side * 0.5 + 4.0, -side * 0.5 - 4.0),
+                    ftype, Color(0.8, 0.1, 0.6))
 
     # ⚠ A ROUTE IS DRAWN FROM ITS LAID TILES, NOT ITS GEOMETRY (§25 backlog 755:
     # *a route as its laid tiles from the session's regenerated rows -- the client
@@ -648,9 +691,15 @@ func _chrome(vp: Vector2) -> void:
                 % ", ".join(PackedStringArray(_unknown_routes.keys())),
                 Color(0.8, 0.1, 0.6))
         line_y += 18.0
-    # §25 backlog 765. ⚠ NAMED, NOT HIDDEN -- INTERIM PENDING §25 BACKLOG 768.
-    # The type stays in the offer and the placement is refused at Enter with the
-    # reason; design has not ruled between naming, hiding and offering freely.
+    # §25 backlog 765, DECISION 2177 (a): NAMED, NOT HIDDEN, AND NOT OFFERED.
+    # The type is removed from the tool's offer (`_types_offered`), the feature
+    # stays drawn and carries its type's string on the map, and
+    # `CatalogueContract.refusal_for` guards the write behind both.
+    #
+    # ⚠ THIS LINE IS THE COLLECTIVE LIST AND IS NOT THE RULING'S REQUIREMENT.
+    # It answers "are there unnamed types at all"; the string drawn on the
+    # feature answers "which one is it", which is what 2177 (a) asks for. Do not
+    # delete the per-feature label as redundant with this line -- it is not.
     if not _types_unnamed.is_empty():
         _text(Vector2(20, line_y), "feature types the catalogue contract does not name: %s"
                 % ", ".join(PackedStringArray(_types_unnamed.keys())),
@@ -863,38 +912,50 @@ func _tool_choices() -> Array:
 ## The observed feature types this tool should offer for the year a pin would
 ## carry — §25 backlog 765's `available_from` half, decision 2168.
 ##
-## THREE CASES, AND ONLY ONE OF THEM REMOVES ANYTHING FROM THE OFFER:
-##   * the contract names the type and it is available by the pin's year —
+## FOUR CASES NOW, AND THREE OF THEM REMOVE SOMETHING FROM THE OFFER:
+##   * the contract names the type and the pin's year is within both bounds —
 ##     offered, which is the point of the row;
-##   * the contract names it and it is NOT yet available — REMOVED, which is the
-##     defect §25 backlog 755 left open (*feature types offered unfiltered by
-##     year*), where the owner drew a placement the session then refused;
-##   * the contract does not name it — STILL OFFERED, and named on screen.
+##   * named and NOT YET available — REMOVED, which is the defect §25 backlog
+##     755 left open (*feature types offered unfiltered by year*), where the
+##     owner drew a placement the session then refused;
+##   * named and RETIRED (`available_to` passed) — REMOVED, decision 2177 (b).
+##     **Null on every row today, so this case removes nothing from any real
+##     contract and only a fixture exercises it;**
+##   * the contract does not name it — REMOVED FROM THE OFFER, decision
+##     2177 (a), while the feature itself stays drawn and carries its type's
+##     string on the map.
 ##
-## ⚠ THE THIRD CASE IS INTERIM PENDING §25 BACKLOG 768 AND IS NOT A RULING.
-## Addendum 1's point 2 put three shapes to design — (a) offer unfiltered,
-## (b) hide, (c) name on screen and refuse — and DESIGN RULED NONE. The dispatch
-## sets (c) here, which is this lane's own §25 backlog 755 precedent for an
-## unknown route class. (a) and (b) remain open. Hiding is the one shape that
-## would be worse than today's over-offering, because the owner would never
-## learn the type existed.
+## ⚠ THE FOURTH CASE CHANGED AT 2177 AND THE OLD BEHAVIOUR WAS MINE. Under the
+## interim this lane chose while §25 backlog 768 was unruled, an unnamed type
+## STAYED in the offer and the placement was refused at Enter. 2177 (a) rules
+## otherwise: the client *offers no placement of it; it neither hides it nor
+## offers it* — the FEATURE is not hidden, the TYPE is not offered. So the
+## removal happens here and the refusal in `CatalogueContract.refusal_for` stays
+## as the guard behind it, because a tool is not the only way a placement could
+## ever reach `_commit_place`.
+##
+## ⚠ HOW THIS GAP WAS FOUND, BECAUSE IT IS THE REASON DECISION 973 ASKS FOR
+## COMMENT PROSE AT EVERY LANDING: the stale sentence *"the type stays in the
+## offer and the placement is refused at Enter"* in `_draw`'s HUD block still
+## described the interim after 2177 had replaced it. Reading the prose found the
+## behaviour, not the other way round.
 ##
 ## With no contract at all, nothing is removed and nothing is named: the year
 ## filter is simply not running, and the view says that in words rather than
 ## leaving a narrowed-looking list that was never narrowed.
 func _types_offered(observed: Array) -> Array:
-    if _contract == null or not _contract.present:
+    if _contract == null:
         return observed.duplicate()
     # The year a placement would carry, which is the year the filter must ask
     # about -- NOT the year on screen. `_commit_place` dates a pin at the
     # session's year plus one, so a type arriving next year is offerable now.
+    #
+    # ⚠ THE DECISION ITSELF MOVED TO `CatalogueContract.offerable_among` AND THIS
+    # IS NOW WIRING ONLY. The gate cannot build this class (§25 backlog 766), so
+    # a rule written here is a rule nothing tests; what is left here is the one
+    # thing only the view knows, which year to ask about.
     var from_year := (_session.year + 1) if (_session != null and _session.is_present()) else _year
-    var out: Array = []
-    for t in observed:
-        var ty := str(t)
-        if not _contract.names(ty) or _contract.offers(ty, from_year):
-            out.append(ty)
-    return out
+    return _contract.offerable_among(observed, from_year)
 
 
 ## The distinct feature types this view has observed — the session's own rows
@@ -986,9 +1047,30 @@ func _commit_place() -> void:
         "feature":
             # §25 backlog 765, BEFORE THE GEOMETRY IS BUILT. The year asked
             # about is `from_year`, the year the pin carries, not the year on
-            # screen. An unnamed type reaches here because the offer names it
-            # rather than hiding it (INTERIM PENDING §25 backlog 768), so this
-            # is where (c)'s refusal actually happens.
+            # screen.
+            #
+            # ⚠ AN EMPTY OFFER IS NOW REACHABLE AND IT IS MY OWN CHANGE THAT
+            # MADE IT SO. Until decision 2177 (a) an unnamed type stayed in the
+            # offer, so a view that had observed any feature always had at least
+            # one type to place. Now every observed type can be filtered out --
+            # all unnamed, or all retired, or all not yet available -- and
+            # `choice` is then "". Without this branch, `refusal_for("")` would
+            # print *the contract does not name the type ""*, which reads as a
+            # contract defect and is nothing of the kind. Say what is true
+            # instead: there is no type to place in this year.
+            if choice == "":
+                var types_seen := _observed_types().size()
+                var mt := ("no feature type is offerable in %d" % from_year)
+                if types_seen > 0:
+                    mt += " -- all %d observed are unnamed by the contract, " % types_seen
+                    mt += "retired, or not yet available"
+                _notice = "refused before writing: %s." % mt
+                queue_redraw()
+                return
+            # 2177 (a) REMOVES AN UNNAMED TYPE FROM THE OFFER, so this refusal is
+            # no longer how the owner meets one -- it is the guard behind the
+            # offer, kept because a tool is not the only way a placement could
+            # reach here, and because the year bounds refuse through it too.
             var why_type := ("" if _contract == null
                     else _contract.refusal_for(choice, from_year))
             if why_type != "":

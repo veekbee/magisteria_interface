@@ -291,6 +291,13 @@ func _initialize() -> void:
     _run(test_a_type_the_contract_does_not_name_is_refused_and_never_defaulted, "test_a_type_the_contract_does_not_name_is_refused_and_never_defaulted")
     _run(test_the_catalogue_itself_is_refused_in_place_of_the_contract, "test_the_catalogue_itself_is_refused_in_place_of_the_contract")
     _run(test_an_absent_contract_filters_nothing_and_says_so, "test_an_absent_contract_filters_nothing_and_says_so")
+    # §25 backlog 765 amended by decision 2177: the retirement bound, the two
+    # refusal messages, the offer as the reader's own rule, and (c)'s digest.
+    _run(test_a_retired_type_is_refused_from_the_year_after_its_available_to, "test_a_retired_type_is_refused_from_the_year_after_its_available_to")
+    _run(test_the_two_bounds_refuse_with_messages_that_differ, "test_the_two_bounds_refuse_with_messages_that_differ")
+    _run(test_a_null_available_to_never_retires_and_a_backwards_one_is_refused, "test_a_null_available_to_never_retires_and_a_backwards_one_is_refused")
+    _run(test_the_offer_drops_an_unnamed_type_rather_than_naming_it, "test_the_offer_drops_an_unnamed_type_rather_than_naming_it")
+    _run(test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required, "test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -18245,7 +18252,7 @@ func test_the_contract_offers_a_type_from_its_available_from_and_not_before() ->
     """
     var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
     check(c.present, "the synthetic contract did not load: %s" % c.problem)
-    check(c.types.size() == 3, "the fixture carries 3 types, the reader read %d" % c.types.size())
+    check(c.types.size() == 4, "the fixture carries 4 types, the reader read %d" % c.types.size())
     check(c.available_from("not-a-type-early") == 1000,
             "the early type's available_from read as %d" % c.available_from("not-a-type-early"))
     # THE BOUND, FROM BELOW AND AT IT.
@@ -18432,3 +18439,202 @@ func test_an_absent_contract_filters_nothing_and_says_so() -> void:
             % broken.problem)
     check(broken.no_filter_reason() == broken.problem,
             "the view would print the generic absence line for a file that is present and broken")
+
+
+## DECISION 2177 (b)'s RETIREMENT BOUND — THE UPPER HALF OF THE YEAR FILTER.
+##
+## ⚠ WHAT A GREEN HERE DOES NOT MEAN, AND IT IS THE FIRST THING TO SAY. 2177 (b)
+## states `available_to` is **null on every row today**, so every contract the
+## emitter can currently write passes this bound VACUOUSLY. The fixture's
+## `not-a-type-retired` exists only because no real file carries a value, which
+## makes this the one half of the filter that no real contract can ever fail.
+## This test witnesses the client's arithmetic and says nothing about any
+## catalogue.
+func test_a_retired_type_is_refused_from_the_year_after_its_available_to() -> void:
+    """A type retires AFTER its `available_to`, which is inclusive."""
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    check(c.present, "the fixture did not load: %s" % c.problem)
+    check(c.available_to("not-a-type-retired") == 1150,
+            "the retired type's available_to read as %d" % c.available_to("not-a-type-retired"))
+    check(c.retires("not-a-type-retired"), "a type with a bound was read as never retiring")
+    # THE INCLUSIVE EDGE, WHICH IS THE ASSERTION THAT WOULD PASS BY ACCIDENT IF
+    # THE BOUND WERE READ AS EXCLUSIVE. `available_to` is the LAST year offered.
+    check(c.offers("not-a-type-retired", 1150),
+            "the year EQUAL to available_to was refused, so the upper bound is exclusive "
+            + "and decision 2177 (b) says it is inclusive")
+    check(not c.offers("not-a-type-retired", 1151),
+            "the year AFTER available_to was offered, so retirement does not gate anything")
+    check(c.offers("not-a-type-retired", 1100), "the first year was refused")
+    check(not c.offers("not-a-type-retired", 1099), "the year before availability was offered")
+    # AND THE NEGATIVE CONTROL THAT MAKES THE ABOVE MEAN SOMETHING: a type with
+    # NO bound must answer the same question the other way. Without this, an
+    # `offers` that ignored `available_to` entirely would still pass every line
+    # above for the early type and fail only here.
+    check(c.offers("not-a-type-early", 999999),
+            "a type with a null available_to was retired anyway, so the sentinel is wrong")
+
+
+## DECISION 2177 (b) ASKS FOR A MESSAGE AT EACH BOUND, AND THE POINT IS THAT
+## THEY DIFFER. "Too early" and "retired" are opposite corrections, so one
+## sentence covering both would tell the owner the year is wrong without telling
+## them which way to move.
+func test_the_two_bounds_refuse_with_messages_that_differ() -> void:
+    """Each bound refuses, and no two of the three refusals read alike."""
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    var early := c.refusal_for("not-a-type-retired", 1099)
+    var late := c.refusal_for("not-a-type-retired", 1151)
+    var unnamed := c.refusal_for("not-a-type-absent", 1100)
+    check(early != "", "a pin before available_from was not refused")
+    check(late != "", "a pin after available_to was not refused")
+    check(unnamed != "", "a type the contract does not name was not refused")
+    check(early != late,
+            "the two year bounds printed the SAME refusal, which is the one thing "
+            + "decision 2177 (b) asking for both messages rules out")
+    check(early != unnamed and late != unnamed,
+            "a year refusal and an unnamed-type refusal read alike")
+    # THE WORDS THEMSELVES, because a message that does not say which bound was
+    # crossed is the defect this test exists for -- and the retired message must
+    # also carry 2177 (b)'s *a standing feature stays*, or the owner will read a
+    # refusal to place as a threat to what is already on the map.
+    check(early.contains("available from"), "the early refusal does not name the lower bound: %s" % early)
+    check(late.contains("retired"), "the late refusal does not say the type retired: %s" % late)
+    check(late.contains("already standing"),
+            "the retired refusal does not say a standing feature keeps its place: %s" % late)
+    check(c.refusal_for("not-a-type-retired", 1150) == "",
+            "the inclusive last year was refused by refusal_for while offers() allowed it, "
+            + "so the two disagree about the same bound")
+
+
+## A NULLABLE FIELD HAS THREE SPELLINGS OF ABSENT AND ONE OF WRONG.
+func test_a_null_available_to_never_retires_and_a_backwards_one_is_refused() -> void:
+    """Null, absent and present-but-wrong are three different answers."""
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    # EXPLICIT NULL, as every row of a real contract carries today.
+    check(not c.retires("not-a-type-early"), "an explicit null available_to was read as a retirement")
+    # ABSENT ALTOGETHER: the field is optional in 4.5's shape, and absent must
+    # read exactly as null rather than as year zero -- which would retire every
+    # type before the first dressing begins.
+    var without := {"types": [{"type": "not-a-type-w", "available_from": 1000,
+            "damage_states": [], "era_variants": []}]}
+    var cw := CatalogueContract.load_from(_contract_at("noupper", without))
+    check(cw.present, "a row with no available_to was refused: %s" % cw.problem)
+    check(not cw.retires("not-a-type-w"), "an ABSENT available_to was read as a retirement")
+    check(cw.offers("not-a-type-w", 2039), "a type with no upper bound was retired by default")
+    # A STRING YEAR, which would compare as garbage rather than fail.
+    var strung := {"types": [{"type": "not-a-type-w", "available_from": 1000,
+            "available_to": "1200", "damage_states": [], "era_variants": []}]}
+    check(not CatalogueContract.load_from(_contract_at("strungupper", strung)).present,
+            "an available_to that is a string was read as a year")
+    # RETIREMENT BEFORE AVAILABILITY names no placeable year at all. Refused
+    # rather than read, because the alternative is a type the view never offers
+    # and nobody can see why.
+    var backwards = {"types": [{"type": "not-a-type-w", "available_from": 1200,
+            "available_to": 1100, "damage_states": [], "era_variants": []}]}
+    var cb := CatalogueContract.load_from(_contract_at("backwards", backwards))
+    check(not cb.present, "a type retiring before it exists was read as usable")
+    check(cb.problem.contains("before it becomes"),
+            "the refusal does not say the bounds are the wrong way round: %s" % cb.problem)
+
+
+## DECISION 2177 (a) REMOVES AN UNNAMED TYPE FROM THE OFFER, AND THIS IS THE
+## HALF OF (a) A GATE CAN SEE.
+##
+## ⚠ WHAT IS NOT COVERED HERE, STATED SO THE GREEN IS NOT READ AS MORE THAN IT
+## IS. 2177 (a) also requires the feature to be DRAWN as its recorded tiles with
+## the type's string on it. That is `ExplorerView._draw`, which
+## `tools/verify.sh` cannot build (§25 backlog 766), so **the label on the map is
+## covered by no check in this suite** and was verified by reading the draw path.
+## The offer rule moved into `CatalogueContract.offerable_among` precisely so
+## that at least this half is reachable.
+func test_the_offer_drops_an_unnamed_type_rather_than_naming_it() -> void:
+    """The offer removes what the contract does not name, and what has retired."""
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    var observed := ["not-a-type-early", "not-a-type-late", "not-a-type-retired",
+            "not-a-type-absent"]
+    # AT 1150: early is available, late is not yet, retired is on its last year,
+    # and absent is unnamed. Three of the four reasons in one call.
+    var at_1150 := c.offerable_among(observed, 1150)
+    check(at_1150.has("not-a-type-early"), "an available type was dropped from the offer")
+    check(at_1150.has("not-a-type-retired"), "a type on its last year was dropped")
+    check(not at_1150.has("not-a-type-late"), "a type 50 years early was offered")
+    check(not at_1150.has("not-a-type-absent"),
+            "a type the contract does not name was OFFERED -- decision 2177 (a) rules "
+            + "that the client offers no placement of it")
+    check(at_1150.size() == 2, "the offer at 1150 held %d types, not 2" % at_1150.size())
+    # AT 1151 the retired type goes too, which is the bound doing the work.
+    check(not c.offerable_among(observed, 1151).has("not-a-type-retired"),
+            "a retired type stayed in the offer")
+    # AND THE CONSTRUAL, ASSERTED RATHER THAN COMMENTED: with no contract at all
+    # nothing is dropped, including the unnamed type. A filter that is not
+    # running must not look like one that found nothing to remove.
+    var absent := CatalogueContract.load_from("res://tests/catalogue_contract_fixture/no-such-file.json")
+    check(absent.offerable_among(observed, 1150).size() == observed.size(),
+            "an absent contract narrowed the offer, which would stop the owner's play "
+            + "for a file the humans lane has not emitted")
+
+
+## DECISION 2177 (c): FETCHED, VERIFIED BY THE MANIFEST'S DIGEST, NOT COMMITTED
+## — AND A FIXTURE IS THIS LANE'S TO KEEP ONLY IF ITS TEST COMPARES THE
+## FIXTURE'S DIGEST WITH A MANIFEST'S. That sentence is why this test exists:
+## without it the fixture is exactly the second uncommitted-from-nowhere copy
+## 2177 (c) rejects, *the one the client's tests pass against*.
+##
+## ⚠ THE MANIFEST'S KEY FOR THE CONTRACT IS PUBLISHED NOWHERE. Heading 4.5 says
+## the digest rides BESIDE the catalogue's, which settles the form and not the
+## spelling, so `digest_problem` takes a VALUE and looks no key up, and the
+## fixture's `contract_digest` is the fixture's own label rather than a
+## prediction. When the emitter names the key, one call site learns it.
+func test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required() -> void:
+    """The fixture is bound to a manifest's digest, prefix and all."""
+    var mpath := "res://tests/catalogue_contract_fixture/manifest.json"
+    check(FileAccess.file_exists(mpath), "the fixture's synthetic manifest is missing")
+    var j := JSON.new()
+    check(j.parse(FileAccess.get_file_as_string(mpath)) == OK,
+            "the fixture's manifest did not parse")
+    var man: Dictionary = j.data
+    var want = man.get("contract_digest", null)
+    # THE PREFIX, MEASURED FROM THE REAL MANIFESTS AND ASSERTED HERE SO IT
+    # CANNOT BE "SIMPLIFIED" AWAY. A bare-hex compare fails on FORMAT while the
+    # bytes are identical, and that red reads as a digest mismatch when it is a
+    # parsing bug -- which is exactly the kind of red that costs a gate cycle.
+    check(typeof(want) == TYPE_STRING, "the manifest's contract digest is not a string")
+    var m_prefix := "the manifest's digest does not carry the `%s` prefix " % CatalogueContract.DIGEST_PREFIX
+    m_prefix += "that every real manifest's digest carries"
+    check(str(want).begins_with(CatalogueContract.DIGEST_PREFIX), m_prefix)
+    check(str(want).length() == CatalogueContract.DIGEST_PREFIX.length() + 64,
+            "the digest is not a prefix plus 64 hex characters: %s" % str(want))
+    # THE BINDING ITSELF.
+    check(CatalogueContract.file_digest(CONTRACT_FIXTURE) == str(want),
+            "the fixture's bytes do not hash to the digest its manifest names. "
+            + "SUSPECT THE FIXTURE PAIR FIRST: any edit to catalogue_contract.json "
+            + "must be followed by re-running `shasum -a 256` and updating manifest.json")
+    check(CatalogueContract.digest_problem(CONTRACT_FIXTURE, want) == "",
+            "digest_problem rejected a matching pair: %s"
+            % CatalogueContract.digest_problem(CONTRACT_FIXTURE, want))
+    # AND THE FOUR WAYS IT MUST FAIL, each with its own reason, because a
+    # comparison that only ever says "mismatch" cannot tell a drifted fixture
+    # from a wrong digest form from a file that was never fetched.
+    var bare := str(want).substr(CatalogueContract.DIGEST_PREFIX.length())
+    var p_bare := CatalogueContract.digest_problem(CONTRACT_FIXTURE, bare)
+    check(p_bare != "", "a BARE-HEX digest was accepted, so the prefix is not checked")
+    check(p_bare.contains(CatalogueContract.DIGEST_PREFIX),
+            "the refusal does not name the prefix it wanted: %s" % p_bare)
+    var wrong := CatalogueContract.DIGEST_PREFIX + "0".repeat(64)
+    var p_wrong := CatalogueContract.digest_problem(CONTRACT_FIXTURE, wrong)
+    check(p_wrong != "", "a wrong digest of the right FORM was accepted")
+    check(p_wrong.contains("does not match"),
+            "a wrong digest was refused for the wrong reason: %s" % p_wrong)
+    check(CatalogueContract.digest_problem(CONTRACT_FIXTURE, null) != "",
+            "a manifest carrying no digest at all was accepted")
+    var p_absent := CatalogueContract.digest_problem(
+            "res://tests/catalogue_contract_fixture/no-such-file.json", want)
+    check(p_absent != "", "an absent file was accepted as matching a digest")
+    check(p_absent.contains("not fetched"),
+            "an absent file was refused as a mismatch rather than as not fetched: %s" % p_absent)
+    # THE CONTRACT IS NOT COMMITTED AT ITS FETCH PATH, which is 2177 (c)'s
+    # requirement stated as a check rather than as a promise in a comment.
+    var m_committed := "a catalogue contract is committed at %s. " % CatalogueContract.PATH
+    m_committed += "Decision 2177 (c) rules it fetched and NOT committed, because a "
+    m_committed += "second copy has no digest binding it to a dressing and is the "
+    m_committed += "copy this suite would pass against"
+    check(not FileAccess.file_exists(CatalogueContract.PATH), m_committed)

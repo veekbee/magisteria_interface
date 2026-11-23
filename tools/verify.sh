@@ -83,18 +83,31 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_pins/PIN || f
 # reach them: they are fetched because decision 2129 answered decision 973's
 # question that way (owner ruling 2130). Same guard, because the reason bytes
 # must not be committable by accident does not depend on why they are fetched.
-allow='^assets/(terrain/(tiles|layers)|dressing/da6-compact|dressing_renders/da6-compact|dressing_pins)/(PIN|README\.md|\.gdignore)$'
+# AND THE CATALOGUE CONTRACT JOINS THEM AT `assets/dressing/` ITSELF, one level
+# ABOVE the per-dressing directories, because ONE contract serves every dressing
+# (§25 backlog 765, decision 2177 (c): fetched, verified against the digest in
+# the manifest, and never committed -- a second copy has no digest binding it to
+# a dressing and is the copy this suite would pass against). So the allow-list
+# gains `dressing` with no sub-directory, which permits exactly the same three
+# names there as everywhere else: the PIN, a README and a .gdignore. The control
+# below is extended in the same breath, because widening an allow-list without
+# widening its control is how a guard goes quiet.
+allow='^assets/(terrain/(tiles|layers)|dressing(/da6-compact)?|dressing_renders/da6-compact|dressing_pins)/(PIN|README\.md|\.gdignore)$'
 tracked=$(git ls-files assets/terrain/tiles assets/terrain/layers assets/dressing \
   assets/dressing_renders assets/dressing_pins | grep -vE "$allow" || true)
 # A FILTER THAT CANNOT FIRE IS NOT A FILTER -- the lesson the engine-error awk
 # below already learned. If the allow-list ever widens to swallow a data file,
 # this guard goes silent and reports the swallowing as a pass, so the pattern is
 # asserted against a path it MUST report and one it must NOT.
-ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\n' \
+ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\n' \
   | grep -vE "$allow" | tr '\n' ' ')
-ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\n' \
+ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\nassets/dressing/PIN\n' \
   | grep -vE "$allow" || true)
-want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json '
+# ⚠ THE FOURTH BAD PATH IS THE CONTRACT ITSELF, AND IT IS THE POINT OF THE
+# WIDENING ABOVE BEING NARROW. `dressing(/da6-compact)?` must still report
+# `assets/dressing/catalogue_contract.json` -- the file decision 2177 (c) rules
+# must never be committed -- while permitting `assets/dressing/PIN` beside it.
+want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json '
 if [ "$ctl_bad" != "$want_bad" ] || [ -n "$ctl_ok" ]; then
   echo "-- the tracked-bytes allow-list does not discriminate: a fetched data file"
   echo "   was reported as [$ctl_bad] and the pin as [$ctl_ok]"; fail=1

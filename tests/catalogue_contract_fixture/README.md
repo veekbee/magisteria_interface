@@ -40,3 +40,41 @@ forbidden key, one that names no types, one whose `era_variants` contradict its 
 each is authored inside the test that needs it and written under `user://`, so that this committed
 fixture stays a *valid* contract and cannot drift into being a bag of broken ones. The controls are
 in `tests/run_headless.gd`.
+
+## Amended at decision 2177 — a fourth type, and a manifest
+
+**`not-a-type-retired` (available_from 1100, `available_to` 1150)** is new, and it is the only row that
+carries a retirement bound. The other three carry `available_to: null` **explicitly**, which is what
+every row of a real contract carries today (decision 2177 (b)); writing the null out rather than
+omitting it keeps the tests from passing by accident on an absent field, and a separate test covers the
+absent case on its own synthetic doc.
+
+⚠ **THE RETIRED ROW EXISTS BECAUSE NO REAL FILE HAS ONE.** The upper bound is a check nothing emitted
+can fail, so a fixture is the only place it can be exercised at all. That is a bound on what a green
+suite proves here, not a claim about any catalogue — stated in the schema's
+`_what_a_green_gate_here_means` as well, because it is the kind of limit that is only ever discovered
+by someone who trusted the green.
+
+**`manifest.json` is new, and it is why this fixture may exist at all.** Decision 2177 (c) rules the
+contract fetched, verified against the digest in the manifest, and **never committed** — a second copy
+would have no digest binding it to a dressing and would be *the copy the client's tests passed
+against*. The same ruling allows a fixture **only if its test compares the fixture's digest with a
+manifest's**, so `manifest.json` carries that digest in the form a real manifest uses:
+`"sha256:<64 hex>"`, the prefix included because a bare-hex compare fails on format while the bytes are
+identical.
+
+⚠ **EDITING `catalogue_contract.json` BREAKS THE PAIR, AND THAT IS THE CHECK WORKING.** The digest is
+of that file's exact bytes. Any edit must be followed by
+
+```
+shasum -a 256 tests/catalogue_contract_fixture/catalogue_contract.json
+```
+
+and the new hex written into `manifest.json`'s `contract_digest`, prefix and all. If the digest test
+goes red, suspect this pair before suspecting anything else.
+
+**The manifest's key is NOT a prediction.** No published source names the manifest's key for the
+contract — heading 4.5 settles that the digest rides *beside the catalogue's*, which fixes the form and
+not the spelling. `contract_digest` is this fixture's own label, and `CatalogueContract.digest_problem`
+takes a value and looks no key up, so when the emitter names the key, one call site learns it and
+nothing here changes.

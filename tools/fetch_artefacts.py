@@ -60,8 +60,16 @@ ROOT = Path(__file__).resolve().parents[1]
 PINS = ("contract/PIN", "assets/fixture/PIN", "assets/terrain/PIN",
         "assets/terrain/tiles/PIN", "assets/terrain/layers/PIN",
         "assets/contours/PIN", "assets/detail/PIN",
+        "assets/dressing/PIN",
         "assets/dressing/da6-compact/PIN",
         "assets/dressing_renders/da6-compact/PIN", "assets/dressing_pins/PIN")
+#: `assets/dressing/PIN` IS THE CATALOGUE CONTRACT'S, one level above the
+#: per-dressing directories because one contract serves every dressing (§25
+#: backlog 765, decision 2177). It is listed here while it still fetches
+#: NOTHING: the file is not emitted at this base, so the pin carries no `files`
+#: row and no `fetched` block, exactly as `assets/detail/PIN` does. Listing it
+#: before it can fetch is the whole lesson of the paragraph below -- a pin
+#: nobody listed is a pin whose first `fetched` block goes unnoticed.
 #: `assets/detail/PIN` WAS MISSING FROM THE TUPLE UNTIL `unlisted_pins` BELOW
 #: WENT LOOKING. It declares no `fetched` block -- its three files are
 #: committed -- so it yields no rows and its absence changed nothing that ran.

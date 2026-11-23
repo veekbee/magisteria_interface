@@ -1,0 +1,18 @@
+{
+  "_form": "The claim about THE CATALOGUE CONTRACT -- one file serving every dressing, which is why it sits here and not under a dressing's own directory. Same discipline as the pins beside it: the file is DATA, this is the CLAIM about it, and the check needs no JSON parser to run.",
+  "artefact": "The catalogue contract: per type the year bounds, the admitted damage states, and the shape the client draws from",
+  "ruled_by": [
+    "§25 backlog 765",
+    "decision 2168",
+    "decision 2177",
+    "heading 4.5",
+    "decision 973"
+  ],
+  "_why_this_pin_carries_no_digest_yet": "THE FILE DOES NOT EXIST YET, SO THERE IS NOTHING TO PIN. No tool emits it at this base; it is emitted with the one regeneration that follows R-FR's launch tag, and it lives under the private repo's frozen `data/dressing/`. A digest invented now would be a claim about bytes nobody has written -- and a `fetched` row carrying it would make every fetch fail against a file that was never wrong.",
+  "_why_it_is_listed_anyway": "BECAUSE THE TUPLE IS THE INVENTORY OF THIS REPO'S PINS AND NOT OF THE FETCHED ONES. `assets/detail/PIN` was missing from `tools/fetch_artefacts.py`'s PINS until `unlisted_pins` went looking; it declares no `fetched` block either, so it yielded no rows and its absence changed nothing that ran -- which is exactly why it went unnoticed. The day a `fetched` block is added to a pin nobody listed is the day an artefact goes missing in silence. This pin is listed BEFORE it can fetch anything, so that day cannot arrive here.",
+  "files": {},
+  "_what_lands_here_when_the_contract_IS_emitted": "One row, `catalogue_contract.json`, with its sha256, and a `fetched` block in the shape `assets/dressing/da6-compact/PIN` uses. THE DIGEST IS ALREADY KNOWN TO HAVE A SECOND HOME: heading 4.5 says the contract's digest rides in each manifest beside the catalogue's, and the catalogue's is written there as `\"sha256:<64 hex>\"` from the file's own sha256 (measured, not assumed). So when this pin gains a row, one assertion binds the two -- this pin's sha256 equals the manifest's contract digest with its `sha256:` prefix stripped -- and a red there means the emitted key is not the file's sha256, which is a finding and not something to adapt around.",
+  "_the_manifest_key_is_not_named_here": "Heading 4.5 settles the FORM of that digest and not its SPELLING: no published source names the manifest's key for the contract. So neither this pin nor the reader claims one. `CatalogueContract.digest_problem` takes a VALUE and looks no key up, and the key's name arrives with the emitter.",
+  "_what_this_pin_deliberately_does_not_carry": "No type names, no years, no era names, no damage states. Those are the contract's own values and they are the humans lane's to emit; a pin that listed them would be a second source of the same values, and the one the client's tests would pass against.",
+  "cross_repo": "The contract is emitted in the private repository from the catalogue and nothing else, and reaches this tree only through `tools/fetch_artefacts.py`. Decision 2177 (c) rules it NEVER committed here; `.gitignore` and `tools/verify.sh`'s tracked-bytes guard both enforce that, and the suite asserts no copy is present at the fetch path."
+}
