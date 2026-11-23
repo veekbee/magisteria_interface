@@ -1,0 +1,40 @@
+{
+  "_what": "A SYNTHETIC catalogue contract, authored from contract/catalogue_contract_schema.json. Every type name, year, era and state below is invented. See README.md.",
+  "types": [
+    {
+      "type": "not-a-type-early",
+      "class": "not-a-class",
+      "footprint_m": {"shape": "not-a-shape", "w_m": 11, "l_m": 13},
+      "massing": "model",
+      "available_from": 1000,
+      "era_variants": [
+        {"era": "not-an-era-one", "from": 1000},
+        {"era": "not-an-era-two", "from": 1100}
+      ],
+      "damage_states": ["not-a-state-one", "not-a-state-two"],
+      "model_ref": "not-a-type-early@not-an-era-one#not-a-state-one"
+    },
+    {
+      "type": "not-a-type-late",
+      "class": "not-a-class",
+      "footprint_m": {"shape": "not-a-shape", "w_m": 17},
+      "massing": "lots",
+      "available_from": 1200,
+      "era_variants": [
+        {"era": "not-an-era-three", "from": 1200}
+      ],
+      "damage_states": ["not-a-state-one"],
+      "model_ref": "not-a-type-late@not-an-era-three#not-a-state-one"
+    },
+    {
+      "type": "not-a-type-no-variants",
+      "class": "not-a-class",
+      "footprint_m": {"shape": "not-a-shape", "w_m": 5},
+      "massing": "model",
+      "available_from": 1050,
+      "era_variants": [],
+      "damage_states": ["not-a-state-two"],
+      "model_ref": "not-a-type-no-variants@not-an-era-one#not-a-state-two"
+    }
+  ]
+}

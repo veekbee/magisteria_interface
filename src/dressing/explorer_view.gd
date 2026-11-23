@@ -141,6 +141,22 @@ var _selected: String = ""
 ## The session's own working pin file, drawn so a placement is visible at once.
 var _session_pins: Array = []
 
+## §25 backlog 765's `available_from` half: the published contract, or absent.
+##
+## ⚠ AN ABSENT CONTRACT IS NOT A REFUSAL, UNLIKE EVERY OTHER LOAD IN `_ready`.
+## The dressing, the centres, the pin file and the palette are all refusals
+## because a city drawn without them would be a wrong city. This file is
+## different: it narrows an offer. Not emitted yet, so refusing the view on it
+## would shut the explorer for a file the humans lane has not written (its row
+## 10, held until R-FR's launch tag). The offer therefore stays as §25 backlog
+## 755 left it -- unfiltered -- and the view SAYS SO IN WORDS. See
+## `CatalogueContract.no_filter_reason`.
+var _contract: CatalogueContract = null
+
+## The observed feature types the contract does not name, collected rather than
+## assumed -- the same shape as `_unknown_classes` and for the same reason.
+var _types_unnamed: Dictionary = {}
+
 
 func _ready() -> void:
     _load = DressingLoad.load_from()
@@ -184,6 +200,9 @@ func _ready() -> void:
         return
     _features = DressingFold.read_rows(DressingFold.DIR + "features.jsonl")
     _routes = DressingFold.read_rows(DressingFold.DIR + "routes.jsonl")
+    # NOT GUARDED BY A REFUSAL, FOR THE REASON AT `_contract`'s declaration.
+    _contract = CatalogueContract.load_from()
+    _refresh_unnamed_types()
     set_year(_year)
     _open_session()
 
@@ -370,6 +389,10 @@ func _load_session_year(y: int) -> bool:
     _session_fold = SessionRead.state_of_fold(doc)
     _session_features = doc.get("features", [])
     _session_routes = doc.get("routes", [])
+    # THE OBSERVED SET JUST CHANGED, so what the contract does not name may have
+    # too: a session's own features are a different set from the committed
+    # dressing's, and a year's rows are a different set from another year's.
+    _refresh_unnamed_types()
     return true
 
 
@@ -625,6 +648,21 @@ func _chrome(vp: Vector2) -> void:
                 % ", ".join(PackedStringArray(_unknown_routes.keys())),
                 Color(0.8, 0.1, 0.6))
         line_y += 18.0
+    # §25 backlog 765. ⚠ NAMED, NOT HIDDEN -- INTERIM PENDING §25 BACKLOG 768.
+    # The type stays in the offer and the placement is refused at Enter with the
+    # reason; design has not ruled between naming, hiding and offering freely.
+    if not _types_unnamed.is_empty():
+        _text(Vector2(20, line_y), "feature types the catalogue contract does not name: %s"
+                % ", ".join(PackedStringArray(_types_unnamed.keys())),
+                Color(0.8, 0.1, 0.6))
+        line_y += 18.0
+    # ⚠ A FILTER THAT IS NOT RUNNING MUST NOT LOOK LIKE ONE THAT FOUND NOTHING.
+    # Said whenever the contract is absent or unusable, so a complete offer is
+    # never mistaken for a narrowed one.
+    if _contract != null and not _contract.present:
+        _text(Vector2(20, line_y), "no year filter: %s" % _contract.no_filter_reason(),
+                Color(0.9, 0.6, 0.2))
+        line_y += 18.0
     if _tool != "":
         var choices := _tool_choices()
         var choice := str(choices[_tool_choice]) if _tool_choice < choices.size() else "-"
@@ -817,14 +855,75 @@ func _tool_choices() -> Array:
             if typeof(rt) == TYPE_DICTIONARY:
                 out = (rt as Dictionary).keys()
         "feature":
-            var seen := {}
-            for f: Dictionary in (_session_features if _session_features.size() > 0 else _features):
-                var ty := str(f.get("type", ""))
-                if ty != "":
-                    seen[ty] = true
-            out = seen.keys()
+            out = _types_offered(_observed_types())
     out.sort()
     return out
+
+
+## The observed feature types this tool should offer for the year a pin would
+## carry — §25 backlog 765's `available_from` half, decision 2168.
+##
+## THREE CASES, AND ONLY ONE OF THEM REMOVES ANYTHING FROM THE OFFER:
+##   * the contract names the type and it is available by the pin's year —
+##     offered, which is the point of the row;
+##   * the contract names it and it is NOT yet available — REMOVED, which is the
+##     defect §25 backlog 755 left open (*feature types offered unfiltered by
+##     year*), where the owner drew a placement the session then refused;
+##   * the contract does not name it — STILL OFFERED, and named on screen.
+##
+## ⚠ THE THIRD CASE IS INTERIM PENDING §25 BACKLOG 768 AND IS NOT A RULING.
+## Addendum 1's point 2 put three shapes to design — (a) offer unfiltered,
+## (b) hide, (c) name on screen and refuse — and DESIGN RULED NONE. The dispatch
+## sets (c) here, which is this lane's own §25 backlog 755 precedent for an
+## unknown route class. (a) and (b) remain open. Hiding is the one shape that
+## would be worse than today's over-offering, because the owner would never
+## learn the type existed.
+##
+## With no contract at all, nothing is removed and nothing is named: the year
+## filter is simply not running, and the view says that in words rather than
+## leaving a narrowed-looking list that was never narrowed.
+func _types_offered(observed: Array) -> Array:
+    if _contract == null or not _contract.present:
+        return observed.duplicate()
+    # The year a placement would carry, which is the year the filter must ask
+    # about -- NOT the year on screen. `_commit_place` dates a pin at the
+    # session's year plus one, so a type arriving next year is offerable now.
+    var from_year := (_session.year + 1) if (_session != null and _session.is_present()) else _year
+    var out: Array = []
+    for t in observed:
+        var ty := str(t)
+        if not _contract.names(ty) or _contract.offers(ty, from_year):
+            out.append(ty)
+    return out
+
+
+## The distinct feature types this view has observed — the session's own rows
+## when it has them, the committed dressing's otherwise.
+func _observed_types() -> Array:
+    var seen := {}
+    for f: Dictionary in (_session_features if _session_features.size() > 0 else _features):
+        var ty := str(f.get("type", ""))
+        if ty != "":
+            seen[ty] = true
+    return seen.keys()
+
+
+## Recompute which observed types the contract does not name.
+##
+## ⚠ CALLED FROM THE LOAD PATH AND NOT FROM `_tool_choices`, WHICH IS WHERE IT
+## FIRST LIVED AND WAS WRONG IN TWO DIRECTIONS. `_tool_choices` runs only while
+## a tool is active and only reaches the feature branch for the feature tool, so
+## the on-screen line said nothing at all until the owner pressed `f` — and then
+## kept its last value after they switched to another tool, because nothing
+## cleared it. **A line the owner has to go looking for is not a line that
+## names anything**, and §25 backlog 753's whole lesson was that an unknown class
+## must be named on screen rather than left to be noticed.
+func _refresh_unnamed_types() -> void:
+    _types_unnamed = {}
+    if _contract == null or not _contract.present:
+        return
+    for t in _contract.unnamed_among(_observed_types()):
+        _types_unnamed[str(t)] = true
 
 
 ## One click or release with a tool active.
@@ -885,6 +984,17 @@ func _commit_place() -> void:
         "centre":
             fields["point"] = _points[0]
         "feature":
+            # §25 backlog 765, BEFORE THE GEOMETRY IS BUILT. The year asked
+            # about is `from_year`, the year the pin carries, not the year on
+            # screen. An unnamed type reaches here because the offer names it
+            # rather than hiding it (INTERIM PENDING §25 backlog 768), so this
+            # is where (c)'s refusal actually happens.
+            var why_type := ("" if _contract == null
+                    else _contract.refusal_for(choice, from_year))
+            if why_type != "":
+                _notice = "refused before writing: %s" % why_type
+                queue_redraw()
+                return
             fields["type"] = choice
             if _points.size() == 1:
                 fields["point"] = _points[0]

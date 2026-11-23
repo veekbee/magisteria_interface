@@ -285,6 +285,12 @@ func _initialize() -> void:
     _run(test_the_instrument_repeats_and_recovers_a_known_exponent, "test_the_instrument_repeats_and_recovers_a_known_exponent")
     _run(test_walk_mode_is_shut_for_986s_reasons_and_itemises_which, "test_walk_mode_is_shut_for_986s_reasons_and_itemises_which")
     _run(test_the_strata_are_the_membership_functions_on_real_ground, "test_the_strata_are_the_membership_functions_on_real_ground")
+    # §25 backlog 765's `available_from` half.
+    _run(test_the_contract_offers_a_type_from_its_available_from_and_not_before, "test_the_contract_offers_a_type_from_its_available_from_and_not_before")
+    _run(test_the_inclusive_reading_is_asserted_against_the_files_own_era_variants, "test_the_inclusive_reading_is_asserted_against_the_files_own_era_variants")
+    _run(test_a_type_the_contract_does_not_name_is_refused_and_never_defaulted, "test_a_type_the_contract_does_not_name_is_refused_and_never_defaulted")
+    _run(test_the_catalogue_itself_is_refused_in_place_of_the_contract, "test_the_catalogue_itself_is_refused_in_place_of_the_contract")
+    _run(test_an_absent_contract_filters_nothing_and_says_so, "test_an_absent_contract_filters_nothing_and_says_so")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -18198,3 +18204,231 @@ func test_every_test_function_is_registered_with_the_runner() -> void:
     missing.sort()
     check(missing.is_empty(),
             "%d test function(s) exist and are never run: %s" % [missing.size(), str(missing)])
+
+
+## §25 BACKLOG 765's `available_from` HALF — THE CONTRACT READER.
+##
+## Decision 2168 rules the contract: per type an `available_from` year and the
+## admitted `damage_states`, values and never their sources. These five tests
+## run against `tests/catalogue_contract_fixture/`, a SYNTHETIC contract, and
+## against controls authored under `user://`. **No real type name or year is in
+## this repository**, because the real contract is not emitted yet: it is the
+## humans lane's row 10, held until R-FR's launch tag. So the green here bounds
+## to "this reader agrees with `contract/catalogue_contract_schema.json`" and
+## says nothing about the emitter. See the fixture's README.
+const CONTRACT_FIXTURE := "res://tests/catalogue_contract_fixture/catalogue_contract.json"
+
+
+## Write a synthetic contract under `user://` and return its path.
+static func _contract_at(tag: String, doc: Dictionary) -> String:
+    var path := "user://t765-%s.json" % tag
+    var f := FileAccess.open(path, FileAccess.WRITE)
+    if f == null:
+        return ""
+    f.store_string(JSON.stringify(doc, "  ", true, true))
+    f.close()
+    return path
+
+
+func test_the_contract_offers_a_type_from_its_available_from_and_not_before() -> void:
+    """THE ROW ITSELF: a type is offerable from its `available_from` onward.
+
+    ⚠ THE INCLUSIVE BOUND IS THE CASE THAT MATTERS, because it is the construal
+    §25 backlog 768 will confirm or correct. The year EQUAL to `available_from`
+    is offered; the year below it is not. If 768 rules the other way, this test
+    is the one that changes, and `CatalogueContract.offers` is the only code
+    that moves.
+
+    The defect this closes is §25 backlog 755's: every observed type was offered
+    at every year, so the owner could draw a placement the session then refused
+    verbatim, after the drawing.
+    """
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    check(c.present, "the synthetic contract did not load: %s" % c.problem)
+    check(c.types.size() == 3, "the fixture carries 3 types, the reader read %d" % c.types.size())
+    check(c.available_from("not-a-type-early") == 1000,
+            "the early type's available_from read as %d" % c.available_from("not-a-type-early"))
+    # THE BOUND, FROM BELOW AND AT IT.
+    check(not c.offers("not-a-type-early", 999),
+            "a year below available_from was offered, so the filter does not filter")
+    check(c.offers("not-a-type-early", 1000),
+            "the year EQUAL to available_from was refused -- the inclusive construal")
+    check(c.offers("not-a-type-early", 1001), "a year above available_from was refused")
+    # THE LATE TYPE IS THE NEGATIVE CONTROL ON THE SAME CALL: without it a reader
+    # that offered everything from any year would pass every check above.
+    check(not c.offers("not-a-type-late", 1100),
+            "the late type was offered 100 years before its available_from")
+    check(c.offers("not-a-type-late", 1200), "the late type was refused at its own first year")
+    check(c.refusal_for("not-a-type-late", 1100) != "",
+            "a too-early placement produced no refusal text for the owner to read")
+    check(c.refusal_for("not-a-type-late", 1200) == "",
+            "a legal placement was refused: %s" % c.refusal_for("not-a-type-late", 1200))
+
+
+func test_the_inclusive_reading_is_asserted_against_the_files_own_era_variants() -> void:
+    """THE CONSTRUAL MADE FALSIFIABLE — Addendum 1's point 3.
+
+    Heading 4.5 says the client offers a type from its `available_from` and that
+    `era_variants` holds every era from `available_from` on, each with its first
+    year. Together those mean the EARLIEST variant's `from` IS the
+    `available_from`. So the inclusive reading is not left at a comment: it is
+    asserted against the file, and a contract that contradicts it fails here
+    rather than silently refusing a legal placement.
+
+    ⚠ AND THE CHECK IS SEEN TO FAIL BEFORE IT IS BELIEVED. A contract whose
+    earliest variant starts a year late is planted below; without that control
+    this test would pass just as happily against a function that returned no
+    problems at all.
+    """
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    check(c.present, "the synthetic contract did not load: %s" % c.problem)
+    check(c.construal_problems().is_empty(),
+            "the fixture contradicts the inclusive reading: %s"
+            % ", ".join(c.construal_problems()))
+    # (1) THE PLANTED CONTRADICTION.
+    var late := {"types": [{"type": "not-a-type-x", "available_from": 1000,
+            "damage_states": ["not-a-state-one"],
+            "era_variants": [{"era": "not-an-era-one", "from": 1001}]}]}
+    var p1 := CatalogueContract.load_from(_contract_at("construal", late))
+    check(p1.present, "the planted contract did not load: %s" % p1.problem)
+    check(p1.construal_problems().size() == 1,
+            "an earliest era variant one year after available_from was not caught")
+    # (2) AN EMPTY `era_variants` IS A SKIP, NOT A FAILURE: an absent witness is
+    # not a contradiction, and the fixture's third row is exactly that case.
+    var none := {"types": [{"type": "not-a-type-y", "available_from": 1000,
+            "damage_states": ["not-a-state-one"], "era_variants": []}]}
+    var p2 := CatalogueContract.load_from(_contract_at("novariants", none))
+    check(p2.present, "the no-variant contract did not load: %s" % p2.problem)
+    check(p2.construal_problems().is_empty(),
+            "an empty era_variants list was read as a contradiction rather than as no witness")
+
+
+func test_a_type_the_contract_does_not_name_is_refused_and_never_defaulted() -> void:
+    """INTERIM PENDING §25 BACKLOG 768 — (c), AND NOT A RULING.
+
+    Addendum 1's point 2 put three shapes to design for a type the contract does
+    not name: (a) offer it unfiltered, (b) hide it, (c) name it on screen and
+    refuse the placement. DESIGN RULED NONE. The dispatch sets (c) for this
+    window, which is this lane's own §25 backlog 755 precedent for an unknown
+    route class. **If 768 rules (a) or (b), this test and
+    `CatalogueContract.refusal_for` are what change** — written down so the code
+    does not quietly become the ruling.
+
+    ⚠ WHAT IS ASSERTED HERE IS *REFUSED*, NOT *HIDDEN*. `unnamed_among` keeps the
+    type in the list it returns, because hiding is the one shape that would be
+    worse than today's over-offering: the owner would never learn the type
+    existed. The refusal carries the reason, and the reason says the year is
+    unpublished rather than naming a guess.
+    """
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    check(c.present, "the synthetic contract did not load: %s" % c.problem)
+    check(not c.names("not-a-type-absent"), "the fixture unexpectedly names the absent type")
+    check(c.available_from("not-a-type-absent") == -1,
+            "an unnamed type reported a year rather than -1, which is a DEFAULT and forbidden")
+    var why := c.refusal_for("not-a-type-absent", 1500)
+    check(why != "", "an unnamed type was not refused")
+    check(why.contains("does not name"), "the refusal does not say the contract omits the type: %s" % why)
+    check(not c.offers("not-a-type-absent", 9999),
+            "an unnamed type was offered at a far future year, which is a default by another route")
+    # NAMED, NOT HIDDEN: the unnamed type is reported so the view can print it.
+    var observed := ["not-a-type-early", "not-a-type-absent"]
+    var unnamed := c.unnamed_among(observed)
+    check(unnamed.size() == 1, "%d unnamed types found among 2 observed" % unnamed.size())
+    check(str(unnamed[0]) == "not-a-type-absent", "the wrong type was reported unnamed")
+
+
+func test_the_catalogue_itself_is_refused_in_place_of_the_contract() -> void:
+    """THE WRONG FILE IS THE LIVE ERROR, NOT A MALFORMED ONE.
+
+    Decision 2168 holds the contract to values and never their sources, and its
+    rejected list names *the contract carrying brackets or register names
+    (reasoning, not output -- decision 973)*. The private repo's own
+    `catalogue.json` carries exactly those keys on exactly these types:
+    `available_from` as `{value, read_from}`, `class` as `{value, register_row}`,
+    a `footprint_m` with a `bracket`. **So the realistic accident is not a
+    corrupt file -- it is the catalogue vendored in place of the contract**,
+    which would parse far enough to look right and would put the mechanism into
+    this public tree.
+
+    This control therefore plants the catalogue's own shape, nested, and
+    requires the read to be REFUSED with the offending key named.
+    """
+    # (1) THE NESTED LEAK, which a top-level key scan would miss.
+    var leaky := {"types": [{"type": "not-a-type-z",
+            "available_from": {"value": 1000, "read_from": "not-a-source"},
+            "damage_states": ["not-a-state-one"]}]}
+    var c1 := CatalogueContract.load_from(_contract_at("leaky", leaky))
+    check(not c1.present, "a contract carrying `read_from` was read as usable")
+    check(c1.problem.contains("read_from"), "the refusal does not name the offending key: %s" % c1.problem)
+    check(c1.problem.contains("reasoning"), "the refusal does not say why the key is forbidden")
+    # (2) A REGISTER ROW ON A SIBLING FIELD.
+    var reg := {"types": [{"type": "not-a-type-z", "available_from": 1000,
+            "class": {"value": "not-a-class", "register_row": "not-a-row"},
+            "damage_states": ["not-a-state-one"]}]}
+    var c2 := CatalogueContract.load_from(_contract_at("register", reg))
+    check(not c2.present, "a contract carrying `register_row` was read as usable")
+    # (3) THE SHAPE FAILURES, each with its own message rather than one blanket
+    # refusal: a reader told only "bad contract" cannot tell an absent year from
+    # an absent list.
+    var noyear := {"types": [{"type": "not-a-type-z", "damage_states": []}]}
+    check(not CatalogueContract.load_from(_contract_at("noyear", noyear)).present,
+            "a type with no available_from was read as usable")
+    var nostates := {"types": [{"type": "not-a-type-z", "available_from": 1000}]}
+    check(not CatalogueContract.load_from(_contract_at("nostates", nostates)).present,
+            "a type with no damage_states was read as usable")
+    var empty := {"types": []}
+    var c3 := CatalogueContract.load_from(_contract_at("empty", empty))
+    check(not c3.present,
+            "a contract naming NO types was read as usable -- it would refuse every "
+            + "placement while looking like a working filter")
+
+
+func test_an_absent_contract_filters_nothing_and_says_so() -> void:
+    """AN ABSENT CONTRACT IS NOT AN UNNAMED TYPE, AND IT IS THE STATE AT THIS
+    ROW'S BASE.
+
+    `data/dressing/catalogue_contract.json` does not exist in the private repo
+    at `473a8c3d`: emitting it is the humans lane's row 10, held until R-FR's
+    launch tag because the file sits under `data/dressing/`, which R-FR's
+    before-dry read freezes, and its digest moves every manifest.
+
+    ⚠ SO THE BEHAVIOUR WITH NO CONTRACT IS LOAD-BEARING TODAY, AND IT IS A
+    CONSTRUAL. The dispatch says what to do with a type the contract does not
+    name; it does not say what to do before the contract exists. Refusing every
+    feature placement until a file the humans lane has not written appears would
+    stop the owner's play for a reason that is not the owner's doing. So nothing
+    is filtered, nothing is refused -- and `no_filter_reason` is non-empty so the
+    view can say it in words. **A filter that is not running must not look like a
+    filter that found nothing to remove.**
+    """
+    var absent := CatalogueContract.load_from("res://tests/catalogue_contract_fixture/no-such-file.json")
+    check(not absent.present, "a missing file was read as a present contract")
+    check(absent.problem == "", "a missing file was reported as an error rather than as absent")
+    check(absent.no_filter_reason() != "", "an absent contract gave no words for the view to print")
+    check(absent.no_filter_reason().contains("not fetched"),
+            "the reason does not say the contract is not fetched: %s" % absent.no_filter_reason())
+    # NOTHING IS REFUSED WITH NO CONTRACT: the offer stays as 755 left it.
+    check(absent.refusal_for("not-a-type-anything", 1000) == "",
+            "an absent contract refused a placement, which would stop the owner's play "
+            + "for a file the humans lane has not written yet")
+    # A PARSE FAILURE IS DIFFERENT FROM AN ABSENCE, and must not be read as one.
+    var bad := "user://t765-garbage.json"
+    var f := FileAccess.open(bad, FileAccess.WRITE)
+    f.store_string("not json at all")
+    f.close()
+    var broken := CatalogueContract.load_from(bad)
+    check(not broken.present, "an unparsable contract was read as usable")
+    check(broken.problem != "", "an unparsable contract was reported as merely absent")
+    # ⚠ THE PARSER'S OWN COMPLAINT AND ITS LINE, WHICH IS ALSO THE PROOF THAT
+    # THE READER USES `JSON.new().parse()` RATHER THAN `JSON.parse_string()`.
+    # The static form prints an ENGINE-level `ERROR: Parse JSON failed` that
+    # `tools/verify.sh`'s engine-error filter fails the gate on -- it did fail on
+    # exactly this line, which is how the difference was found. Only the instance
+    # form can supply a message and a line number, so asserting them here keeps
+    # the quiet form from being "simplified" back to the loud one.
+    check(broken.problem.contains("line"),
+            "the refusal carries no line number, so the reader is not using the "
+            + "instance parser and the gate's engine-error filter will fire: %s"
+            % broken.problem)
+    check(broken.no_filter_reason() == broken.problem,
+            "the view would print the generic absence line for a file that is present and broken")

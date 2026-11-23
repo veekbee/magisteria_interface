@@ -50,6 +50,29 @@ const DIR := "res://assets/dressing/da6-compact/"
 
 ## The folded state's fields, which are the reference's own set. `tile` is NOT
 ## among them: it is the key a state is stored under, not part of the state.
+##
+## ⚠ THIS CONST IS DOCUMENTATION AND NOT A CONTRACT — §25 backlog 771. IT IS
+## REFERENCED NOWHERE. Grep the tree and the only hit is this declaration: no
+## fold, no comparison and no reader consults it, so editing it changes no
+## behaviour whatsoever. It READS like the fold's field contract, which is worse
+## than carrying no list at all: the next person to add a state field will add it
+## here, see a green suite, and conclude the field is covered.
+##
+## **The only thing that actually enforces this set is `_state_problems` in
+## `tests/run_headless.gd`**, which compares the client's fold against the
+## committed reference in BOTH directions — the reference carrying a key this
+## fold lacks, and this fold carrying one the reference lacks. That check is the
+## contract; this list is a comment about it.
+##
+## TWO EXITS, AND §25 BACKLOG 771 IS FILED TO TAKE ONE OF THEM. Either make this
+## the enforced contract — have the comparison derive its key set from here, so
+## the list and the behaviour cannot drift — or delete it and let the test's own
+## symmetry be the single statement of the set. **Not decided here**, because
+## either choice changes what a red gate means and that is a row's work rather
+## than a comment's.
+##
+## Its first real cost is already scheduled: GA-3 adds `born` and `born_class`
+## per tile, and adding them to THIS list would assert nothing at all.
 const STATE_KEYS: Array[String] = ["class", "density_per_km2", "feature", "route", "since",
         "sink", "storeys", "stratum", "zone"]
 

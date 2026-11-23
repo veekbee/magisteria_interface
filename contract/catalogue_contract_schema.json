@@ -1,0 +1,42 @@
+{
+  "_form": "THE SCHEMA OF THE CATALOGUE CONTRACT, as field names and types with NO VALUE. Decision 2168 rules what the file holds: per feature type an `available_from` year and the admitted `damage_states`, as VALUES AND NEVER THEIR SOURCES. The 38 types the private repo's catalogue carries, their years and their state lists are not in this file and are not in this repository.",
+
+  "_ruled_by": [
+    "decision 2168 (the contract, its fields and the values-only rule)",
+    "decision 2159 (the ground view and the damage states it reads)",
+    "decision 973 (the mechanism does not cross; the contract does)",
+    "§25 backlog 765 (the backlog row this answers)",
+    "§25 backlog 755 (the defect: types offered unfiltered by year)",
+    "§25 backlog 768 (the three questions design has NOT yet ruled)"
+  ],
+
+  "_this_window_is_the_available_from_HALF": "Row 16 builds the `available_from` filter only. `damage_states` is declared here because decision 2168 rules it into the same file and a reader that did not know the field existed would be surprised by it, but NOTHING IN THIS CLIENT READS IT YET: it waits on the humans lane's catalogue revision and on GA-6, which writes the catalogue's damage states first. No default, no empty-but-plausible map, and no proxy -- the standing instruction across both fields.",
+
+  "_what_is_NOT_ruled_and_is_therefore_not_settled_here": {
+    "an_unnamed_type": "A type observed in a fold row that the contract does not name. Addendum 1's point 2 put three shapes to design -- (a) offer it unfiltered, (b) hide it, (c) name it on screen and refuse the placement -- AND DESIGN RULED NONE. The dispatch sets (c) for this window, which is this lane's own §25 backlog 755 precedent. (a) and (b) remain open and `CatalogueContract.refusal_for` is the single place that changes when 768 rules. The record matters because the failure mode is the code quietly becoming the ruling.",
+    "available_from_s_inclusivity": "Read here as the FIRST year offered, so a pin dated exactly `available_from` is allowed. A CONSTRUAL, not a ruling -- but not left at a comment either: `CatalogueContract.construal_problems()` asserts it against the file's own `era_variants`, whose earliest `from` must equal `available_from` if the inclusive reading is right. A contradicting file fails the gate instead of silently refusing a legal placement.",
+    "retirement": "There is ONE bound. 4.5's shape carries no second, and this file declares none. RULED BY OMISSION RATHER THAN BY A RULING, which is why 768 asks whether the omission is deliberate: a second bound added later rewrites every refusal message this client prints.",
+    "where_the_file_lands_here": "Decision 2168 names `data/dressing/catalogue_contract.json` in the private repo and says its digest rides in each manifest beside the catalogue's, which makes it a fetched artefact verified by digest. Whether it is ALSO committed into this tree is open. `CatalogueContract.PATH` is the straight mirror of the private path and is the only line that changes when 768 rules.",
+    "the_digest_slot_IS_settled_and_is_NOT_the_catalogue_s": "`beside the catalogue's` means A NEW KEY of its own in each manifest, not a value written into the catalogue's digest slot (the manager's reading of 4.5, confirmed at the row's dispatch). So the contract binds by its own key. NOT IMPLEMENTED IN THIS ROW, and deliberately not half-implemented: no manifest at this base carries that key yet, because the emitter has not run and `data/dressing/` is frozen by R-FR's before-dry read until the launch tag. A digest check written against a key no manifest carries is a control that cannot fail, so the binding waits for the file and this entry records the shape it must take. ONE CONSEQUENCE TO EXPECT WHEN IT LANDS: §25 backlog 741's leak guard derives its forbidden set from the fetched manifest's own keys, so that new digest key becomes a derived name the moment it appears, and the loader that reads it must name it -- which means an entry in `contract/dressing_vocabulary.json` with its ruling, exactly as `era_starts` has one. None of this row's names needs that today: each was hashed against `tests/forbidden_names.json` and none is in the committed forbidden set, so an allow entry now would be inert clutter rather than discipline."
+  },
+
+  "_types": "`string`, `integer`, `number`, `boolean`, `object`, `array`; `|null` means the field is present and may be null. Unknown keys are IGNORED rather than rendered, as everywhere else in this client: a field a later emitter adds is invisible here until a row rules it.",
+
+  "catalogue_contract.json": {
+    "_what": "One file for every dressing, emitted in the private repo from the catalogue and nothing else. Read by `src/dressing/catalogue_contract.gd`.",
+    "types": "array of the objects below. A contract naming no types at all is REFUSED rather than read as a contract that permits nothing.",
+    "types[]": {
+      "type": "string -- the type name. THE JOIN KEY, and it must be the same string a fold's feature rows carry and a pin's `feature` kind writes in its `type` field. A contract keyed on a display name or a catalogue id would be unjoinable here.",
+      "class": "string -- the type's class. Declared, not yet read.",
+      "footprint_m": "object -- `{shape, w_m, l_m|null}`. Declared, not yet read; the client already draws a point feature as its catalogue footprint from the fold's own row.",
+      "massing": "string -- `model` or `lots`. Declared for GA-4, not read in this row.",
+      "available_from": "integer -- the calendar year in force, A VALUE WITH NO SOURCE BESIDE IT. This is the field row 16 reads.",
+      "era_variants": "array of `{era: string, from: integer}` -- every era from `available_from` on, each with its first year. Read ONLY by the construal check above, which requires the earliest `from` to equal `available_from`. Optional: an absent list yields no problems, because an absent witness is not a contradiction.",
+      "damage_states": "array of string -- the states this type admits. Declared and validated as present; NOT read by any drawing path in this row. Decision 2168 has the client refuse a fold row naming a state its type does not admit, which is GA-4's work and not this one's.",
+      "model_ref": "string -- `<type>@<era>#<state>`, the binding key's grammar. The models are this client's; nothing in the private repo resolves this string."
+    },
+    "_forbidden_keys": "`read_from`, `register_row`, `bracket` and `pointer` MAY NOT APPEAR, at any depth. Decision 2168 strips them: they are reasoning, and reasoning does not cross (decision 973). A contract carrying any of them is REFUSED with the key named. This is not a formality -- the private repo's own `catalogue.json` carries exactly these keys on exactly these types, so the live error this guards is the WRONG FILE vendored in place of the contract, which would otherwise parse far enough to look correct."
+  },
+
+  "_what_a_green_gate_here_means": "That this reader agrees with THIS FILE. The suite runs against `tests/catalogue_contract_fixture/`, a synthetic contract whose every type name and year is invented, because the real one is not emitted yet at this row's base -- `data/dressing/catalogue_contract.json` is absent from the private tree and `tools/dressing_catalogue.py` writes a single file that is not it. So the first emitted contract is the first integration, and the first place a disagreement between this file and that emitter can appear. Stated plainly because it bounds the green: nothing here has yet met a real catalogue."
+}
