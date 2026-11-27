@@ -351,6 +351,9 @@ func _initialize() -> void:
     # all integers.
     _run(test_the_contracts_only_non_integer_constant_is_the_kerb_bound, "test_the_contracts_only_non_integer_constant_is_the_kerb_bound")
     _run(test_every_constant_the_slice_reads_is_a_whole_number, "test_every_constant_the_slice_reads_is_a_whole_number")
+    # GA-4 ITEM 4's SECOND HALF, part (a): the surface's TILE SET, which has an
+    # oracle needing no heights -- so it is proved before any DEM is staged.
+    _run(test_the_surfaces_tile_set_matches_the_references_edge_count, "test_the_surfaces_tile_set_matches_the_references_edge_count")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -22082,3 +22085,113 @@ func test_every_constant_the_slice_reads_is_a_whole_number() -> void:
                         + "and the gate, where it is read AS WRITTEN and not through `int()`")
     print("slice constants: all %d the slice reads are present and whole (%d absent); the 2 "
             % [checked, absent.size()] + "non-slice rows are outside that list by assertion")
+
+
+## ⚠⚠ THE SURFACE'S TILE SET, AGAINST THE REFERENCE'S OWN EDGE COUNT —
+## GA-4 item 4's second half, part (a).
+##
+## Decision 2170's surface spans the tiles the massing fold builds on, and the
+## reference's `surface_edges` names that set: a tile with a class, a route or a
+## feature in the massing input, with its 4-neighbour pairs taken once each. The
+## readout's `years[y].statistics.surface_grade.count` IS the number of those
+## edges — so the tile set has an oracle **that needs no heights at all.**
+##
+## ⚠ THAT IS WHY THIS EXISTS BEFORE ANY DEM IS STAGED. The grade distribution
+## needs the clip, a vendor step and a sampler; the SET needs none of them. If
+## the set were wrong, the distribution would disagree for a reason that had
+## nothing to do with sampling, and the two would be impossible to tell apart.
+## Proving the structural half first is what keeps that confusion from arising.
+##
+## ⚠ AND IT IS A COUNT, NOT A SET. Equal counts are not equal sets: a tile
+## wrongly included and another wrongly excluded would cancel. The reference
+## publishes no edge list, so this is the strongest available comparison and it
+## is reported as what it is — the same honesty `n_tiles_derived` gets, which is
+## coverage and not correctness.
+func test_the_surfaces_tile_set_matches_the_references_edge_count() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("surface edges: SKIPPED -- the massing contract is not fetched")
+        return
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_readout/ga-1503010406/massing_readout.json"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_readout/ga-1504000507/massing_readout.json"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_readout/da6-compact/massing_readout.json"]]
+    var ran := 0
+    var compared := 0
+    var total_edges := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "tiles.jsonl"):
+            print("surface edges: SKIPPED for %s -- its dressing is not fetched" % dress)
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        if centres == null or not centres.is_bound():
+            print("surface edges: SKIPPED for %s -- its centres are not bound" % dress)
+            continue
+        # ⚠ THE READOUT IS A REFUSAL IF ABSENT, NEVER A SKIP, for condition 3's
+        # reason: a skipped comparison here makes the gate green having compared
+        # the surface against nothing.
+        var readout := _doc_at(str(ca[2]))
+        check(not readout.is_empty(),
+                "%s: the reference's readout is not fetched, so the surface's tile set "
+                        % dress + "cannot be compared against anything")
+        if readout.is_empty():
+            continue
+        ran += 1
+        var ryears: Dictionary = readout.get("years", {})
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        for y in [1890, 1940, 1990, 2039]:
+            var tiles := MassingCity.surface_tiles(y, rows, frows, rrows)
+            var got := MassingCity.surface_edges(tiles, centres)
+            # ⚠ A TILE WITHOUT A LATTICE INDEX IS A REFUSAL, not a smaller
+            # surface. 794's positions are what make two tiles neighbours across
+            # a patch boundary, and a missing one silently removes every edge it
+            # would have carried.
+            check(int(got["without_index"]) == 0,
+                    "%s at %d: %d surface tiles have no lattice index, so every edge they "
+                            % [dress, y, int(got["without_index"])] + "would carry is absent "
+                            + "and the count below measures a smaller surface than the set")
+            var ryear: Dictionary = ryears.get(str(y), {})
+            check(not ryear.is_empty(),
+                    "%s: the readout carries no entry for %d" % [dress, y])
+            var sg: Dictionary = (ryear.get("statistics", {}) as Dictionary).get(
+                    "surface_grade", {})
+            check(not sg.is_empty(),
+                    "%s at %d: the readout's statistics carry no `surface_grade`" % [dress, y])
+            if sg.is_empty():
+                continue
+            compared += 1
+            total_edges += int(got["edges"])
+            # COMPARED AS INTEGERS. Godot's JSON parses every number as a float.
+            check(int(got["edges"]) == int(sg.get("count", -1)),
+                    ("%s at %d: the surface has %d 4-neighbour edges over %d tiles and the " +
+                     "reference's `surface_grade.count` says %d. The set is a tile with a " +
+                     "class, a route or a feature; a difference is one of those three read " +
+                     "differently, and it is structural -- no height is involved.")
+                            % [dress, y, int(got["edges"]), int(got["tiles"]),
+                               int(sg.get("count", -1))])
+    if ran == 0:
+        print("surface edges: SKIPPED -- no city had its dressing, centres and readout")
+        return
+    check(ran == 3, "the surface was compared on %d dressings and not 3" % ran)
+    check(compared == ran * 4,
+            "the edge count was compared %d times for %d cities and 4 years each, where %d "
+                    % [compared, ran, ran * 4] + "are owed -- the rest were not compared "
+                    + "against the reference at all")
+    # ⚠ THE LIMITATION, ASSERTED: the surface must be WIDER than the slice's
+    # fabric, because its set is wider by construction. If these ever matched,
+    # the surface would be being built from `has_fabric` instead -- which wants a
+    # LOT class and storeys and no feature, and would drop every route tile.
+    check(total_edges > 100000,
+            "the three cities' four years give %d surface edges in total, where about "
+                    % total_edges + "100,000 are expected; a figure far below it means the "
+                    + "set is being read as the slice's fabric rather than as every tile the "
+                    + "fold built on")
+    print("surface edges: the tile set matches the reference's `surface_grade.count` on all "
+            + "%d (city, year) pairs; %d edges in total" % [compared, total_edges])

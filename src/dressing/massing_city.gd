@@ -510,3 +510,80 @@ static func seat_bands(tiles: Array, feature_type: String, year: int,
         out.append([int(r[0]) + gi.x * tile_m, int(r[1]) + gi.y * tile_m,
                 int(r[2]) + gi.x * tile_m, int(r[3]) + gi.y * tile_m])
     return out
+
+
+## THE SURFACE'S TILE SET AND ITS 4-NEIGHBOUR EDGES — GA-4 item 4's second half.
+##
+## Decision 2170's surface is the interpolant of the 100 m heights over **the
+## tiles the massing fold builds on**, and the reference's `surface_edges` names
+## that set exactly: a tile with **a class, a route or a feature** in the massing
+## input. Their 4-neighbour pairs are taken **once each**.
+##
+## ⚠⚠ THIS NEEDS NO HEIGHTS, AND THAT IS WHY IT IS BUILT FIRST. The readout's
+## `surface_grade.count` is the number of those edges, so the TILE SET is
+## checkable against the reference **before any DEM is staged, vendored or
+## sampled**. If the set is wrong no amount of correct sampling saves it, and the
+## grade distribution would then disagree for a reason that had nothing to do
+## with the sampler. Separating the structural claim from the numeric one is the
+## whole of item 4's ordering.
+##
+## ⚠ THE SET IS WIDER THAN THE SLICE'S. `has_fabric` wants a LOT class and
+## `storeys >= 1` and no feature; this wants `class` non-null **or** any route
+## **or** any feature. So a route tile with no building is a surface tile and not
+## a fabric tile, and the two counts must not be read as versions of each other:
+## at 2039 the ground city has 16,737 DERIVED tiles and 17,498 SURFACE tiles.
+static func surface_tiles(year: int, rows: Array, feature_rows: Array,
+        route_rows: Array) -> Dictionary:
+    var out := {}
+    # (i) A CLASS. The fold's `class` and not `born_class`: a tile filtered down
+    # the housing ladder still has ground to walk on, and `born_class` is the
+    # class at birth rather than the one it carries now.
+    var folded := DressingFold.fold(rows, year)
+    for k in folded:
+        if (folded[k] as Dictionary).get("class") != null:
+            out[str(k)] = true
+    # (ii) ANY ROUTE, of any class -- including a `grid_line`, which is overhead
+    # and cuts nothing in the slice but is still a tile the fold built on.
+    for r: Dictionary in MassingFold.routes_to(route_rows, year):
+        for t in (r["tiles"] as Array):
+            out[MassingFold.tile_key(t)] = true
+    # (iii) ANY FEATURE, whose whole tile set counts and not just the tiles its
+    # seated rectangle reaches -- the yard is ground too.
+    for f: Dictionary in features_to(feature_rows, year):
+        for t in (f["tiles"] as Array):
+            out[MassingFold.tile_key(t)] = true
+    return out
+
+
+## The surface's 4-neighbour edges, each pair ONCE.
+##
+## ⚠ EAST AND NORTH ONLY, WHICH IS WHAT "ONCE EACH" MEANS. Walking all four
+## neighbours counts every pair twice and would double the count the readout
+## declares; taking the two increasing directions visits each unordered pair
+## exactly once and needs no set of seen pairs.
+##
+## ⚠ AND BY LATTICE INDEX, NOT BY TILE ID. Two tiles adjacent across a patch
+## boundary have unrelated ids, and §25 backlog 794's positions are what make
+## them neighbours -- the same reason `route_facts` reads positions when it has
+## them. A tile with no index contributes no edge and is COUNTED as such, so the
+## caller can refuse rather than quietly measure a smaller surface.
+static func surface_edges(tiles: Dictionary, centres: DressingCentres) -> Dictionary:
+    var pos := {}
+    var missing := 0
+    for k in tiles:
+        var gi := centres.index_of(str(k))
+        if gi.x < 0:
+            missing += 1
+            continue
+        pos["%d,%d" % [gi.x, gi.y]] = true
+    var edges := 0
+    for key in pos:
+        var parts := str(key).split(",")
+        var gx := int(parts[0])
+        var gy := int(parts[1])
+        if pos.has("%d,%d" % [gx + 1, gy]):
+            edges += 1
+        if pos.has("%d,%d" % [gx, gy + 1]):
+            edges += 1
+    return {"edges": edges, "tiles": tiles.size(), "positioned": pos.size(),
+            "without_index": missing}

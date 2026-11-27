@@ -274,6 +274,7 @@
     "test_the_state_axis_is_read_from_the_key_that_names_it_and_never_from_the_code_one": 9,
     "test_the_strata_are_the_membership_functions_on_real_ground": 71,
     "test_the_structure_function_refuses_below_the_spacing_it_declares": 17,
+    "test_the_surfaces_tile_set_matches_the_references_edge_count": 54,
     "test_the_terrain_faces_the_camera_that_looks_at_it": 3,
     "test_the_terrain_mesh_holes_rather_than_walls_at_nodata": 4,
     "test_the_three_point_kind_guards_hold": 13,
