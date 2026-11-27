@@ -288,6 +288,7 @@
     "test_the_two_bounds_refuse_with_messages_that_differ": 9,
     "test_the_unexercised_fold_branches_do_what_the_rules_say": 15,
     "test_the_unmet_read_names_the_cells_that_cannot_fail_and_its_misses_reconcile": 216,
+    "test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp": 36,
     "test_the_verdict_is_read_and_never_supplied": 80,
     "test_the_view_turns_detail_on_for_both_surfaces_or_neither": 10,
     "test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field": 6,

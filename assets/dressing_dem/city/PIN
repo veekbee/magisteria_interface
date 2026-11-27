@@ -1,0 +1,77 @@
+{
+  "_form": "The claim about ONE SETTLEMENT'S DEM CLIP and the form this client reads it in. The files are DATA, this is the CLAIM about them, and the check needs no JSON parser to run.",
+  "artefact": "The 100 m height clip for ga-1503010406 and da6-compact: the heights decision 2170's surface is the interpolant OF, and which the reference's `surface_grade` samples at each tile centre",
+  "_one_clip_can_serve_SEVERAL_dressings": "⚠ This clip serves ga-1503010406 and da6-compact, which is why it is pinned under the CLIP's upstream name and not under a dressing's. Both of those dressings' readouts declare THIS clip's digest as their `dem_clip_sha256`, measured and found equal here -- so one artefact is the height source for two dressings, and a per-dressing directory would have had to hold the same three megabytes twice or invent a link between them.",
+  "ruled_by": [
+    "decision 2170",
+    "decision 948",
+    "decision 972",
+    "decision 973",
+    "§25 backlog 793",
+    "§25 backlog 794"
+  ],
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing/dem_100m_city.npz"
+  },
+  "artefact_committed_at": "ceb4a0af",
+  "_artefact_committed_at_note": "The last commit to touch that path, measured per file. ⚠ The two clips were last touched at DIFFERENT commits, so each of these two pins names its own and neither names the pair's.",
+  "files": {
+    "dem_100m_city.npz": "5a1b31969c2fabb1a2329929e6e3fce0c448257420caef164e162a47286dd8be",
+    "z.f32": "888b5673a39ecdeda0b0464fa7c5b5185e8d935e25f5499b150d755e11df8e0f",
+    "clip.json": "431d4df333f9e9dec4f50ecbbf5c6d8613ac20c8887828c349085d5ec514e0e9"
+  },
+  "declares_dem_clip_sha256": "sha256:5a1b31969c2fabb1a2329929e6e3fce0c448257420caef164e162a47286dd8be",
+  "_declares_dem_clip_sha256_note": "Measured here from the staged bytes and found EQUAL to the `dem_clip_sha256` that the readout(s) of ga-1503010406 and da6-compact declare. That equality is what makes this clip the one the reference's `surface_grade` was computed from, rather than some other clip of the same ground -- and it is the only thing that lets a grade distribution derived here be compared with the reference's at all.",
+  "_the_NAME_MISLEADS_AND_IT_IS_NOT_OURS_TO_FIX": "⚠ The upstream file is called `dem_100m_*` AND ITS CELLS ARE NOT 100 m: measured from the staged bytes, `cell_x_m` is 92.618533 and `cell_y_m` is 82.786516, and they are not even equal to each other. The tile lattice IS 100 m, so a reader who trusted the name would sample the wrong cell and every height would be slightly wrong while looking entirely plausible. The upstream name is kept because renaming another lane's artefact hides its provenance; the discrepancy is recorded here instead, which is the only place a reader of this tree would look.",
+  "vendored": {
+    "_what": "`z.f32` and `clip.json` are DERIVED from the `.npz` above by `tools/vendor_dem_clip.py`, because GODOT CANNOT READ `.npz` and `numpy` is not installed in this lane's Python. An `.npz` is a ZIP of `.npy` members and a `.npy` header is a short ASCII dict, so the tool uses `zipfile` and `struct` only -- no numpy, NO PICKLE, and an object dtype refused by name because that is the one case `.npy` would need pickle for.",
+    "_z_f32_is_a_BYTE_COPY_and_not_a_re_encode": "⚠ `z.f32` holds the `.npz`'s own `z` bytes, copied. A re-encode through floats could change a bit pattern -- a NaN has many -- so copying is what makes the vendored grid BYTE-EQUAL to the source's, which is what lets the suite compare them as bytes rather than as numbers.\n\n⚠⚠ AND THAT MATTERS BECAUSE NaN != NaN. A cell-by-cell NUMERIC comparison would either fail on every nodata cell or, if written to skip them, SILENTLY SKIP THE VERY CELLS THE SAMPLER'S REFUSAL RULE TURNS ON. Measured from the staged bytes: this clip carries 149935 NaN cells of 1159370, which is 12.9% of the grid. A comparison that skipped them would be skipping that share of the artefact while reporting agreement.",
+    "_the_STAMP_IS_DROPPED_NOT_FILTERED": "⚠⚠ The `.npz` carries a `stamp` member: 1,429 bytes of JSON provenance naming a SIMULATION-REPO TOOL PATH, `generated_by`, `source`, `dem_meta` and settlement identifiers -- decision 973 content. The fetched `.npz` may hold it because it is never committed. THE VENDORED FORM MUST NOT, and the tool copies the five numeric facts a sampler needs rather than removing the stamp from a copy of everything: A FILTER WOULD HAVE TO BE KEPT CORRECT AS THE STAMP GREW, AND AN OMISSION CANNOT GO WRONG.",
+    "_the_header_claims_NO_CRS": "`clip.json` carries rows, cols, x0, y0, cell_x_m, cell_y_m and the source digest, and no frame. The frame is the massing contract's to state; a second claim about it here would be a second source for the thing the slice already reads.",
+    "rows": 1214,
+    "cols": 955,
+    "nan_cells": 149935,
+    "cells": 1159370,
+    "_nan_cells_is_RECORDED_so_the_suite_can_assert_it": "Carried so the suite can assert the vendored grid and the source agree on the COUNT of NaN cells as well as on their bytes -- the manager's addition to this landing, and the reason is that byte equality already implies it while a numeric comparison would not, so the count is the check that stays meaningful if the comparison is ever loosened.\n\n⚠ AND THIS FIELD'S FIRST DRAFT READ 0, hard-coded, in a sentence that claimed to state the measurement. I had measured 149,935 for one clip and 79 for the other an hour earlier and then wrote a placeholder into the prose. Sixth figure this window carried into a comment without the thing that produces it being run in the same breath."
+  },
+  "_what_this_pin_deliberately_does_not_carry": "ANY HEIGHT, and anything from the `stamp`. No z value, no extent, no settlement identifier beyond the dressing ids this tree already pins, and no string the stamp names. Digests, byte counts, a commit, the grid's shape and its georeferencing -- the last because a sampler cannot be written without it and it is numeric fact measured from the staged bytes, not prose.",
+  "fetched": {
+    "_what": "Three files. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive.",
+    "_why_fetched_is_NOT_decision_948": "At 7856718 bytes for the set it is under 948's line. The reason is decision 973's question: these are a simulation artefact's content and its derived form, and a committed copy would be the copy this suite sampled while the clip moved.",
+    "_host_is_not_authoritative": "the sha256 rows in `files` are the whole of the check.",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/dem-clip-city-v1/",
+    "total_bytes": 7856718,
+    "files": {
+      "dem_100m_city.npz": {
+        "bytes": 3218250
+      },
+      "z.f32": {
+        "bytes": 4637480
+      },
+      "clip.json": {
+        "bytes": 988
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how each file above is checkable against `artefact_committed_at` in a simulation checkout. ⚠ DECLARED PER FILE BECAUSE THE ANSWER DIFFERS PER FILE, which is `assets/contours/PIN`'s pattern and its reason: the `.npz` is the committed bytes staged unchanged, and the two vendored files exist in no simulation checkout at all.",
+    "files": {
+      "dem_100m_city.npz": {
+        "upstream": "data/dressing/dem_100m_city.npz",
+        "how": "bytes"
+      },
+      "z.f32": {
+        "upstream": "data/dressing/dem_100m_city.npz",
+        "how": "derived",
+        "_derived_by": "tools/vendor_dem_clip.py -- a byte copy of the `z` member"
+      },
+      "clip.json": {
+        "upstream": "data/dressing/dem_100m_city.npz",
+        "how": "derived",
+        "_derived_by": "tools/vendor_dem_clip.py -- the shape and the four georeferencing scalars, and the stamp dropped"
+      }
+    },
+    "_maintained": "HAND-WRITTEN. The `.npz` row is a copy of committed bytes; the two derived rows are reproducible by re-running the vendor tool on it, which is what `source_npz_sha256` inside `clip.json` binds them to."
+  }
+}

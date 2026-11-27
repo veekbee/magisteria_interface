@@ -354,6 +354,9 @@ func _initialize() -> void:
     # GA-4 ITEM 4's SECOND HALF, part (a): the surface's TILE SET, which has an
     # oracle needing no heights -- so it is proved before any DEM is staged.
     _run(test_the_surfaces_tile_set_matches_the_references_edge_count, "test_the_surfaces_tile_set_matches_the_references_edge_count")
+    # GA-4 ITEM 4's SURFACE, part (b1): did the DEM bytes cross correctly and
+    # is the stamp's prose shut out. No sampler -- one cause per gate.
+    _run(test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp, "test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -22195,3 +22198,134 @@ func test_the_surfaces_tile_set_matches_the_references_edge_count() -> void:
                     + "fold built on")
     print("surface edges: the tile set matches the reference's `surface_grade.count` on all "
             + "%d (city, year) pairs; %d edges in total" % [compared, total_edges])
+
+
+## ⚠⚠ THE VENDORED DEM CLIP AGAINST ITS SOURCE — GA-4 item 4, surface part (b1).
+##
+## The surface is the interpolant of these heights, and the reference publishes
+## them as a NumPy archive Godot cannot read. So `tools/vendor_dem_clip.py`
+## derives a row-major little-endian float32 blob and a small header. This test
+## asks the only two questions that landing can be judged on: **did the bytes
+## cross correctly, and is the stamp's prose shut out?**
+##
+## ⚠ IT NEEDS NO REFERENCE FIGURE. The `.npz` is in the tree beside the blob, so
+## the oracle is purely mechanical — which is why this is a gate of its own,
+## before any sampler exists. If the vendoring and the sampler landed together
+## and the grade distribution disagreed, the causes would be the vendoring, the
+## sampler, the rounding or the quantile rule: four, not one.
+##
+## ⚠⚠ COMPARED AS BYTES OVER THE WHOLE GRID, NOT AS NUMBERS AND NOT AS A SAMPLE.
+## **NaN never equals NaN.** A cell-by-cell numeric comparison would either fail
+## on every nodata cell or, if written to skip them, SILENTLY SKIP THE VERY CELLS
+## THE SAMPLER'S REFUSAL RULE TURNS ON — and the city's clip is 12.9% nodata,
+## 149,935 cells of 1,159,370. Byte equality has no such hole, and the NaN counts
+## are asserted equal on both sides as well, because that is the check which
+## stays meaningful if the comparison is ever loosened to a numeric one.
+func test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp() -> void:
+    var clips := [["res://assets/dressing_dem/city/", "dem_100m_city.npz"],
+                  ["res://assets/dressing_dem/ga-1504000507/", "dem_100m_ga-1504000507.npz"]]
+    var ran := 0
+    var total_cells := 0
+    var total_nan := 0
+    for c in clips:
+        var ca: Array = c
+        var dir := str(ca[0])
+        var npz := str(ca[1])
+        if not FileAccess.file_exists(dir + npz) or not FileAccess.file_exists(dir + "z.f32"):
+            print("dem clip: SKIPPED for %s -- its bytes are not fetched" % dir)
+            continue
+        ran += 1
+        var blob := FileAccess.get_file_as_bytes(dir + "z.f32")
+        var hdr := _doc_at(dir + "clip.json")
+        check(not hdr.is_empty(), "%s: clip.json did not parse" % dir)
+        # ---- the .npz's own `z`, read back out of the archive ----
+        var zip := ZIPReader.new()
+        check(zip.open(dir + npz) == OK, "%s: the .npz would not open as a zip" % dir)
+        var zmem := zip.read_file("z.npy")
+        zip.close()
+        check(zmem.size() > 0, "%s: the archive carries no `z.npy`" % dir)
+        # A .npy header: 6 bytes of magic, 2 of version, then a 2- or 4-byte
+        # header length, then that many bytes of ASCII dict, then the data. The
+        # dict is not parsed -- only its LENGTH is needed to find the data, and
+        # parsing it here would be a second reader of a format the vendor tool
+        # already read.
+        # The magic is one byte 0x93 then "NUMPY", checked byte by byte rather
+        # than through a string literal -- 0x93 is not valid UTF-8 on its own and
+        # a literal would encode to two bytes.
+        var magic_ok := zmem.size() > 10 and zmem[0] == 0x93
+        for i in range(5):
+            if zmem[1 + i] != "NUMPY".unicode_at(i):
+                magic_ok = false
+        check(magic_ok, "%s: `z.npy` does not begin with the NumPy magic" % dir)
+        var major := zmem[6]
+        var off := 10 if major == 1 else 12
+        var hlen := zmem.decode_u16(8) if major == 1 else int(zmem.decode_u32(8))
+        var data := zmem.slice(off + hlen)
+        # ---- (1) BYTE EQUALITY OVER THE WHOLE GRID ----
+        check(data.size() == blob.size(),
+                "%s: the archive's `z` holds %d bytes and `z.f32` holds %d"
+                        % [dir, data.size(), blob.size()])
+        check(data == blob,
+                "%s: `z.f32` is not byte-equal to the archive's own `z` member. The vendor "
+                        % dir + "tool COPIES those bytes rather than re-encoding them, "
+                        + "precisely so this comparison can be made without touching a float "
+                        + "-- a difference here means something transformed the grid.")
+        # ---- (2) THE NaN COUNTS, ON BOTH SIDES ----
+        var a := data.to_float32_array()
+        var b := blob.to_float32_array()
+        var na := 0
+        var nb := 0
+        for v in a:
+            if is_nan(v):
+                na += 1
+        for v in b:
+            if is_nan(v):
+                nb += 1
+        check(na == nb,
+                "%s: the archive's `z` has %d NaN cells and `z.f32` has %d" % [dir, na, nb])
+        check(int(hdr.get("rows", 0)) * int(hdr.get("cols", 0)) == b.size(),
+                "%s: clip.json says %d x %d and the blob holds %d cells"
+                        % [dir, int(hdr.get("rows", 0)), int(hdr.get("cols", 0)), b.size()])
+        total_cells += b.size()
+        total_nan += nb
+        # ---- (3) THE HEADER BINDS TO THE SOURCE ----
+        # ⚠ `FileAccess.get_sha256`, NOT `PackedByteArray.sha256_text` -- that
+        # method is `String`'s and does not exist on a byte array, which the
+        # compile check caught in two seconds. Hashing the FILE is also the
+        # righter thing: it is the bytes on disk the pin names, not a buffer
+        # this test happened to read.
+        check(str(hdr.get("source_npz_sha256", "")) == "sha256:" + FileAccess.get_sha256(dir + npz),
+                "%s: clip.json's `source_npz_sha256` is not the digest of the .npz beside it, "
+                        % dir + "so the derived pair is not bound to the bytes it came from "
+                        + "and a re-vendoring from a different clip would read as current")
+        # ---- (4) ⚠ THE STAMP'S PROSE IS SHUT OUT ----
+        # Decision 973: the stamp names a simulation-repo tool path, its
+        # generator and its source. It may be FETCHED and must never be
+        # committed or republished, and the vendored header is the thing a
+        # reader of this tree would actually open.
+        var raw_hdr := FileAccess.get_file_as_string(dir + "clip.json")
+        for forbidden in ["generated_by", "dem_meta", "basin_definition", "fetched_at_utc",
+                "masked_to_basin_polygon", "envelope_terrain", "raster_tiles"]:
+            check(not raw_hdr.contains("\"%s\"" % forbidden),
+                    "%s: clip.json carries the stamp's `%s` key. The vendor tool copies the "
+                            % [dir, forbidden] + "five numeric facts a sampler needs and DROPS "
+                            + "the stamp rather than filtering it, so a key from it appearing "
+                            + "here means the tool started copying and removing instead.")
+        check(not raw_hdr.contains("tools/clip_"),
+                "%s: clip.json names a simulation-repo tool path, which decision 973 keeps "
+                        % dir + "out of this tree entirely")
+    if ran == 0:
+        print("dem clip: SKIPPED -- no clip's bytes are fetched")
+        return
+    check(ran == 2, "the vendored clip was checked for %d clips and not 2" % ran)
+    # ⚠ THE LIMITATION, ASSERTED: the nodata cells must still be there. If this
+    # reached zero, the byte comparison would still pass and would have stopped
+    # covering the case it exists for -- and the sampler's refusal rule, which
+    # turns on exactly those cells, would be unexercised by anything.
+    check(total_nan > 100000,
+            "the two clips carry %d NaN cells of %d in total, where about 150,000 are "
+                    % [total_nan, total_cells] + "expected. At zero the byte comparison still "
+                    + "passes and the NaN case it exists for is gone, leaving the sampler's "
+                    + "refusal rule unexercised.")
+    print("dem clip: both vendored grids are byte-equal to their archives' own `z`; "
+            + "%d cells, %d NaN, the stamp absent from both headers" % [total_cells, total_nan])

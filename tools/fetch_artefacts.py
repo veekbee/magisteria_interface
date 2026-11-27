@@ -74,6 +74,8 @@ PINS = ("contract/PIN", "assets/fixture/PIN", "assets/terrain/PIN",
         "assets/dressing_readout/ga-1503010406/PIN",
         "assets/dressing_readout/ga-1504000507/PIN",
         "assets/dressing_readout/da6-compact/PIN",
+        "assets/dressing_dem/city/PIN",
+        "assets/dressing_dem/ga-1504000507/PIN",
         "assets/dressing_pins/PIN")
 #: `assets/dressing/PIN` IS THE CATALOGUE CONTRACT'S, one level above the
 #: per-dressing directories because one contract serves every dressing (§25

@@ -226,6 +226,32 @@ assets/fixture/fixture_client.bin
 !/assets/dressing_renders/ga-1504000507/PIN
 !/assets/dressing_renders/ga-1504000507/.gdignore
 
+# THE SETTLEMENT DEM CLIPS AND THEIR VENDORED FORM, one directory per clip.
+# The heights decision 2170's surface is the interpolant OF, which the
+# reference's `surface_grade` samples at each tile centre. FETCHED AND NEVER
+# COMMITTED, decision 973's question again.
+#
+# ⚠ AND ONE OF THESE CARRIES PROSE THAT MUST NOT CROSS AT ALL. Each `.npz` holds
+# a `stamp` member: 1,429 bytes of JSON provenance naming a simulation-repo tool
+# path, `generated_by`, `source`, `dem_meta` and settlement identifiers. The
+# fetched `.npz` may hold it because it is never committed; THE VENDORED FORM
+# MUST NOT, and the vendor tool drops it rather than filtering it -- a filter can
+# be widened, an omission cannot.
+#
+# ⚠ THREE EDITS, NOT ONE, AND THIS IS THE FIRST. §25 backlog 3e's finding: a new
+# fetched directory needs this rule, `verify.sh`'s allow PATTERN, and
+# `verify.sh`'s `ls-files` LIST. At the readouts I wrote only this one, and the
+# tracked-bytes guard was blind to the directory as a result. All three are made
+# before the first fetch here.
+#
+# The pattern ends at the directory HOLDING the files, so the pins survive.
+/assets/dressing_dem/city/**
+!/assets/dressing_dem/city/PIN
+!/assets/dressing_dem/city/.gdignore
+/assets/dressing_dem/ga-1504000507/**
+!/assets/dressing_dem/ga-1504000507/PIN
+!/assets/dressing_dem/ga-1504000507/.gdignore
+
 # THE MASSING READOUTS, one directory per dressing: the reference's own per-year
 # figures, which decision 2170's condition 3 compares the client's whole-city
 # derivation against. FETCHED AND NEVER COMMITTED, and here the usual reason is
