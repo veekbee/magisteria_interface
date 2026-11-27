@@ -309,6 +309,12 @@ func _initialize() -> void:
     _run(test_the_massing_folds_born_agrees_with_the_check_tiles, "test_the_massing_folds_born_agrees_with_the_check_tiles")
     _run(test_the_dressing_loader_is_not_hard_coded_to_one_city, "test_the_dressing_loader_is_not_hard_coded_to_one_city")
     _run(test_the_numeric_comparator_refuses_a_real_difference, "test_the_numeric_comparator_refuses_a_real_difference")
+    # GA-4 ITEM 3a's FOUR.
+    _run(test_the_massing_hash_matches_the_contracts_published_primitive, "test_the_massing_hash_matches_the_contracts_published_primitive")
+    _run(test_the_massing_hash_reproduces_the_check_tile_selection, "test_the_massing_hash_reproduces_the_check_tile_selection")
+    _run(test_the_era_in_force_resolves_the_manifests_tied_start, "test_the_era_in_force_resolves_the_manifests_tied_start")
+    _run(test_the_slices_streets_agree_with_the_check_tiles, "test_the_slices_streets_agree_with_the_check_tiles")
+    _run(test_the_slice_refuses_a_route_class_with_no_catalogue_width, "test_the_slice_refuses_a_route_class_with_no_catalogue_width")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -19528,3 +19534,568 @@ func test_the_numeric_comparator_refuses_a_real_difference() -> void:
             "null was reported as equal to 0. Nine of the contract's input fields are nullable "
                     + "and a null read as a zero would be a wrong answer that looked right")
     check(_same_numbers(null, null), "two nulls did not compare equal")
+
+
+## The contract's published hash primitive, as (label, key, value) triples.
+##
+## ⚠ WHERE THESE VALUES COME FROM, because the provenance is the whole of their
+## worth. The contract publishes NO test vector. These were computed from its
+## published primitive -- `int.from_bytes(sha256(utf8(f"{seed}:{label}:{key}"))[:6], "big")`
+## -- outside Godot, and that implementation was itself verified against the
+## oracle by the ARGMIN check below: every determinate check tile is among the
+## least-hash tiles of its own cell, 278 cases and 0 violations. So these triples
+## carry the oracle's authority at one remove, and the argmin test is what keeps
+## them honest rather than being a second copy of this list.
+const MASSING_H48_VECTORS: Array = [
+    ["massing.check", "1176,4477,0", 194210332489339],
+    ["massing.lane", "h:4478:294", 258907635905312],
+    ["massing.axis", "52508,17,16", 254476196550630],
+    ["massing.cut", "52508,17,16:residential_low:0:0", 30873199667320],
+    ["massing.height", "52508,17,16:residential_low:0:1", 22671196659174],
+    ["massing.rank", "52508,17,16:residential_low:1:2", 128638136791690],
+    ["massing.stand", "52508,17,16:commercial:0:0", 277730255012287],
+]
+const ARC_SEED := 20260820
+
+
+func test_the_massing_hash_matches_the_contracts_published_primitive() -> void:
+    """`h48` against seven triples, one per label, plus the properties it must hold.
+
+    THE TRIPLES CHECK THE PORT AND THE PROPERTIES CHECK THE PRIMITIVE. A port can
+    be wrong in ways a single value would catch -- a byte order, a slice length, a
+    separator -- and the primitive can be wrong in ways no value would: a label
+    that is a prefix of another, or a seed stringified from a float.
+
+    ⚠ ONE TRIPLE PER LABEL, DELIBERATELY. All seven labels share one preimage
+    form, so a single vector would test the encoding once and the label namespace
+    not at all; seven say that `massing.rank` and `massing.height` really do draw
+    different numbers for the same key, which is what step 8 depends on when it
+    hands a residue out in rank order over heights it already drew.
+    """
+    for v in MASSING_H48_VECTORS:
+        var trip: Array = v
+        var got := MassingFold.h48(ARC_SEED, str(trip[0]), str(trip[1]))
+        check(got == int(trip[2]),
+                "h48(%s, %s) is %d and the published primitive gives %d"
+                        % [str(trip[0]), str(trip[1]), got, int(trip[2])])
+    # THE 48-BIT BOUND, which is what makes every use integer arithmetic on a
+    # signed 64-bit integer and keeps floats out of the slice entirely.
+    for v in MASSING_H48_VECTORS:
+        var got := MassingFold.h48(ARC_SEED, str((v as Array)[0]), str((v as Array)[1]))
+        check(got >= 0 and got < (1 << 48),
+                "h48 returned %d, outside the 48-bit range the contract declares" % got)
+    # LABEL SEPARATION: a label is a registered string with no `:` in it, so the
+    # preimage `seed:label:key` parses one way. Asserted because a label that was
+    # a prefix of another FOLLOWED BY `:` would collide two draw streams, and the
+    # collision would look like a correlation nobody could explain.
+    var labels := ["massing.lane", "massing.axis", "massing.cut", "massing.height",
+            "massing.rank", "massing.stand", "massing.check"]
+    for a in labels:
+        check(not str(a).contains(":"), "the label `%s` contains a colon" % str(a))
+        for b in labels:
+            if a == b:
+                continue
+            check(not str(b).begins_with(str(a) + ":"),
+                    "the label `%s` is `%s` followed by a colon, so their draws collide"
+                            % [str(b), str(a)])
+    # AND THE SAME KEY UNDER TWO LABELS MUST DIFFER, which is the property the
+    # namespace exists for.
+    check(MassingFold.h48(ARC_SEED, "massing.rank", "k") \
+                    != MassingFold.h48(ARC_SEED, "massing.height", "k"),
+            "two labels drew the same number for one key, so the label is not in the preimage")
+
+
+func test_the_massing_hash_reproduces_the_check_tile_selection() -> void:
+    """THE HASH'S TEST VECTOR, taken from the rule that chose the check tiles.
+
+    The contract publishes no vector, so the SELECTION RULE is used as one: per
+    year, per occupied cell, the check tiles are the `ground.check.per_cell` tiles
+    of LEAST `h48("massing.check", tile)`. So every hash-chosen check tile must be
+    among the least of its own cell, over the whole city's tiles — an EQUALITY
+    over every cell, not a distribution that happens to skew low. A near-miss
+    encoding would still skew; it would not survive this.
+
+    ⚠ TWO SETS ARE EXCLUDED FOR STATED REASONS, NOT BY THEIR PERCENTILE. The
+    type-coverage picks are the rule's SECOND clause -- "one tile of every
+    catalogue type placed" -- and are not chosen by hash at all, so they are set
+    aside BY NAME as feature tiles. And a cell includes a STOREYS BAND of `1`,
+    `2+ unmerged` or `merged`, where `merged` means step 5 fired: that is
+    CIRCULAR before the slice exists, so the check runs on band 1 only, where the
+    band is fixed. Under the floor rule most of the city is in band 1.
+    
+    AND WHAT IT DOES NOT PROVE: it is INVARIANT TO THE ERA TIE. The same function
+    computes the check tile's cell and the pool's, and every tile born in a given
+    year gets the same era either way, so the cell PARTITION is identical under
+    either reading. This proves the hash and its key form, and nothing about eras.
+
+    ONE YEAR IN THE GATE, the earliest, which carries 17 check tiles against the
+    whole city's pool. All four declared years were verified outside the gate at
+    278 cases and 0 violations; running four years here would read the city's
+    rows four times for a property that does not vary by year.
+    """
+    var chk := _doc_at(GROUND_CHECK)
+    var contract := _doc_at(MASSING_CONTRACT)
+    if chk.is_empty() or contract.is_empty() \
+            or not FileAccess.file_exists(GROUND_CITY + "tiles.jsonl"):
+        print("massing hash vector: SKIPPED -- the ground city or the contract is not fetched")
+        return
+    var cat := CatalogueContract.load_from()
+    if not cat.present:
+        print("massing hash vector: SKIPPED -- the catalogue contract is not fetched")
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var per_cell := int(consts.get("ground.check.per_cell", 3))
+    var seed := int(chk.get("master_seed", 0))
+    check(seed == ARC_SEED,
+            "the ground city's master_seed is %d and this suite's vectors were computed "
+                    % seed + "against %d, so the two are no longer comparable" % ARC_SEED)
+    var years: Array = chk.get("years", [])
+    check(years.size() == 4, "the check file declares %d years, not four" % years.size())
+    var year := int(years[0])
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var eras: Array = contract.get("eras", [])
+    var man := _doc_at(GROUND_CITY + "manifest.json")
+    var era_starts: Dictionary = man.get("era_starts", {})
+
+    var rows := DressingFold.read_rows(GROUND_CITY + "tiles.jsonl")
+    var routes := DressingFold.read_rows(GROUND_CITY + "routes.jsonl")
+    var by_tile := {}
+    for r: Dictionary in rows:
+        var k := MassingFold.tile_key(r["tile"])
+        if not by_tile.has(k):
+            by_tile[k] = []
+        (by_tile[k] as Array).append(r)
+    var features := {}
+    for f: Dictionary in DressingFold.read_rows(GROUND_CITY + "features.jsonl"):
+        for t in (f["tiles"] as Array):
+            features[MassingFold.tile_key(t)] = true
+    var routes_by_year := MassingFold.routes_to(routes, year)
+    # ONE PASS over the routes rather than one scan per tile: see
+    # `classes_by_tile`'s own note on why the per-tile function is wrong here.
+    var classes_at := MassingFold.classes_by_tile(routes_by_year)
+
+    # THE CITY'S BAND-1 CELLS at this year, each a list of tile keys.
+    var cells := {}
+    for k in by_tile:
+        if features.has(k):
+            continue
+        var b := MassingFold.born_for(by_tile[k], year)
+        if b["born"] == null:
+            continue
+        var st := MassingFold._storeys_at(by_tile[k], year)
+        if st != 1:
+            continue
+        var g := MassingFold.ground_of(classes_at.get(str(k), []), ground_kind, widths)
+        var cell := "%s|%s|%s" % [str(b["born_class"]),
+                MassingFold.era_at(int(b["born"]), era_starts, eras),
+                ("" if g.is_empty() else str(g["kind"]))]
+        if not cells.has(cell):
+            cells[cell] = []
+        (cells[cell] as Array).append(str(k))
+
+    var confirmed := 0
+    var violations := 0
+    var first := ""
+    var set_aside_feature := 0
+    var set_aside_band := 0
+    for e in (chk.get("tiles", []) as Array):
+        var entry: Dictionary = e
+        if int(entry["year"]) != year:
+            continue
+        var s: Dictionary = entry["state"]
+        if s.get("feature") != null:
+            set_aside_feature += 1
+            continue
+        if int(s.get("storeys", 0)) != 1:
+            set_aside_band += 1
+            continue
+        var k := MassingFold.tile_key(s["tile"])
+        var g2 := MassingFold.ground_of(s.get("route_classes", []), ground_kind, widths)
+        var cell := "%s|%s|%s" % [str(s.get("born_class")),
+                MassingFold.era_at(int(s["born"]), era_starts, eras),
+                ("" if g2.is_empty() else str(g2["kind"]))]
+        var pool: Array = cells.get(cell, [])
+        if not pool.has(k):
+            violations += 1
+            if first == "":
+                first = "tile %s is not in its own cell's pool (%s)" % [k, cell]
+            continue
+        var ranked := MassingFold.by_hash_ascending(pool, seed, "massing.check")
+        var least := ranked.slice(0, per_cell)
+        if least.has(k):
+            confirmed += 1
+        else:
+            violations += 1
+            if first == "":
+                first = "tile %s is rank %d of %d in its cell, outside the least %d" % [
+                        k, ranked.find(k), pool.size(), per_cell]
+    check(violations == 0,
+            "the hash's selection vector has %d violations at %d. First: %s"
+                    % [violations, year, first])
+    check(confirmed > 0,
+            "the vector confirmed NOTHING at %d, so it is asserting over an empty set" % year)
+    print("massing hash vector: %d check tiles at %d confirmed within the least %d of their "
+                    % [confirmed, year, per_cell]
+            + "cell, %d violations; set aside %d feature tiles and %d outside band 1"
+                    % [violations, set_aside_feature, set_aside_band])
+
+
+func test_the_era_in_force_resolves_the_manifests_tied_start() -> void:
+    """`era_at` on a TIED start year, which the manifest really carries.
+
+    ⚠ THE GROUND CITY'S `era_starts` GIVES THE CONTRACT'S FIRST TWO ERAS THE SAME
+    START YEAR. So "the latest era that has started" cannot be read off the
+    values, and sorting them leaves the answer to whatever the sort does.
+    Iterating the contract's ORDERED `eras` and keeping the last match puts the
+    SECOND of the tied pair in force there, which is to say THE FIRST OF THEM IS
+    EMPTY IN THIS DRESSING -- decision 2066's own mark, the eras' boundaries being
+    read from the schedule's rows by name and never typed.
+
+    IT IS NOT COSMETIC: the two rows differ in every field the slice reads --
+    frontage, setback and storey height -- so the choice changes lot widths,
+    setbacks and heights for every tile born in a tied year, and four of the
+    ground city's oracle states are born in it.
+
+    ⚠ NOT ONE ERA IS NAMED IN THIS TEST, INCLUDING IN ITS FAILURE MESSAGES, and
+    that is the repair of a real leak rather than fastidiousness. The first draft
+    asserted equality against the second era's NAME, which is in §25 backlog 741's
+    forbidden set -- the derived set takes the manifest's COMPOUND names and that
+    era is the only one of the five with an underscore -- and the leak guard
+    caught it in a docstring written to document a finding. The guard's own note
+    says a name reaching a TEST LOG is published too, so the messages report
+    INDICES into the contract's order and never a name.
+
+    AND IT IS A BETTER TEST FOR IT. Asserting that the era in force at the tied
+    year is the one at index 1 states the RULE -- the later of a tied pair wins --
+    where asserting a name stated a fact about this schedule. It survives a
+    schedule that renames an era, and it still reds if a schedule separates the
+    two starts, because at that point the tie is no longer what resolves the year
+    and this test would otherwise pass for a reason it was not written for.
+    """
+    var contract := _doc_at(MASSING_CONTRACT)
+    var man := _doc_at(GROUND_CITY + "manifest.json")
+    if contract.is_empty() or man.is_empty():
+        print("era tie: SKIPPED -- the contract or the ground city is not fetched")
+        return
+    var eras: Array = contract.get("eras", [])
+    var starts: Dictionary = man.get("era_starts", {})
+    check(eras.size() == 5, "the contract publishes %d eras, not five" % eras.size())
+    if eras.size() < 2:
+        return
+    var first := str(eras[0])
+    var second := str(eras[1])
+    check(starts.has(first) and starts.has(second),
+            "the manifest carries no start for one of the contract's first two eras")
+    if not (starts.has(first) and starts.has(second)):
+        return
+    check(int(starts[first]) == int(starts[second]),
+            "the contract's first two eras no longer share a start year (%d against %d), so "
+                    % [int(starts[first]), int(starts[second])]
+                    + "this dressing's first era is not empty and the tie rule is no longer "
+                    + "what resolves that year")
+    var tied := int(starts[first])
+    var got := MassingFold.era_at(tied, starts, eras)
+    check(got == second,
+            "at the tied year %d the era in force is the one at index %d of the contract's "
+                    % [tied, eras.find(got)] + "order, not index 1, the second of the tied pair")
+    var before := MassingFold.era_at(tied - 1, starts, eras)
+    check(before == "",
+            "a year before the arc's start resolved to the era at index %d rather than to "
+                    % eras.find(before) + "nothing")
+    # EVERY UNTIED ERA STILL RESOLVES TO ITSELF at its own start year, so the tie
+    # branch has not swallowed them. By POSITION, for the reason above.
+    for i in range(2, eras.size()):
+        var nm := str(eras[i])
+        if not starts.has(nm):
+            continue
+        var at := MassingFold.era_at(int(starts[nm]), starts, eras)
+        check(at == nm,
+                "at the start year of the era at index %d, the era in force is the one at "
+                        % i + "index %d" % eras.find(at))
+
+func test_the_slices_streets_agree_with_the_check_tiles() -> void:
+    """Steps 1 and 2 against `out.streets` on every check entry of all three cities.
+
+    VERIFIED AT 1,088 OF 1,088 IN PYTHON BEFORE THIS WAS WRITTEN, and the three
+    corrections that got it there each trace to a published clause — which is the
+    standing test for an oracle-driven change in this item. A change that only
+    made the numbers agree and pointed to no clause would be a FINDING, because
+    that is how a second implementation quietly becomes a FIT to the first and
+    W2's whole value is that the two are independent:
+
+      * heading 2.4's own title, *the algorithm for one tile WITH FABRIC*: a
+        fabric-less tile produces NO output at all, not an empty lots list beside
+        its streets. 44 of the ground city's 544;
+      * 4.3's table: a STREET neighbour makes a street side and a CORRIDOR
+        neighbour DOES NOT, so beside a railway the lane hash still decides that
+        edge. Reading the clause as covering every route kind lost real lanes;
+      * 4.3 again: a corridor is FLANKED BY A LANE EACH SIDE, because no box may
+        stand on a right-of-way and the lots front the lanes instead.
+
+    ALL THREE CITIES, AND THEY ARE NOT THREE TESTS OF THE HASH. Every check file
+    carries `master_seed` 20260820 — the seed is the ARC's, not the dressing's —
+    so these are three independent tests of the GEOMETRY over one draw stream.
+    Stated because "three cities" otherwise sounds like more independence than it
+    is.
+
+    NO DRESSING IS READ. Each check entry carries its own input and its
+    neighbours' verbatim, which is what lets `ga-1504000507` be checked at all:
+    no dressing of it is pinned in this tree.
+    """
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("slice streets: SKIPPED -- contract fetched: %s, catalogue contract present: %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 0))
+    var lane_w := int(consts.get("massing.lane.width_m", 0))
+    var p_pm := int(consts.get("massing.lane.p_pm", -1))
+    var segment := int(consts.get("massing.lane.segment_tiles", 0))
+    check(tile_m > 0 and lane_w > 0 and p_pm >= 0 and segment > 0,
+            "the contract's lane constants did not read: T=%d W=%d p=%d seg=%d"
+                    % [tile_m, lane_w, p_pm, segment])
+    check(tile_m % 2 == 0,
+            "the tile is %d m, not a whole even number, so a centred band of even width "
+                    % tile_m + "cannot sit on an integer offset")
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    # ⚠ THIS ASSERTION USED TO REQUIRE A WIDTH FOR EVERY DECLARED ROUTE CLASS AND
+    # IT WENT RED, CORRECTLY, ON A REAL GAP: the massing contract's `ground_kind`
+    # declares five classes and the catalogue contract defines four. The fifth is
+    # a corridor class with no footprint row anywhere, so its width is
+    # unobtainable from the published sources. That is a FINDING and not
+    # something to adapt around -- it is §25 backlog 797, record and open -- so
+    # the assertion is not weakened; it is
+    # SCOPED to the classes a dressing actually uses, and the gap is pinned
+    # separately below so that the day it closes, or the day a dressing uses one,
+    # the suite says so.
+    var used := {}
+    for city0 in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        var c0 := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city0)
+        for e0 in (c0.get("tiles", []) as Array):
+            var en0: Dictionary = e0
+            for st0 in [en0["state"]]:
+                for cl0 in ((st0 as Dictionary).get("route_classes", []) as Array):
+                    used[str(cl0)] = true
+    for cls in used:
+        if str(ground_kind.get(str(cls), "")) == "overhead":
+            continue
+        check(int(widths.get(str(cls), 0)) > 0,
+                "route class `%s` is USED by a dressing and has no width in the catalogue "
+                        % str(cls) + "contract, so its band would be empty")
+    # AND THE GAP ITSELF, PINNED: exactly one declared class is undefined, and no
+    # dressing uses it. If either half changes this reds and names which.
+    var undefined := []
+    for cls in ground_kind:
+        if str(ground_kind[cls]) == "overhead":
+            continue
+        if int(widths.get(str(cls), 0)) <= 0:
+            undefined.append(str(cls))
+    check(undefined.size() == 1,
+            "%d declared route classes have no catalogue width, not the one known gap: %s"
+                    % [undefined.size(), ", ".join(PackedStringArray(undefined))])
+    for cls in undefined:
+        check(not used.has(str(cls)),
+                "route class `%s` has no catalogue width AND a dressing now uses it, so tiles "
+                        % str(cls) + "carrying it can no longer be drawn at all")
+
+    var cities := ["ga-1503010406", "ga-1504000507", "da6-compact"]
+    var total := 0
+    var agreed := 0
+    var first := ""
+    var seeds := {}
+    for city in cities:
+        var path := "res://assets/dressing_massing/%s/massing_check.json" % city
+        var chk := _doc_at(path)
+        if chk.is_empty():
+            print("slice streets: SKIPPED for %s -- its check tiles are not fetched" % city)
+            continue
+        var seed := int(chk.get("master_seed", 0))
+        seeds[city] = seed
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            total += 1
+            var problems: Array = []
+            var mine := MassingSlice.streets_for(entry["state"], entry["neighbours"],
+                    seed, tile_m, lane_w, p_pm, segment, ground_kind, widths, lot_classes,
+                    problems)
+            check(problems.is_empty(),
+                    "the slice refused a check tile it should be able to draw: %s"
+                            % ", ".join(PackedStringArray(problems)))
+            var want = (entry["out"] as Dictionary).get("streets", [])
+            if _same_street_sets(mine, want):
+                agreed += 1
+            elif first == "":
+                first = "%s tile %s at %d: mine %s, oracle %s" % [city,
+                        str((entry["state"] as Dictionary)["tile"]), int(entry["year"]),
+                        JSON.stringify(mine), JSON.stringify(want)]
+    check(total > 1000,
+            "only %d check entries were read across the three cities, too few to be the 1,088 "
+                    % total + "this was verified against")
+    check(agreed == total,
+            "out.streets differs on %d of %d check entries. First: %s"
+                    % [total - agreed, total, first])
+    # THE SHARED SEED, ASSERTED SO THE CLAIM IN THE DOCSTRING CANNOT GO STALE.
+    var distinct := {}
+    for c in seeds:
+        distinct[int(seeds[c])] = true
+    check(distinct.size() == 1,
+            "the three cities now carry %d distinct seeds, so they ARE independent tests of "
+                    % distinct.size() + "the hash and this test's docstring understates them")
+    print("slice streets: steps 1 and 2 differ on %d of %d check entries across %d cities, "
+                    % [total - agreed, total, seeds.size()]
+            + "all at one arc seed")
+
+
+## Do two street lists agree as SETS of rectangles, compared numerically?
+##
+## AS A SET AND NOT A SEQUENCE, which is a real choice and the opposite of the
+## one `_list_problems` makes for the reference's folds. The contract's `streets`
+## is a collection of bands on one tile with no declared order -- nothing in
+## heading 2.4 or 2.5 fixes the order lanes are emitted in -- so comparing
+## sequences would fail on an emission order that no rule names. The reference's
+## FOLD lists are different: their order IS ruled (§25 backlog 730's Q2) and
+## sorting them before comparing would buy a quiet pass.
+##
+## NUMERICALLY, through `_same_numbers`, because every rectangle arrives from
+## JSON as floats and GDScript array equality is type-strict.
+func _same_street_sets(mine: Array, theirs) -> bool:
+    if typeof(theirs) != TYPE_ARRAY:
+        return mine.is_empty()
+    var them: Array = theirs
+    if mine.size() != them.size():
+        return false
+    var taken := {}
+    for a in mine:
+        var found := -1
+        for i in range(them.size()):
+            if taken.has(i):
+                continue
+            var x: Dictionary = a
+            var y: Dictionary = them[i]
+            if str(x["kind"]) != str(y["kind"]):
+                continue
+            if str(x["class"]) != str(y["class"]):
+                continue
+            if not _same_numbers(x["rect"], y["rect"]):
+                continue
+            found = i
+            break
+        if found < 0:
+            return false
+        taken[found] = true
+    return true
+
+
+func test_the_slice_refuses_a_route_class_with_no_catalogue_width() -> void:
+    """THE CONTROL FOR THAT REFUSAL, and without it the refusal is a dead branch.
+
+    ⚠ THE GAP IS REAL AND UNEXERCISED, WHICH IS THE WORST COMBINATION. The
+    massing contract's `ground_kind` declares five route classes; the catalogue
+    contract defines four. The fifth is a CORRIDOR class with no footprint row
+    anywhere, so its band width is unobtainable from the published sources (§25
+    backlog 797, record and open) — and NO ROUTE IN ANY DRESSING THIS CLIENT CAN
+    REACH IS OF THAT CLASS. So nothing
+    in the 1,088 check entries touches the branch, and a refusal no test fires is
+    indistinguishable from a refusal that does not work.
+
+    WHAT IT WOULD COST IF IT DID NOT WORK: `ground_of` returning "no street or
+    corridor" for such a tile would read a RIGHT-OF-WAY AS OPEN GROUND and lot
+    straight across it — a tile with buildings standing on a canal, plausible on
+    screen and wrong. That is why the refusal is in the PATH and not beside it.
+
+    THE CLASS IS READ FROM THE DATA AND NEVER NAMED HERE. It is found by asking
+    which declared class the catalogue leaves undefined, so this test needs no
+    literal and keeps working if the gap moves to another class — and it reds if
+    the gap closes, because then there is no such class to build the state from.
+
+    TWO CASES, and the second is the one my first draft got wrong: a tile
+    carrying ONLY the undefined class must refuse, and a tile carrying it
+    ALONGSIDE a defined class must refuse TOO, because 4.3 makes the band the
+    WIDER of the two and an unknown width makes "the wider" undecidable.
+    """
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("width refusal: SKIPPED -- the contract or the catalogue contract is not fetched")
+        return
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var consts: Dictionary = contract.get("constants", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var undefined := ""
+    var defined := ""
+    for cls in ground_kind:
+        if str(ground_kind[cls]) == "overhead":
+            continue
+        if int(widths[str(cls)]) <= 0 and undefined == "":
+            undefined = str(cls)
+        if int(widths[str(cls)]) > 0 and defined == "":
+            defined = str(cls)
+    check(undefined != "",
+            "no declared route class lacks a catalogue width any more. THIS IS NOT A DEFECT: "
+                    + "the gap has closed, so delete this test and restore the unscoped width "
+                    + "assertion that found it")
+    if undefined == "":
+        return
+    check(defined != "", "no declared route class HAS a width, so the second case below cannot "
+            + "be built")
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var lane_w := int(consts.get("massing.lane.width_m", 6))
+    var p_pm := int(consts.get("massing.lane.p_pm", 500))
+    var segment := int(consts.get("massing.lane.segment_tiles", 4))
+    var base := {"tile": [0, 1, 1], "gx": 1, "gy": 1, "class": "not-a-class",
+            "storeys": 1, "feature": null, "zone": null, "born": 1900,
+            "born_class": str(lot_classes[0]), "route_classes": [undefined],
+            "street_through": false, "route_corners": [], "feature_type": null,
+            "feature_year": null, "feature_rect": null, "damage": null,
+            "damage_year": null, "decay": 0, "occupied": false}
+    var nbrs := {"N": null, "S": null, "E": null, "W": null}
+
+    # CASE 1: only the undefined class.
+    var p1: Array = []
+    var out1 := MassingSlice.streets_for(base, nbrs, ARC_SEED, tile_m, lane_w, p_pm,
+            segment, ground_kind, widths, lot_classes, p1)
+    check(not p1.is_empty(),
+            "a tile carrying a route class with no catalogue width was DRAWN rather than "
+                    + "refused, so a right-of-way would be lotted across as open ground")
+    check(out1.is_empty(), "the refused tile still produced %d street bands" % out1.size())
+
+    # CASE 2: the undefined class ALONGSIDE a defined one. 4.3's band is the
+    # WIDER, so an unknown width makes it undecidable and this must refuse too.
+    var both := base.duplicate(true)
+    both["route_classes"] = [defined, undefined]
+    var p2: Array = []
+    var out2 := MassingSlice.streets_for(both, nbrs, ARC_SEED, tile_m, lane_w, p_pm,
+            segment, ground_kind, widths, lot_classes, p2)
+    check(not p2.is_empty(),
+            "a tile carrying BOTH a defined and an undefined route class was drawn from the "
+                    + "defined one's width, but 4.3 makes the band the WIDER of the two and "
+                    + "the other width is unknown, so the band may be the narrower")
+    check(out2.is_empty(), "the refused tile still produced %d street bands" % out2.size())
+
+    # AND THE CONTROL ON THE CONTROL: a tile carrying ONLY defined classes must
+    # NOT refuse, or the two checks above would pass for a function that refused
+    # everything.
+    var fine := base.duplicate(true)
+    fine["route_classes"] = [defined]
+    var p3: Array = []
+    var out3 := MassingSlice.streets_for(fine, nbrs, ARC_SEED, tile_m, lane_w, p_pm,
+            segment, ground_kind, widths, lot_classes, p3)
+    check(p3.is_empty(),
+            "a tile carrying only route classes WITH widths was refused: %s"
+                    % ", ".join(PackedStringArray(p3)))
+    check(not out3.is_empty(),
+            "a drawable route tile produced no band at all, so the two refusals above would "
+                    + "pass for a function that refuses everything")

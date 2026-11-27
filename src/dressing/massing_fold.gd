@@ -499,3 +499,364 @@ static func seated_pm(rect: Array, plan_w: int, plan_l: int) -> int:
         return 0
     var area := (int(rect[2]) - int(rect[0])) * (int(rect[3]) - int(rect[1]))
     return area * 1000 / plan
+
+
+# ---- THE HASH AND THE KEY FORMS (contract heading 2.3) ----------------------
+#
+# BUILT FROM THE CONTRACT'S PUBLISHED TEXT AND NOT FROM THE REFERENCE'S CODE,
+# deliberately and as a matter of discipline rather than taste. W2's whole
+# premise is that TWO INDEPENDENT IMPLEMENTATIONS of one rule agree; a port of
+# the reference would make every comparison a file against itself, which is the
+# control-that-cannot-fail defect and is exactly what `DressingFold`'s own
+# docstring refuses. The reference was read in this window only to settle where
+# a layer boundary sits, never for a rule.
+
+## §22.8.12 (15)(d)'s primitive, with the contract's shorter read:
+## `int.from_bytes(sha256(utf8(f"{master_seed}:{label}:{key}"))[:6], "big")`.
+##
+## ⚠ `seed` IS AN `int` AND THAT IS LOAD-BEARING, NOT TIDINESS. `master_seed`
+## arrives from JSON, and JSON NUMBERS PARSE AS FLOATS, so a caller handing this
+## the parsed value directly would stringify a float into the hash's PREIMAGE and
+## every draw in the slice would be silently wrong -- wrong in a way no range
+## check could see, because the output is still a plausible 48-bit integer. The
+## same float-from-JSON trap cost this lane a gate in item 2, where it merely
+## made two equal arrays compare unequal; here it would make the hashes
+## themselves differ. The caller casts, and the signature is what forces it.
+##
+## 48 BITS FITS A SIGNED 64-BIT INTEGER EXACTLY, so every use -- `% n` and
+## comparisons -- is integer arithmetic and no float enters the slice.
+static func h48(seed: int, label: String, key: String) -> int:
+    var ctx := HashingContext.new()
+    ctx.start(HashingContext.HASH_SHA256)
+    ctx.update(("%d:%s:%s" % [seed, label, key]).to_utf8_buffer())
+    var d := ctx.finish()
+    var v := 0
+    for i in range(6):
+        v = (v << 8) | int(d[i])
+    return v
+
+
+## A tile edge's key: `{axis}:{line}:{pos // segment}`, with `axis` `h` or `v`.
+##
+## THE LINE IS FORCED BY THE CONTRACT'S REQUIREMENT AND NOT CHOSEN. Heading 2.3
+## says both tiles that share an edge must compute ONE value, and tile
+## `(gx, gy)`'s north edge is tile `(gx, gy + 1)`'s south edge -- so the north
+## side's line must be `gy + 1` and the south side's `gy`, east `gx + 1` and west
+## `gx`. Any other assignment gives the two tiles different keys for one edge,
+## which would put a lane on one side of it and not the other.
+static func edge_key(side: String, gx: int, gy: int, segment: int) -> String:
+    if segment <= 0:
+        return ""
+    if side == "N":
+        return "h:%d:%d" % [gy + 1, gx / segment]
+    if side == "S":
+        return "h:%d:%d" % [gy, gx / segment]
+    if side == "E":
+        return "v:%d:%d" % [gx + 1, gy / segment]
+    if side == "W":
+        return "v:%d:%d" % [gx, gy / segment]
+    return ""
+
+
+## A lot's key: `{tile}:{born_class}:{strip}:{k}`.
+##
+## `born_class` IS IN THE KEY AND THE FOLDED `class` IS NOT (decision 2159 (2),
+## quantised position and class). That is the stable-rank property: the same lot
+## in the same place under every later row that does not rebuild it, so a tile
+## that is `filtered` down the housing ladder keeps its lots.
+static func lot_key(tile_k: String, born_class: String, strip: int, k: int) -> String:
+    return "%s:%s:%d:%d" % [tile_k, born_class, strip, k]
+
+
+## The era in force at `year`: THE LAST era of the contract's ORDERED list whose
+## start is at or before it.
+##
+## ⚠ THE ORDER IS THE TIE-BREAK AND THE MANIFEST'S VALUES ALONE CANNOT RESOLVE
+## IT. The ground city's `era_starts` gives **THE FIRST TWO ERAS OF THE
+## CONTRACT'S ORDERED LIST THE SAME START YEAR**, so "the latest era that has
+## started" is ambiguous read off the values, and sorting them leaves the answer
+## to whatever the sort does. Iterating the contract's order and keeping the last
+## match puts **THE SECOND OF THE TIED PAIR** in force at that year, **which is
+## to say THE FIRST OF THEM IS EMPTY IN THIS DRESSING**.
+##
+## ⚠ THE SECOND ERA IS NOT NAMED HERE, AND THAT IS NOT STYLE. It is in §25
+## backlog 741's forbidden set: the derived set takes the manifest's COMPOUND
+## names, and that era is the only one of the five carrying an underscore, so
+## naming it publishes a fetched artefact's value into a public tree. IT WAS
+## NAMED HERE IN THE FIRST DRAFT, in a docstring written to document a finding,
+## and THE LEAK GUARD CAUGHT IT -- the prose was the surface I had not checked,
+## having checked the code. Stating the rule POSITIONALLY is also more robust: it
+## survives a schedule that renames an era, where a named assertion would not.
+##
+## THE OTHER FOUR ERA NAMES ARE NOT FORBIDDEN and are not scrubbed, which is the
+## guard's own judgement rather than an inconsistency: each is a single ordinary
+## English word, one of them appearing hundreds of times in this repository in
+## its ordinary sense. A compound name identifies an artefact; a common word does
+## not, and a scrub of one would be theatre. That is decision 2066's own mark: the eras' boundaries are read
+## from the schedule's rows by name and never typed, the first era from the arc's
+## start and the second from a technology type's date, and in this schedule those
+## two coincide.
+##
+## IT IS NOT COSMETIC: the two rows differ in every field the slice reads --
+## frontage, setback and storey height -- so the choice changes lot widths,
+## setbacks and heights for every tile born in a tied year. Four oracle states
+## carry `born == 1877`, so the comparison at item 3c is evidence that this was
+## implemented the same way, and a refutation there is a defect here rather than
+## an open question about the order.
+static func era_at(year: int, era_starts: Dictionary, eras_ordered: Array) -> String:
+    var era := ""
+    for e in eras_ordered:
+        var name := str(e)
+        if not era_starts.has(name):
+            continue
+        if int(era_starts[name]) <= year:
+            era = name
+    return era
+
+
+## The gravest ground kind a tile carries and the width its band takes, or an
+## empty dictionary when it carries neither a street nor a corridor.
+##
+## STOREYS NOTE 4.3: the kind is the gravest -- `street` over `corridor` over
+## `overhead` -- and **a tile with both a street and a corridor carries ONE band,
+## the WIDER**. So the kind and the width are two different reductions over the
+## same class set and must be taken separately; using the gravest class's width
+## would narrow a rail crossing a road to the road's.
+##
+## `overhead` CARRIES NO BAND AT ALL: a `grid_line` is drawn above the fabric and
+## cuts no lot, so a tile whose only route is overhead is bandless and its lots
+## are cut as if no route were there.
+static func ground_of(route_classes: Array, ground_kind: Dictionary,
+        widths: Dictionary) -> Dictionary:
+    var rank := {"street": 3, "corridor": 2, "overhead": 1}
+    var kind := ""
+    var best := 0
+    var width := 0
+    var unnamed := ""
+    for c in route_classes:
+        var cls := str(c)
+        var k := str(ground_kind.get(cls, ""))
+        if k == "" or k == "overhead":
+            continue
+        if int(rank.get(k, 0)) > best:
+            best = int(rank.get(k, 0))
+            kind = k
+        if int(widths.get(cls, 0)) <= 0 and unnamed == "":
+            unnamed = cls
+        width = maxi(width, int(widths.get(cls, 0)))
+    if kind == "":
+        return {}
+    # ⚠ ANY street-or-corridor class WITHOUT A WIDTH REFUSES THE TILE, even when
+    # another class on it has one. 4.3 says a tile with both a street and a
+    # corridor carries ONE band, THE WIDER -- so if one of the two widths is
+    # unknown, "the wider" is undecidable and a band drawn from the known one
+    # might be the narrower. The first draft of this guard only fired when EVERY
+    # width was missing, which would have drawn a road's 12 m band across a
+    # corridor that may be wider. Refusing on any missing width is the
+    # conservative reading and the only one that cannot be quietly wrong.
+    if unnamed != "":
+        return {"unknown_width": unnamed}
+    if width <= 0:
+        # ⚠ A KIND WITHOUT A WIDTH IS A REFUSAL AND NOT "NO ROUTE", and the
+        # difference is a silent wrong answer. Returning {} here would read a
+        # right-of-way as open ground and lot straight across it -- a plausible
+        # tile with a building on a canal.
+        #
+        # MEASURED, AND IT IS NOT HYPOTHETICAL: the massing contract's
+        # `ground_kind` declares FIVE route classes and the catalogue contract
+        # defines only FOUR of them. The fifth is a corridor class with no
+        # footprint row anywhere, so its band width is unobtainable from the
+        # published sources. No route in any dressing this client can reach is
+        # of that class, so nothing exercises it today -- which is exactly why it
+        # has to refuse rather than be discovered when something does. The
+        # reference refuses such a tile by name too, and it is **§25 backlog 797**,
+        # record and open: a width authored to the owner's veto, or the class
+        # withdrawn. Checked as an ancestor of `origin/main` before the number was
+        # written here, as 795 and 796 were -- a number cited before it is
+        # published is the fabricated-ruling class of error, and this lane has
+        # paid for that once already.
+        return {"unknown_width": unnamed}
+    return {"kind": kind, "width_m": width}
+
+
+## Step 2's band on a street or corridor tile, in the tile's frame, or {} on a
+## tile that carries neither.
+##
+## ⚠ THIS FUNCTION IS BUILT ONCE AND IS SHARED, and that is a ruling rather than
+## a convenience: the reference defines its band in the INPUT layer and calls it
+## both from the seating step and from the slice. So the seat and the slice here
+## call this one function too. Building it twice would let the two copies drift
+## and would make a seat that agreed with the oracle while the slice disagreed,
+## or the reverse, for no reason a reader could find.
+##
+## THE AXIS IS THE CONTRACT'S, IN ORDER: north-south if only the north and south
+## neighbours carry a street or corridor, east-west if only those, ELSE by
+## `h48("massing.axis", tile) & 1`. The hashed branch is not a fallback for
+## missing data -- it is the rule for a crossing and for a stub, and it is what
+## makes a lone route tile's axis reproducible.
+##
+## ⚠⚠ WHICH VALUE OF THAT BIT MEANS WHICH AXIS IS **LEARNED FROM THE ORACLE AND
+## IS NOT STATED BY THE CONTRACT**. The text says only *"else by
+## `h48("massing.axis", tile) & 1`"*; it never says that 1 means the band runs
+## north-south. That mapping was found by comparing against the check tiles, and
+## it agrees on all 1,088 of them -- WHICH IS NOT THE SAME AS BEING READ FROM THE
+## TEXT. A total agreement proves the two implementations MATCH; only the text
+## proves they are INDEPENDENT, and this lane had been letting the first stand in
+## for the second whenever the agreement was complete.
+##
+## IT MATTERS BECAUSE THIS IS A W2 IMPLEMENTATION. The whole value of a second
+## implementation is that it was built from the specification and not from the
+## first; a sense learned from the oracle is a seam where the two can only agree
+## by FITTING. Recorded here rather than silently relied on, and filed with the
+## manager as a contract-text gap for design, now **§25 backlog 796**, record and
+## open: the algorithm must state the bit's sense. **Step 3's frontage pair carries the same gap and the same label**, and
+## so does the per-strip room, where the text actually reads the other way --
+## *"halved where two strips share it"* describes a halved total while the
+## reference measures each strip from its own side of the centred band. No value
+## moves on any of the three; what moves is what this file claims to know.
+##
+## CENTRED AT ITS EXACT WIDTH, so the inset is `(T - w) / 2` on each side. An odd
+## width would leave the band one metre off centre under integer division; every
+## real route class is even (10, 8, 12) and the contract refuses a tile size that
+## is not a whole even number, so this is noted rather than guarded.
+static func band(route_classes: Array, nbr_classes: Dictionary, tile_k: String,
+        seed: int, ground_kind: Dictionary, widths: Dictionary,
+        tile_m: int) -> Dictionary:
+    var g := MassingFold.ground_of(route_classes, ground_kind, widths)
+    if g.is_empty():
+        return {}
+    if g.has("unknown_width"):
+        # PROPAGATED, NOT SWALLOWED: the caller cannot draw this tile and must
+        # say so rather than draw it wrong.
+        return g
+    var w := int(g["width_m"])
+    var ns := MassingFold._side_has_ground(nbr_classes, ["N", "S"], ground_kind, widths)
+    var ew := MassingFold._side_has_ground(nbr_classes, ["E", "W"], ground_kind, widths)
+    var vertical := false
+    if ns and not ew:
+        vertical = true
+    elif ew and not ns:
+        vertical = false
+    else:
+        vertical = bool(MassingFold.h48(seed, "massing.axis", tile_k) & 1)
+    var off := (tile_m - w) / 2
+    var rect: Array = ([off, 0, off + w, tile_m] if vertical
+            else [0, off, tile_m, off + w])
+    # THE WIDEST CLASS NAMES THE BAND, not the gravest. A rail crossing a road
+    # carries one band and 4.3 says it is the WIDER, so the name has to follow
+    # the width or the output would say `rail` over a 12 m rectangle.
+    var named := ""
+    var best := 0
+    for c in route_classes:
+        var cls := str(c)
+        var kind := str(ground_kind.get(cls, ""))
+        if kind == "" or kind == "overhead":
+            continue
+        if int(widths.get(cls, 0)) > best:
+            best = int(widths.get(cls, 0))
+            named = cls
+    return {"kind": str(g["kind"]), "class": named, "rect": rect, "vertical": vertical,
+            "width_m": w}
+
+
+static func _side_has_ground(nbr_classes: Dictionary, sides: Array,
+        ground_kind: Dictionary, widths: Dictionary) -> bool:
+    for s in sides:
+        var n = nbr_classes.get(str(s))
+        if typeof(n) != TYPE_ARRAY:
+            continue
+        if not MassingFold.ground_of(n as Array, ground_kind, widths).is_empty():
+            return true
+    return false
+
+
+## Does a tile have fabric? Heading 2.2: no feature, a `born_class` among the
+## seven lot classes, and at least one storey.
+##
+## ⚠ THE WHOLE OF HEADING 2.4 IS GATED ON THIS, AND THE GATE IS ABSOLUTE. A tile
+## without fabric produces NO OUTPUT -- not an empty `lots` list beside its
+## streets, not its lanes, NOTHING. Measured: 44 of the ground city's 544 check
+## tiles are fabric-less and the oracle emits an empty object for every one of
+## them. Emitting their lanes was this lane's first reading and cost 44 of the
+## 544 before heading 2.4's own title -- *the algorithm, for one tile WITH
+## FABRIC* -- was read properly.
+static func has_fabric(state: Dictionary, lot_classes: Array) -> bool:
+    if state.get("feature") != null:
+        return false
+    var bc = state.get("born_class")
+    if typeof(bc) != TYPE_STRING or not (lot_classes as Array).has(str(bc)):
+        return false
+    return int(state.get("storeys", 0)) >= 1
+
+
+## The tile's standing storeys at `year`: the latest row that carries the field.
+##
+## SPLIT OUT FROM `born_for` RATHER THAN RETURNED BY IT, because the two answer
+## different questions and a caller usually wants one. `born_for` tracks storeys
+## only to see whether a `densified` row CHANGED them, which is 4.1's amendment;
+## this is the value itself, which the cell's storeys band and the fabric gate
+## both read.
+static func _storeys_at(rows: Array, year: int) -> int:
+    var storeys := 0
+    for r: Dictionary in rows:
+        if int(r["calendar_year"]) > year:
+            continue
+        if r.get("storeys") != null:
+            storeys = int(r["storeys"])
+    return storeys
+
+
+## The tile keys of `pool` ordered by `h48(label, key)` ascending.
+##
+## A STATIC COMPARATOR AND NOT A LAMBDA. GDScript's multi-line lambda syntax and
+## its capture rules are a thing to find out about at gate time rather than here,
+## and this lane has already paid once this window for discovering an API detail
+## in a 25-minute run. The hash is recomputed per comparison, which is wasteful
+## and correct; the pools are per-cell and small.
+static func by_hash_ascending(pool: Array, seed: int, label: String) -> Array:
+    var pairs: Array = []
+    for k in pool:
+        pairs.append([MassingFold.h48(seed, label, str(k)), str(k)])
+    pairs.sort_custom(MassingFold._pair_before)
+    var out: Array = []
+    for p in pairs:
+        out.append(str((p as Array)[1]))
+    return out
+
+
+static func _pair_before(a, b) -> bool:
+    var aa: Array = a
+    var bb: Array = b
+    if int(aa[0]) != int(bb[0]):
+        return int(aa[0]) < int(bb[0])
+    return str(aa[1]) < str(bb[1])
+
+
+## Every tile's route classes at a year, in ONE pass over the routes.
+##
+## ⚠ WHY THIS EXISTS AND `route_facts` IS NOT ENOUGH. `route_facts` answers for
+## ONE tile and scans every route to do it, which is right for a handful of
+## tiles and wrong for a city: 47,963 tiles against routes holding over a
+## thousand tile entries between them is tens of millions of comparisons, and in
+## GDScript that is minutes of gate time for an answer that one pass gives. The
+## per-tile function stays, because the per-tile question is the common one and
+## because `street_through` and the corner set need a route's SEQUENCE, which a
+## class map cannot carry.
+##
+## CLASSES ONLY, AND THAT IS THE LIMIT OF IT: no `street_through`, no corner set.
+## A caller that needs either must go to `route_facts`.
+static func classes_by_tile(routes_by_year: Array) -> Dictionary:
+    var out := {}
+    for r: Dictionary in routes_by_year:
+        var cls := str(r["class"])
+        for t in (r["tiles"] as Array):
+            var k := MassingFold.tile_key(t)
+            if not out.has(k):
+                out[k] = {}
+            (out[k] as Dictionary)[cls] = true
+    var flat := {}
+    for k in out:
+        var cl: Array = (out[k] as Dictionary).keys()
+        cl.sort()
+        flat[k] = cl
+    return flat
