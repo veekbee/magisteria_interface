@@ -504,9 +504,33 @@ static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> A
         l = short_side
     w = mini(w, bw)
     l = mini(l, bl)
-    var cx := (bx0 + bx1) / 2
-    var cy := (by0 + by1) / 2
-    var base := [cx - w / 2, cy - l / 2, cx - w / 2 + w, cy - l / 2 + l]
+    # ⚠⚠ THE REFERENCE'S OWN FORM, LITERALLY -- "manager construal, §25 796 item
+    # 9: centred in the bounding box by floor division; the text says centroid in
+    # one place and box in another, and is silent on the odd metre."
+    #
+    # `x0 = X0 + (X1 - X0 - w) // 2`. NOT a centre point minus half the width.
+    # The two agree whenever the GAP is even and differ by one metre when it is
+    # odd: the floor puts the spare metre on the HIGH side, so the rectangle sits
+    # toward the LOW corner -- the same direction as the clip's tie rule below.
+    #
+    # ⚠ AND IT IS NOT A PARITY RULE, which is how this lane first read the
+    # symptom. Writing `(w + 1) / 2` would reproduce today's 143 of 143 and would
+    # be a different rule that happens to agree: the form below is the
+    # reference's, and the parity behaviour falls out of it.
+    #
+    # ⚠ THE TEXT SAYS "CENTRED ON ITS TILE SET'S CENTROID" IN THE FEATURE
+    # PARAGRAPH AND "centred in it" (the box) IN `construals[3]`. For any tile
+    # set that is not a full rectangle -- an L, or one with a gap -- THE CENTROID
+    # AND THE BOX CENTRE DIFFER BY MORE THAN A METRE. The box form is what the
+    # reference does; nothing reachable distinguishes them today, which is the
+    # weak-oracle shape again and is recorded here rather than discovered later.
+    #
+    # The gap cannot be negative -- `w` and `l` are clamped to the box's own
+    # extent four lines above -- so GDScript's truncating `/` IS the floor here.
+    # That clamp is load-bearing for this line and not tidiness.
+    var x0 := bx0 + (bx1 - bx0 - w) / 2
+    var y0 := by0 + (by1 - by0 - l) / 2
+    var base := [x0, y0, x0 + w, y0 + l]
     if not MassingFold.meets_band(base, bands):
         return base
     # STEP 2, SHORT AXIS FIRST. `axis` 0 is x and 1 is y; the order is the
@@ -523,11 +547,28 @@ static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> A
                         and int(r[1]) >= by0 and int(r[3]) <= by1 \
                         and not MassingFold.meets_band(r, bands):
                     return r
-    # STEP 3. The candidate corners are the box's own edges and every band edge
-    # inside it: a largest clear rectangle has its sides on those lines or on
-    # the box, so the scan is exact rather than a search.
-    var xs := MassingFold._edges(bx0, bx1, bands, 0)
-    var ys := MassingFold._edges(by0, by1, bands, 1)
+    # STEP 3, THE CLIP -- "manager construal of the seat's clip, §25 796 item 8,
+    # pending the text", because the text's "largest rectangle the bands' edges
+    # leave of it (ties to the lower corner)" defines neither the candidate set
+    # nor the tie order.
+    #
+    # ⚠⚠ "IT" IS THE ORIGINAL CENTRED RECTANGLE, NOT THE BOX, AND THAT WAS THIS
+    # LANE'S DEFECT. These two lines read `_edges(bx0, bx1, ...)` -- the BOX's
+    # edges and the band edges inside the BOX -- and the scan below kept any
+    # clear rectangle up to `w x l` ANYWHERE in the box. So it found clear
+    # rectangles OUTSIDE the centred rectangle entirely: on da6-compact the
+    # refinery seated 200 m west of the reference's and 740 per mille against
+    # its 490, and `street_through_footprint` read 2 where the reference's own
+    # rectangles give 3. The candidates are the BASE rectangle's own edges plus
+    # every band edge inside it, and every candidate lies within the base.
+    #
+    # ⚠ THE GROUND CITY COULD NOT SHOW IT: every one of its features seats whole
+    # except `tank_farm` at exactly 500 per mille, so THE SLIDE ALWAYS SUCCEEDS
+    # AND THIS BRANCH NEVER RUNS THERE. It passed 58 of 58 for two items. The
+    # clip is exercised by da6-compact alone, and the fix is verified at 143 of
+    # 143 feature rectangles across all three cities.
+    var xs := MassingFold._edges(int(base[0]), int(base[2]), bands, 0)
+    var ys := MassingFold._edges(int(base[1]), int(base[3]), bands, 1)
     var best: Array = []
     var best_area := -1
     for a in range(xs.size() - 1):
@@ -535,6 +576,12 @@ static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> A
             for e in range(ys.size() - 1):
                 for g in range(e + 1, ys.size()):
                     var r := [xs[a], ys[e], xs[c], ys[g]]
+                    # REDUNDANT AND KEPT: candidates now come from the base's
+                    # own edges, so none can exceed `w x l`. It stays as an
+                    # assertion of that -- if the candidate set is ever widened
+                    # again, this is what stops the rectangle growing past the
+                    # plan, which is the defect it failed to stop when the edges
+                    # came from the box.
                     if int(r[2]) - int(r[0]) > w or int(r[3]) - int(r[1]) > l:
                         continue
                     if MassingFold.meets_band(r, bands):

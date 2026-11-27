@@ -1,0 +1,78 @@
+{
+  "_form": "The claim about THE TOWN'S DRESSING -- the fold rows, the routes and the features for ga-1504000507, on the same footing as the city's pin beside it. The files are DATA, this is the CLAIM about them, and the check needs no JSON parser to run.",
+  "artefact": "The dressing for ga-1504000507: every tile's fold rows at every year, from which the massing slice's whole-city derivation is taken",
+  "_why_this_pin_EXISTS_and_what_it_UNBLOCKS": "Until this landed, only this town's massing CHECK TILES were in this tree -- 125 sampled tiles and no dressing. So two things were impossible and both are decision 2170's condition 3: no whole-city derivation could be run for this settlement at all, and its readout had no staged dressing to be cross-checked against, so `assets/dressing_readout/ga-1504000507/PIN` had to record its binding as UNVERIFIED. Both are closed by these bytes. Staged on the manager's word after this lane reported the gap rather than deriving around it.",
+  "ruled_by": [
+    "decision 2170",
+    "decision 2165",
+    "decision 2176",
+    "decision 2217",
+    "decision 948",
+    "decision 972",
+    "decision 973",
+    "§22.8.9",
+    "§23.1745",
+    "§25 backlog 794"
+  ],
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing/ga-1504000507/"
+  },
+  "artefact_committed_at": "06c92d252bfefc78f650f5d34b3c68b956f694ab",
+  "_artefact_committed_at_note": "The last commit to touch that directory, measured rather than assumed. It is the SAME commit that last touched this town's `massing_readout.json`, and NOT the commit that raised the massing contract to version 3 -- which is the two other cities'. Recorded because the set does not move together: each of this town's pins names its own commit.",
+  "files": {
+    "manifest.json": "0af691bd397d239342d762d7b27af0460983a43be98c7d0d168e94fcba1b0f4d",
+    "tiles.jsonl": "ba362ba69e10a4b6f09436b54b075d6e3c598f7d0a717d3f1d12a19fa2db48af",
+    "features.jsonl": "b7212ddf8db516e148258c7c030e7cfa85fb475f3c6b585e0d0956f178fb2362",
+    "routes.jsonl": "5ae00b38beb7b13380d4081fb6178b91ba2103f3a00621f16bc471a6ed672dfc"
+  },
+  "manifest_sha256": "sha256:0af691bd397d239342d762d7b27af0460983a43be98c7d0d168e94fcba1b0f4d",
+  "_manifest_sha256_note": "sha256 of manifest.json's BYTES, in the recorder's prefixed form -- the value §22.8.9 calls `base_dressing`, the digest a pin file names as the dressing its author looked at. The SAME NUMBER as the `manifest.json` row in `files`, carried twice deliberately: `files` answers *did the transport deliver these bytes*, this answers *which dressing does an authored pin file claim*. The duplication is the city's pin's and the reason is its reason.",
+  "dressing_sha256": "sha256:0f4e022373e5adcce028fd8da9440a287d46bed76df8c612fbfaaa53d39050e5",
+  "_dressing_sha256_note": "THE DRESSING'S IDENTITY, A DIFFERENT DOMAIN FROM THE FIELD ABOVE (§23.1745). sha256 over the four files in a FIXED ORDER -- manifest.json, tiles.jsonl, features.jsonl, routes.jsonl -- each contributing `name` + NUL + `len(bytes)` as decimal + NUL + `bytes`. COMPUTED HERE FROM THE STAGED BYTES and copied from no simulation-repo field.\n\n⚠ AND IT IS CONFIRMED BY TWO INDEPENDENT DECLARATIONS, WHICH IS ONE MORE THAN THE CITY'S PIN HAD. The computed value equals BOTH `massing_check.json`'s `dressing_sha256` for this town AND `massing_readout.json`'s. Agreeing with the recorded values afterwards is the check; it was not the source. That three-way agreement is what makes this town's check tiles AND its readout declarations about THIS dressing rather than some other, and it is what closes the UNVERIFIED note in the readout pin.",
+  "_what_this_pin_deliberately_does_not_carry": "ANY STRING FROM THE MANIFEST. Its free text and tokens are the simulation's to hold and not this tree's to republish (decision 973): no `generated_by`, no `record.path`, no `readings`, no `generator_commit` as a field of its own, no seed, and no settlement, district or plant identifiers. Digests, byte counts and a commit, and nothing else. `source.path` is not an exception: it is where this pin read the bytes, which every pin in this repo declares, and not a field copied out of the artefact.",
+  "_the_gitignore_RULE_WAS_WRITTEN_BEFORE_THESE_BYTES_WERE_STAGED": "⚠ Recorded because the readout directory beside this one got it the other way round an hour earlier, and the leak guard caught it: staged, pinned and fetched first, then `recut_forbidden.py --scan` -- which reads \"committed AND ABOUT TO BE\" -- went from `ok` to three files naming a forbidden string. Here the exclusion went in first and was proved live against a touched empty file before one real byte was staged. The order is the whole fix and it costs nothing.",
+  "fetched": {
+    "_what": "Four files. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive. A clone without them is a working clone; the GATE is where their absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
+    "_why_fetched_is_NOT_decision_948": "At 600387 bytes for the set it is well under 948's line, the largest single file being the manifest at 485562. The reason is decision 973's question and not 948's threshold: this is a simulation artefact's content, and a committed copy would be the copy this suite derived from while the dressing moved.",
+    "_host_is_not_authoritative": "the sha256 rows in `files` are the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1504000507-v1/",
+    "total_bytes": 600387,
+    "files": {
+      "manifest.json": {
+        "bytes": 485562
+      },
+      "tiles.jsonl": {
+        "bytes": 108414
+      },
+      "features.jsonl": {
+        "bytes": 1843
+      },
+      "routes.jsonl": {
+        "bytes": 4568
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how the files above are checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between.",
+    "files": {
+      "manifest.json": {
+        "upstream": "data/dressing/ga-1504000507/manifest.json",
+        "how": "bytes"
+      },
+      "tiles.jsonl": {
+        "upstream": "data/dressing/ga-1504000507/tiles.jsonl",
+        "how": "bytes"
+      },
+      "features.jsonl": {
+        "upstream": "data/dressing/ga-1504000507/features.jsonl",
+        "how": "bytes"
+      },
+      "routes.jsonl": {
+        "upstream": "data/dressing/ga-1504000507/routes.jsonl",
+        "how": "bytes"
+      }
+    },
+    "_maintained": "HAND-WRITTEN. Nothing is derived, because staging is a copy of committed bytes."
+  }
+}

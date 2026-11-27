@@ -1,0 +1,59 @@
+{
+  "_form": "The claim about ONE DRESSING'S MASSING READOUT -- the reference's own per-year figures, which decision 2170's condition 3 compares the client's whole-city derivation against. The file is DATA, this is the CLAIM about it, and the check needs no JSON parser to run.",
+  "artefact": "The massing readout for da6-compact: the reference's per-year spread statistics and gate counts, which this client's condition 3 declaration is measured against",
+  "ruled_by": [
+    "decision 2170",
+    "decision 2165",
+    "decision 2176",
+    "decision 2217",
+    "decision 972",
+    "decision 973",
+    "decision 752",
+    "§25 backlog 770"
+  ],
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing_massing/da6-compact/massing_readout.json"
+  },
+  "artefact_committed_at": "e8b3cd5a9ca024193f78fe6e019c736c07b7e91b",
+  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set. ⚠ IT IS NOT THE SAME COMMIT FOR ALL THREE READOUTS: two were last touched by the commit that raised the contract to version 3, and `ga-1504000507`'s by an earlier one. The massing contract and its check tiles move together by construction; the readouts do not, so each of these three pins names its own commit and none of them names the set's.",
+  "files": {
+    "massing_readout.json": "995a7b1830ff1aab9fb32dce2b3ed1137bae7b3bdb0d561f97a2907316e3ebbe"
+  },
+  "declares_dressing_sha256": "sha256:d3da07b0800b74d2d18dcd073b2c708b56b62c5cc865c3fd7304b0735966f880",
+  "_declares_dressing_sha256_note": "`assets/dressing/da6-compact/PIN` pins that dressing in this tree, and its `dressing_sha256` -- computed there from the staged bytes rather than copied -- EQUALS the value this readout declares. So this readout is known to be about the city this repo actually fetches, which is what makes it usable as condition 3's comparison at all.",
+  "declares_constants_sha256": "sha256:0b0821f0a776924dbfc92fb14933c31d7910b85d754c4a52278ced5f33d8d582",
+  "_declares_constants_sha256_note": "Carried so that a readout generated under different constants cannot be compared against silently. All three readouts declare the SAME value, measured here from the staged bytes of each -- so the three are mutually comparable, and a re-staged readout that disagrees is a refusal rather than a surprise in the numbers.",
+  "declares_years": [
+    "1890",
+    "1940",
+    "1990",
+    "2039"
+  ],
+  "_declares_years_note": "THE YEAR KEYS AND NOT THEIR CONTENTS. ⚠ Decision 2170 reads condition 3 per settlement over the four declared years, the settlement's record peak year where it is none of them, and the two post-war years. THIS FILE CARRIES THE FOUR DECLARED YEARS ONLY, so the comparison it can serve is four years of the seven-odd the condition names. Recorded here because it is a limit of the artefact and not of the client, and because a reader who assumed the readout covered every year condition 3 reads would find the missing ones only as absent keys.",
+  "n_tiles_derived": null,
+  "_n_tiles_derived_is_DELIBERATELY_NULL": "⚠ THE REFERENCE'S OWN COUNTS ARE NOT READ INTO THIS PIN, AND THAT IS THE POINT OF THE FIELD BEING HERE AND EMPTY. Condition 3 is an EQUALITY between the client's derived tile count and the reference's. A pin that recorded the reference's figure would put the answer in the tree before the derivation ran, and the client's test would then have a second source to agree with -- the control-that-cannot-fail shape this repository keeps meeting, in the one place where the whole value of the measurement is that the two sides were computed independently. The manager's ruling on staging these files was explicit: read nothing from them into a prediction before the derivation runs. So this pin carries DIGESTS, BYTE COUNTS, A COMMIT and the BINDING FIELDS, and not one figure from `years`.",
+  "_what_this_pin_deliberately_does_not_carry": "ANY FIGURE FROM `years`, AND ANY STRING FROM THE FILE'S FREE TEXT. No `generated_by` and no `what` (decision 973: the simulation's prose is not this tree's to republish), no `settlements_read` contents, no spread statistic, no gate count, and above all no tile count. Digests, byte counts, a commit, four binding fields and the year KEYS -- nothing else.",
+  "fetched": {
+    "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone.",
+    "_why_fetched_is_NOT_decision_948": "At 9123 bytes it is far under 948's line. The reason is decision 973's question: it is a simulation artefact's content, and -- as sharply as for the check tiles -- a committed copy of the thing the client is MEASURED AGAINST is the copy the suite would pass against while the reference moved.",
+    "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-readout-da6-compact-v3/",
+    "total_bytes": 9123,
+    "files": {
+      "massing_readout.json": {
+        "bytes": 9123
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how the file above is checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between.",
+    "files": {
+      "massing_readout.json": {
+        "upstream": "data/dressing_massing/da6-compact/massing_readout.json",
+        "how": "bytes"
+      }
+    },
+    "_maintained": "HAND-WRITTEN. Nothing is derived, because staging is a copy of committed bytes."
+  }
+}

@@ -1,0 +1,512 @@
+class_name MassingCity
+extends RefCounted
+
+## THE WHOLE-CITY LAYER — GA-4 item 3e, decision 2170's condition 3.
+##
+## Everything beneath this is per-tile and compared against the reference's
+## check tiles. This file derives over EVERY tile of a dressing instead of the
+## sampled 1,088, and produces the three figures condition 3 declares:
+## `n_tiles_derived`, `box_on_street` and `street_through_footprint`.
+##
+## ⚠⚠ WHAT THIS LAYER PROVES, AND WHAT IT DOES NOT. `n_tiles_derived` agreeing
+## with the reference proves the derivation REACHED every tile. It says nothing
+## about whether what it derived there is RIGHT — that is the digest's claim, on
+## 1,088 sampled tiles, and the two are different evidence. This lane has
+## already spent a true narrower claim on a wider one three times in this item,
+## so the two are reported separately and never summed into one verdict.
+##
+## ⚠ A DERIVED TILE IS A FABRIC TILE **OR** A FEATURE TILE, and the second half
+## is the one that is easy to lose. The contract's feature paragraph says a
+## feature tile NEVER holds a `built` row (`place_at` refuses a tile that is not
+## open), so the two sets are disjoint — measured at exactly 0 overlap on every
+## declared year. A count bounded by the tiles carrying a `built` row is
+## therefore not an upper bound (the derived count exceeds it at 1890, 1940 and
+## 1990) and not a lower one either (it falls below at 2039). This lane wrote
+## that bound into a plan and the manager struck it; the note is here because
+## the mistake is re-makeable by anyone who counts the set that is easy to count.
+
+
+## Every route fact for every tile, in ONE pass over the routes.
+##
+## ⚠ THIS IS AN INDEX OF A VERIFIED FUNCTION AND NOT A SECOND IMPLEMENTATION OF
+## ITS RULE. `MassingFold.route_facts` is verified against the oracle on all
+## 2,650 states, and it scans every route for ONE tile. Calling it per tile over
+## a whole city is 11 routes x ~139 tiles x ~17,000 tiles — about 26 million
+## inner visits at 2039 — so the loop is inverted here: each route is walked
+## once and its facts are pushed into the tiles it holds.
+##
+## THE PER-(ROUTE, POSITION) LOGIC BELOW IS A TRANSCRIPTION OF THAT FUNCTION'S,
+## AND A TRANSCRIPTION IS EXACTLY WHAT WENT WRONG AT ITEM 3c: the Python script
+## this lane was CHECKING WITH had reimplemented `streets_for`'s axis decision
+## differently, and a check that disagrees with the code it checks is worse than
+## no check. So this index is ASSERTED AGAINST `route_facts` TILE BY TILE over
+## every oracle state, rather than trusted because it was written carefully.
+static func route_facts_by_tile(routes_by_year: Array, ground_kind: Dictionary,
+        centres: DressingCentres) -> Dictionary:
+    var out := {}
+    var use_idx := centres != null and centres.has_indices()
+    for r: Dictionary in routes_by_year:
+        var tiles: Array = r["tiles"]
+        var cls := str(r["class"])
+        var is_street := MassingFold.kind_of(cls, ground_kind) == "street"
+        for at in range(tiles.size()):
+            var key := MassingFold.tile_key(tiles[at])
+            if not out.has(key):
+                out[key] = {"classes": {}, "through": false, "corners": {},
+                        "boundary": false}
+            var f: Dictionary = out[key]
+            (f["classes"] as Dictionary)[cls] = true
+            if is_street and at > 0 and at < tiles.size() - 1:
+                f["through"] = true
+            var here: Array = tiles[at]
+            for other in [at - 1, at + 1]:
+                if other < 0 or other >= tiles.size():
+                    continue
+                var there: Array = tiles[other]
+                var dx := 0
+                var dy := 0
+                if use_idx:
+                    var a := centres.index_of(key)
+                    var b := centres.index_of(MassingFold.tile_key(there))
+                    if a.x < 0 or b.x < 0:
+                        f["boundary"] = true
+                        continue
+                    dx = b.x - a.x
+                    dy = b.y - a.y
+                elif int(there[0]) != int(here[0]):
+                    f["boundary"] = true
+                    continue
+                else:
+                    dx = int(there[2]) - int(here[2])
+                    dy = int(there[1]) - int(here[1])
+                if absi(dx) == 1 and absi(dy) == 1:
+                    (f["corners"] as Dictionary)["%d,%d" % [dx, dy]] = [dx, dy]
+    # SORTED INTO THE SAME CANONICAL SHAPE `route_facts` RETURNS, because the
+    # comparison against it is by value and `route_classes` order reaches the
+    # band's class choice and the lot keys through `born_class`.
+    var done := {}
+    for key in out:
+        var f: Dictionary = out[key]
+        var cl: Array = (f["classes"] as Dictionary).keys()
+        cl.sort()
+        var cs: Array = (f["corners"] as Dictionary).values()
+        cs.sort_custom(MassingFold._corner_before)
+        done[key] = {"route_classes": cl, "street_through": bool(f["through"]),
+                "route_corners": cs, "corners_undeterminable": bool(f["boundary"])}
+    return done
+
+
+## The features placed by `year`, from `features.jsonl`'s rows.
+##
+## Each row carries the feature's WHOLE TILE SET, which is what the seat needs:
+## a feature's rectangle is centred on its set's centroid with its long side
+## along the set's longer extent, so it cannot be seated from one tile. 12 of
+## the ground city's 26 features span several patches.
+static func features_to(feature_rows: Array, year: int) -> Array:
+    var out: Array = []
+    for f: Dictionary in feature_rows:
+        if int(f["calendar_year"]) <= year:
+            out.append(f)
+    return out
+
+
+## `tile_key` -> the rows that touch that tile, so the fold is not a scan.
+##
+## Indexed once: scanning 70,586 rows per tile would be 3.4 BILLION row visits
+## over a whole city, which is not a run anybody repeats.
+static func index_rows(rows: Array) -> Dictionary:
+    var by_tile := {}
+    for r: Dictionary in rows:
+        var k := MassingFold.tile_key(r["tile"])
+        if not by_tile.has(k):
+            by_tile[k] = []
+        (by_tile[k] as Array).append(r)
+    return by_tile
+
+
+## One tile's massing input state, for an ARBITRARY tile rather than read from
+## an oracle entry — which is the whole of what 3e adds under the slice.
+##
+## ⚠⚠ IT BUILDS ON `DressingFold.fold` AND DOES NOT RE-DERIVE WHAT THAT HOLDS.
+## That fold is a whole-city, one-pass fold already verified at 0 of 147,011
+## tiles differing across four years, and it already produces `class`, `zone`,
+## `storeys`, `feature`, `born` and `born_class` — calling `MassingFold.born_for`
+## for the last two rather than copying the rule. An earlier draft of this file
+## re-derived all six from the rows, and ⚠ A PYTHON SCRIPT WRITTEN TO CHECK THAT
+## DRAFT DROPPED decision 2176 heading 4.1's CLAUSE — `born` also advances on a
+## `densified` row whose storeys differ — and reported `born` differing on 15 of
+## 1,088 states. THE RULE WAS RIGHT AND MY CHECK OF IT WAS WRONG, for the third
+## time in this item (3c's axis, 3d's two prose figures, this). The conclusion is
+## not "write the check more carefully": it is that a second derivation of a rule
+## already verified inside this client earns nothing and costs a clause.
+##
+## So what is NEW here is the four massing-specific fields and the ASSEMBLY —
+## positions, route facts, the condition rows and the feature's seat — and the
+## assembly is what a whole-city run can get wrong while every rule stays right.
+## Each of those four is itself a verified rule: the centres' indices (0 of 2,650
+## disagreeing, two independent sources), `route_facts` (0 of 2,650),
+## `condition_for`, and `seat_for_feature` (58 of 58 feature rects).
+static func state_for(tile: Array, tile_k: String, year: int, folded: Dictionary,
+        rows: Array, facts: Dictionary, feat_of: Dictionary, seats: Dictionary,
+        centres: DressingCentres, row_to_state: Dictionary) -> Dictionary:
+    var gi := centres.index_of(tile_k)
+    var cond := MassingFold.condition_for(rows, year, row_to_state)
+    var rf: Dictionary = facts.get(tile_k, {"route_classes": [], "street_through": false,
+            "route_corners": [], "corners_undeterminable": false})
+    var st := {
+        "tile": tile,
+        "gx": gi.x,
+        "gy": gi.y,
+        "class": folded.get("class"),
+        "zone": folded.get("zone"),
+        "storeys": int(folded.get("storeys", 0)),
+        "born": folded.get("born"),
+        "born_class": folded.get("born_class"),
+        "feature": folded.get("feature"),
+        "route_classes": rf["route_classes"],
+        "street_through": rf["street_through"],
+        "route_corners": rf["route_corners"],
+        "damage": cond["damage"],
+        "damage_year": cond["damage_year"],
+        "decay": cond["decay"],
+        "occupied": cond["occupied"],
+        "feature_type": null,
+        "feature_year": null,
+        "feature_rect": null,
+    }
+    # `feature_type`, `feature_year` AND THE SEAT COME FROM `features.jsonl` AND
+    # NOT FROM THE TILE'S OWN ROW. A feature's rectangle is a property of its
+    # whole TILE SET — centred on the set's centroid, long side along the set's
+    # longer extent — so it cannot be seated from one tile's row, and 12 of the
+    # ground city's 26 features span several patches. The fold's `feature` field
+    # is the id, which is what joins the two.
+    if feat_of.has(tile_k):
+        var f: Dictionary = feat_of[tile_k]
+        st["feature_type"] = str(f["type"])
+        st["feature_year"] = int(f["calendar_year"])
+        var seat = seats.get(str(f["feature_id"]))
+        if seat != null and (seat as Array).size() == 4:
+            st["feature_rect"] = seat
+    return st
+
+
+## Is this box on a street? MANAGER CONSTRUAL, §25 backlog 796 — the seventh
+## item on that list, and the rule is in the REFERENCE and not in the contract.
+##
+## The contract's single mention of `box_on_street` is the sentence saying it is
+## **unchanged**, and `2176` 4.5 carries heading 2.8's table *as the prototype's
+## and not restated*. So the rule is not in the artefact this client holds, and
+## ⚠ NO PROXY WAS BUILT FOR IT. "A box overlapping a street band" is the obvious
+## guess, and the obvious guess is precisely what `available_from` and
+## `damage_states` were refused for in this tree. It was asked for and ruled.
+##
+## As ruled: a lot counts when its `box` has POSITIVE-AREA overlap with any
+## `rect` in its OWN tile's output `streets` — strict on all four sides, so
+## boxes that merely touch a band's edge do not count. The strictness matters
+## here for the same reason it matters at `min_area_pm`: a setback computed to
+## land exactly on a band's edge is the common case, not the rare one.
+static func box_on_street(box: Array, streets: Array) -> bool:
+    for s in streets:
+        var rect: Array = (s as Dictionary)["rect"]
+        if int(box[0]) < int(rect[2]) and int(rect[0]) < int(box[2]) \
+                and int(box[1]) < int(rect[3]) and int(rect[1]) < int(box[3]):
+            return true
+    return false
+
+
+## Is this feature's seated rectangle under `min_area_pm` of its plan area?
+##
+## ⚠⚠ STRICT, AND CROSS-MULTIPLIED RATHER THAN DIVIDED. The contract counts the
+## features left with LESS THAN `massing.feature.min_area_pm` of their catalogue
+## plan area, and the reference's own comparison is
+## `area * 1000 < pm * long * short`. `MassingFold.seated_pm` floors a division,
+## and `floor(area * 1000 / plan) < pm` happens to agree with the strict form
+## for every input — but only because `pm` is an integer, which is a property of
+## today's contract and not of the rule. The form below needs no such argument.
+##
+## ⚠⚠ AND THE BOUNDARY DECIDES A WHOLE CLASS OF FEATURES, NOT AN EDGE CASE.
+## Measured on the ground city: `tank_farm` seats at exactly 500 per mille
+## (catalogue 400 x 400, seated 200 x 400) and `sewage_works` at exactly 500
+## (300 x 200, seated 100 x 300). Both are ONE AXIS HALVED — which is what a
+## centred band does to a centred rectangle when the clip keeps one side — so
+## ANY feature cut on its centre line lands exactly on the threshold. Read as
+## `<=` the count would be 2 at 1940 and 4 at 1990 and 2039, and condition 3
+## would shut the owner's walk gate on a correct derivation. The manager
+## confirmed the reference is strict and filed the generalisation as design's:
+## §25 backlog 792's line — a gate should not turn on an equality at an authored
+## threshold — applying generically rather than once.
+static func under_min_area(rect, plan_w: int, plan_l: int, min_area_pm: int) -> bool:
+    var plan := plan_w * plan_l
+    if plan <= 0:
+        return false
+    # NO SEAT AT ALL IS NOT A SMALL SEAT. A type with no catalogue row has no
+    # rectangle to seat (`construals[3]`), so there is no area to compare and the
+    # feature is not counted here. Counting it would report a generator defect
+    # for a catalogue gap, which is a different finding with a different owner.
+    if rect == null or (rect as Array).size() != 4:
+        return false
+    var r: Array = rect
+    var area := (int(r[2]) - int(r[0])) * (int(r[3]) - int(r[1]))
+    return area * 1000 < min_area_pm * plan
+
+
+## Condition 3's client half for one dressing at one year.
+##
+## Returns `n_tiles_derived`, the two counts, and the problems the slice raised.
+## ⚠ IT RETURNS NO VERDICT. Whether the counts satisfy condition 3 is decision
+## 2170's conjunction over a settlement's years, and item 5 publishes it; and a
+## NON-ZERO count here is this client working correctly — the condition catches
+## a GENERATOR defect, and the dispatch sends such a finding to the manager and
+## a magisteria lane rather than making it this client's to fix.
+## ⚠ `seed` AND `era_starts` ARE PARAMETERS AND NOT READ OFF THE CONTRACT. They
+## are the DRESSING's, carried in its manifest and in each check file, and an
+## earlier draft of this function reached for two underscore-prefixed keys on
+## the contract that no artefact has. That would have silently taken a seed of 0
+## and an empty era map: every hash in the slice wrong, and `era_at` returning
+## "" so every tile refused. Both are required arguments so a caller cannot omit
+## them, and `seed` is typed `int` for `h48`'s reason -- a JSON float in the hash
+## preimage changes every draw and still looks like a plausible 48-bit integer.
+static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
+        feature_rows: Array, route_rows: Array,
+        centres: DressingCentres, cat: CatalogueContract, contract: Dictionary,
+        problems: Array) -> Dictionary:
+    var consts: Dictionary = contract.get("constants", {})
+    var fixed: Dictionary = contract.get("fixed", {})
+    var eras: Array = contract.get("eras", [])
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var min_area_pm := int(consts.get("massing.feature.min_area_pm", 500))
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+
+    var routes := MassingFold.routes_to(route_rows, year)
+    var facts := route_facts_by_tile(routes, ground_kind, centres)
+    var feats := features_to(feature_rows, year)
+
+    # THE SEAT ONCE PER FEATURE, not once per tile: a feature's rectangle is a
+    # property of its whole tile set, and 12 of the ground city's 26 features
+    # span several patches.
+    var seats := {}
+    var feat_of := {}
+    var through_footprint := 0
+    for f: Dictionary in feats:
+        var fid := str(f["feature_id"])
+        var ftype := str(f["type"])
+        # ⚠⚠ THE REAL SEED, AND A LITERAL `0` HERE WAS A DEFECT 3e FOUND IN ITS
+        # OWN CODE. `seat_for_feature` calls `band()`, and the band's axis on a
+        # tile with ground on both axes is `h48("massing.axis", tile) & 1` -- so
+        # a seed of 0 puts the band on the wrong axis, which moves the slide and
+        # the clip, which moves the seated rectangle. It cost three features on
+        # da6-compact and the count came out 2 where the oracle's own rects give
+        # 3. `derive_city.gd` REFUSES a manifest seed of 0 by name; that guard
+        # sits at the entry and did nothing for a literal written in here.
+        var seat := MassingFold.seat_for_feature(f["tiles"], ftype, year, centres,
+                cat, routes, ground_kind, widths, seed, tile_m)
+        if seat.size() == 4:
+            seats[fid] = seat
+        for t in (f["tiles"] as Array):
+            feat_of[MassingFold.tile_key(t)] = f
+        var foot := cat.footprint_of(ftype)
+        var pw := int(foot.get("w_m", 0))
+        var pl := int(foot.get("l_m", 0)) if foot.get("l_m") != null else 0
+        if under_min_area(seats.get(fid), pw, pl, min_area_pm):
+            through_footprint += 1
+
+    # THE WHOLE-CITY FOLD, ONCE, BY THE VERIFIED FOLD — not re-derived here.
+    var folded := DressingFold.fold(rows, year)
+    var by_tile := index_rows(rows)
+    var n_derived := 0
+    var on_street := 0
+    var n_lots := 0
+    var n_streets := 0
+    var states := {}
+    var order: Array = []
+    # PASS ONE: every tile's state, so a neighbour can be looked up rather than
+    # re-folded. A tile is DERIVED when it carries a feature or has fabric.
+    #
+    # ⚠ BOTH HALVES, AND THE SECOND IS THE ONE THAT IS EASY TO LOSE. A feature
+    # tile holds no `built` row at all, so a loop over fabric alone would miss
+    # 38 of this city's 82 derived tiles at 1890 and 504 of 16,737 at 2039.
+    for k in folded:
+        var key := str(k)
+        var trows: Array = by_tile.get(key, [])
+        if trows.is_empty():
+            continue
+        var tile: Array = (trows[0] as Dictionary)["tile"]
+        var st := state_for(tile, key, year, folded[key], trows, facts, feat_of,
+                seats, centres, cat.row_to_state)
+        if st["feature"] != null or MassingFold.has_fabric(st, lot_classes):
+            states[key] = st
+            order.append(key)
+    # PASS TWO: the outputs, with each tile's four neighbours from pass one.
+    for k in order:
+        var key := str(k)
+        var st: Dictionary = states[key]
+        n_derived += 1
+        var nbrs := _neighbours(key, states, centres)
+        var out := MassingSlice.tile_output(st, nbrs, seed, consts, fixed, eras,
+                era_starts, ground_kind, widths, lot_classes,
+                cat.row_to_state, problems)
+        n_lots += (out["lots"] as Array).size()
+        n_streets += (out["streets"] as Array).size()
+        for l in (out["lots"] as Array):
+            if box_on_street((l as Dictionary)["box"], out["streets"]):
+                on_street += 1
+    # ⚠ `lots_seen` AND `streets_seen` EXIST SO THAT `box_on_street == 0` MEANS
+    # SOMETHING. Condition 3 wants that count at zero, and a count of zero is
+    # also what a broken loop, an empty `lots` or an empty `streets` returns --
+    # indistinguishable from the outside. The two totals are what separate "no
+    # box overlaps a band" from "no box was examined", and the caller asserts
+    # they are non-zero rather than trusting the zero above them. This is the
+    # same instrument as the amplitude floor and the boundary-exclusion count,
+    # and it was missing from the first run of this function.
+    return {"n_tiles_derived": n_derived, "box_on_street": on_street,
+            "street_through_footprint": through_footprint,
+            "features_read": feats.size(), "lots_seen": n_lots,
+            "streets_seen": n_streets}
+
+
+## The four neighbours of a tile, by the centres' lattice indices.
+##
+## ⚠ BY POSITION AND NOT BY TILE ID, which is what makes a patch boundary
+## invisible rather than a special case — the same reason `route_facts` reads
+## positions when it has them. A neighbour that is not itself derived is absent
+## rather than empty: the slice's `ground_geometry` reads a missing neighbour as
+## "no street side there", and an empty dictionary would read as a neighbour
+## with no route classes, which is the same thing for the band and NOT the same
+## thing for the lane draw's fabric-to-fabric halving.
+static func _neighbours(key: String, states: Dictionary,
+        centres: DressingCentres) -> Dictionary:
+    var gi := centres.index_of(key)
+    if gi.x < 0:
+        return {}
+    var out := {}
+    for pair in [["N", 0, 1], ["S", 0, -1], ["E", 1, 0], ["W", -1, 0]]:
+        var side := str((pair as Array)[0])
+        var nk := centres.key_at(Vector2i(gi.x + int((pair as Array)[1]),
+                gi.y + int((pair as Array)[2])))
+        if nk != "" and states.has(nk):
+            out[side] = states[nk]
+    return out
+
+
+## Every feature's seated rectangle and its share of plan area, printed.
+##
+## A DIAGNOSTIC AND NOT A MEASUREMENT, and it earns its place for one reason:
+## `street_through_footprint` is a COUNT, and a count that disagrees with the
+## reference by one names no feature. 3e's first whole-city run read 2 on
+## da6-compact where the oracle's own `feature_rect`s give 3, and nothing in the
+## output could say which of the three was missing.
+static func dump_seats(year: int, seed: int, feature_rows: Array, route_rows: Array,
+        centres: DressingCentres, cat: CatalogueContract, contract: Dictionary,
+        label: String, dump_inputs: bool = false) -> void:
+    var consts: Dictionary = contract.get("constants", {})
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var min_area_pm := int(consts.get("massing.feature.min_area_pm", 500))
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var routes := MassingFold.routes_to(route_rows, year)
+    for f: Dictionary in features_to(feature_rows, year):
+        var ftype := str(f["type"])
+        var foot := cat.footprint_of(ftype)
+        var pw := int(foot.get("w_m", 0))
+        var pl := 0 if foot.get("l_m") == null else int(foot.get("l_m"))
+        var seat := MassingFold.seat_for_feature(f["tiles"], ftype, year, centres,
+                cat, routes, ground_kind, widths, seed, tile_m)
+        var plan := pw * pl
+        var area := 0
+        if seat.size() == 4:
+            area = (int(seat[2]) - int(seat[0])) * (int(seat[3]) - int(seat[1]))
+        var pm := 0 if plan <= 0 else (area * 1000) / plan
+        var counted := under_min_area(seat if seat.size() == 4 else null, pw, pl, min_area_pm)
+        # ⚠⚠ THE SEAT'S OWN CONTRACT, TESTED WITHOUT AN ORACLE: the rectangle is
+        # seated "clear of every band". So a seated rectangle that MEETS a band
+        # is wrong on its own terms, whatever any reference says — and that is a
+        # property this lane can check on any dressing, including ones with no
+        # check tiles at all. 3e's whole-city run is the first thing to seat
+        # features on a city where the slide fails and the CLIP runs.
+        var bands: Array = []
+        for t in (f["tiles"] as Array):
+            var k := MassingFold.tile_key(t)
+            var own: Array = []
+            for r: Dictionary in routes:
+                for rt in (r["tiles"] as Array):
+                    if MassingFold.tile_key(rt) == k:
+                        own.append(str(r["class"]))
+            var b := MassingFold.band(own, {}, k, seed, ground_kind, widths, tile_m)
+            if b.size() == 4:
+                var gi := centres.index_of(k)
+                if gi.x >= 0:
+                    bands.append([int(b[0]) + gi.x * tile_m, int(b[1]) + gi.y * tile_m,
+                            int(b[2]) + gi.x * tile_m, int(b[3]) + gi.y * tile_m])
+        var meets := seat.size() == 4 and MassingFold.meets_band(seat, bands)
+        # THE CLIP'S INPUTS, DUMPED SO THE NEW RULE CAN BE CHECKED IN PYTHON
+        # WITHOUT REIMPLEMENTING THE VERIFIED STEPS ABOVE IT. Reimplementing a
+        # verified rule to check it is what dropped decision 2176's `densified`
+        # clause an hour ago and what diverged from `streets_for` at 3c; this
+        # dumps `box` and the band list -- the clip's actual inputs -- and the
+        # Python then tests ONLY the candidate set and the tie order.
+        if dump_inputs:
+            print("    INPUT %s|%s|%s|%d box=%s bands=%s"
+                    % [label, ftype, str(f["feature_id"]), year,
+                       str(seat_box(f["tiles"], centres, tile_m)),
+                       str(seat_bands(f["tiles"], ftype, year, centres, cat, routes,
+                               ground_kind, widths, seed, tile_m))])
+        print("    seat %-14s %-22s tiles=%-3d plan=%-8d area=%-8d pm=%-5d rect=%s %s%s"
+                % [label, ftype, (f["tiles"] as Array).size(), plan, area, pm,
+                   str(seat), "COUNTED " if counted else "",
+                   "⚠ MEETS A BAND" if meets else ""])
+
+
+## The feature's bounding box in global metres -- the clip's first input.
+static func seat_box(tiles: Array, centres: DressingCentres, tile_m: int) -> Array:
+    var gx_min := 1 << 40
+    var gx_max := -(1 << 40)
+    var gy_min := 1 << 40
+    var gy_max := -(1 << 40)
+    for t in tiles:
+        var gi := centres.index_of(MassingFold.tile_key(t))
+        if gi.x < 0:
+            return []
+        gx_min = mini(gx_min, gi.x)
+        gx_max = maxi(gx_max, gi.x)
+        gy_min = mini(gy_min, gi.y)
+        gy_max = maxi(gy_max, gi.y)
+    return [gx_min * tile_m, gy_min * tile_m, (gx_max + 1) * tile_m, (gy_max + 1) * tile_m]
+
+
+## The bands on the feature's tile set, in global metres -- the clip's second
+## input, INCLUDING decision 2217's transport clause, which is why this is
+## taken from the same path the seat uses rather than rebuilt.
+static func seat_bands(tiles: Array, feature_type: String, year: int,
+        centres: DressingCentres, cat: CatalogueContract, routes: Array,
+        ground_kind: Dictionary, widths: Dictionary, seed: int, tile_m: int) -> Array:
+    var is_transport := cat.class_of(feature_type) == "transport"
+    var classes_at := MassingFold.classes_by_tile(routes)
+    var out: Array = []
+    for t in tiles:
+        var k := MassingFold.tile_key(t)
+        var own: Array = classes_at.get(k, [])
+        var g := MassingFold.ground_of(own, ground_kind, widths)
+        if g.is_empty() or g.has("unknown_width"):
+            continue
+        var kind := str(g["kind"])
+        if is_transport:
+            if kind == "corridor":
+                continue
+            if kind == "street" and not MassingFold.route_facts(routes, k,
+                    ground_kind, centres)["street_through"]:
+                continue
+        var nbr := MassingFold._neighbour_kinds(k, centres, classes_at, ground_kind, widths)
+        var b := MassingFold.band(own, nbr, k, seed, ground_kind, widths, tile_m)
+        if b.is_empty() or b.has("unknown_width"):
+            continue
+        var gi := centres.index_of(k)
+        var r: Array = b["rect"]
+        out.append([int(r[0]) + gi.x * tile_m, int(r[1]) + gi.y * tile_m,
+                int(r[2]) + gi.x * tile_m, int(r[3]) + gi.y * tile_m])
+    return out

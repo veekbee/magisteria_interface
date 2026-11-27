@@ -85,6 +85,10 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_pins/PIN || f
 # green having bound nothing -- which is precisely the state 765 was left in.
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing/PIN || fail=1
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing/ga-1503010406/PIN || fail=1
+# THE TOWN'S DRESSING, REQUIRED. Condition 3 derives over EVERY tile, so a settlement whose
+# dressing is absent cannot be derived at all -- and the failure mode is the silent one: its
+# tests would skip and the gate would go green having derived nothing for it.
+python3 tools/fetch_artefacts.py --quiet --require assets/dressing/ga-1504000507/PIN || fail=1
 # THE MASSING FOUR ARE REQUIRED BEFORE ANY TEST READS THEM, deliberately. No
 # check in this window consults them: the slice is GA-4 item 3. Requiring them
 # now is what proves the transport end to end for four pins written this
@@ -102,6 +106,17 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_massing/da6-c
 # are exercised too and a pin nobody fetches is a pin nobody checks.
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing_renders/ga-1503010406/PIN || fail=1
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing_renders/ga-1504000507/PIN || fail=1
+# THE MASSING READOUTS, REQUIRED -- decision 2170's condition 3 is an EQUALITY
+# against these, so a missing one must be a refusal and never a skip. A skipped
+# comparison here is the worst shape this repo knows: the gate would go green
+# having compared the client's whole-city derivation against NOTHING, and the
+# condition that reads zero on both sides would read zero because nothing ran.
+# All three are required even though only two cities' dressings are fetched: a
+# pin nobody fetches is a pin nobody checks, which is the second city's reason
+# at the centres above.
+python3 tools/fetch_artefacts.py --quiet --require assets/dressing_readout/ga-1503010406/PIN || fail=1
+python3 tools/fetch_artefacts.py --quiet --require assets/dressing_readout/ga-1504000507/PIN || fail=1
+python3 tools/fetch_artefacts.py --quiet --require assets/dressing_readout/da6-compact/PIN || fail=1
 # THE BYTES MUST NOT BE COMMITTABLE BY ACCIDENT. 141 MB of tile pyramid and
 # 437 MB of derived layers sit under assets/terrain/ once fetched, against a
 # ~10 MB threshold. The .gitignore keeps them out; this is the check that the
@@ -132,16 +147,36 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_renders/ga-15
 # second pattern, and the three names are spelled out rather than globbed: a
 # `[^/]+` there would permit any directory anyone created under those two
 # parents, which is an allow-list that grows by itself.
-allow='^assets/(terrain/(tiles|layers)|dressing(/(da6-compact|ga-1503010406))?|dressing_massing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_renders/(da6-compact|ga-1503010406|ga-1504000507)|dressing_pins)/(PIN|README\.md|\.gdignore)$'
+# AND GA-4 ITEM 3e ADDS THE TOWN'S DRESSING AND A READOUT FAMILY, and BOTH
+# halves of this guard had to move for it -- which is the whole lesson of the
+# two paragraphs above, met in practice:
+#
+#   (a) `ga-1504000507` JOINS THE `dressing` ALTERNATION. Until 3e only the
+#       town's CHECK TILES were in this tree, not its dressing, so its pin had
+#       never existed. The guard reported `assets/dressing/ga-1504000507/PIN`
+#       and `.gdignore` as fetched bytes tracked by git and FAILED THE GATE,
+#       correctly: a tracked file inside a fetched directory is exactly what it
+#       is for, and it does not know which ones I meant.
+#
+#   (b) ⚠⚠ `dressing_readout` WAS NOT IN THE `git ls-files` LIST AT ALL, so the
+#       three readout pins were never scanned -- and neither would a data file
+#       committed beside them have been. The pattern and the file list are two
+#       separate things and I had updated NEITHER. A new fetched directory needs
+#       THREE edits, not one: the .gitignore rule, this pattern, and this file
+#       list. The .gitignore rule was the only one I wrote, and the guard that
+#       exists to catch a .gitignore mistake was not looking at the directory.
+#       That is a guard going quiet by omission rather than by widening.
+allow='^assets/(terrain/(tiles|layers)|dressing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_massing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_renders/(da6-compact|ga-1503010406|ga-1504000507)|dressing_readout/(da6-compact|ga-1503010406|ga-1504000507)|dressing_pins)/(PIN|README\.md|\.gdignore)$'
 tracked=$(git ls-files assets/terrain/tiles assets/terrain/layers assets/dressing \
-  assets/dressing_massing assets/dressing_renders assets/dressing_pins | grep -vE "$allow" || true)
+  assets/dressing_massing assets/dressing_renders assets/dressing_readout \
+  assets/dressing_pins | grep -vE "$allow" || true)
 # A FILTER THAT CANNOT FIRE IS NOT A FILTER -- the lesson the engine-error awk
 # below already learned. If the allow-list ever widens to swallow a data file,
 # this guard goes silent and reports the swallowing as a pass, so the pattern is
 # asserted against a path it MUST report and one it must NOT.
-ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\nassets/dressing/ga-1503010406/tiles.jsonl\nassets/dressing_massing/massing_contract.json\nassets/dressing_massing/ga-1503010406/massing_check.json\nassets/dressing_renders/ga-1503010406/centres.json\n' \
+ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\nassets/dressing/ga-1503010406/tiles.jsonl\nassets/dressing_massing/massing_contract.json\nassets/dressing_massing/ga-1503010406/massing_check.json\nassets/dressing_renders/ga-1503010406/centres.json\nassets/dressing/ga-1504000507/tiles.jsonl\nassets/dressing_readout/ga-1503010406/massing_readout.json\n' \
   | grep -vE "$allow" | tr '\n' ' ')
-ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\nassets/dressing/PIN\nassets/dressing/ga-1503010406/PIN\nassets/dressing/ga-1503010406/.gdignore\nassets/dressing_massing/PIN\nassets/dressing_massing/ga-1503010406/PIN\nassets/dressing_massing/ga-1504000507/PIN\nassets/dressing_massing/da6-compact/PIN\n' \
+ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\nassets/dressing/PIN\nassets/dressing/ga-1503010406/PIN\nassets/dressing/ga-1503010406/.gdignore\nassets/dressing_massing/PIN\nassets/dressing_massing/ga-1503010406/PIN\nassets/dressing_massing/ga-1504000507/PIN\nassets/dressing_massing/da6-compact/PIN\nassets/dressing/ga-1504000507/PIN\nassets/dressing/ga-1504000507/.gdignore\nassets/dressing_readout/ga-1503010406/PIN\nassets/dressing_readout/ga-1504000507/PIN\nassets/dressing_readout/da6-compact/PIN\n' \
   | grep -vE "$allow" || true)
 # ⚠ THE FOURTH BAD PATH IS THE CONTRACT ITSELF, AND IT IS THE POINT OF THE
 # WIDENING ABOVE BEING NARROW. `dressing(/da6-compact)?` must still report
@@ -155,7 +190,14 @@ ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-co
 # again, which is the one a directory-level alternation hides most easily -- and
 # a check file one level down. All three are listed, because the comment above
 # is only true if the control grew with the list.
-want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json assets/dressing/ga-1503010406/tiles.jsonl assets/dressing_massing/massing_contract.json assets/dressing_massing/ga-1503010406/massing_check.json assets/dressing_renders/ga-1503010406/centres.json '
+# ⚠ THE TWO NEW BAD PATHS ARE 3e's OWN ALTERNATIONS TESTED AGAINST THEMSELVES:
+# `dressing(/(...|ga-1504000507))?` must still report the TOWN's `tiles.jsonl`,
+# and the new `dressing_readout/(...)` branch must report a readout's own data
+# file -- the file condition 3 is compared against, and the one whose commitment
+# would put the answer in the tree beside the test that must reach it
+# independently. An allow-list widened without its control is a guard gone
+# quiet, and 3e widened it twice.
+want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json assets/dressing/ga-1503010406/tiles.jsonl assets/dressing_massing/massing_contract.json assets/dressing_massing/ga-1503010406/massing_check.json assets/dressing_renders/ga-1503010406/centres.json assets/dressing/ga-1504000507/tiles.jsonl assets/dressing_readout/ga-1503010406/massing_readout.json '
 if [ "$ctl_bad" != "$want_bad" ] || [ -n "$ctl_ok" ]; then
   echo "-- the tracked-bytes allow-list does not discriminate: a fetched data file"
   echo "   was reported as [$ctl_bad] and the pin as [$ctl_ok]"; fail=1

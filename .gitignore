@@ -160,6 +160,22 @@ assets/fixture/fixture_client.bin
 !/assets/dressing/ga-1503010406/PIN
 !/assets/dressing/ga-1503010406/.gdignore
 
+# THE TOWN'S DRESSING, on the same footing as the city's above: fetched, never
+# committed. Needed because decision 2170's condition 3 is derived over EVERY
+# tile, and until this landed only the town's CHECK TILES were here -- so its
+# readout had no dressing to be cross-checked against and no whole-city
+# derivation was possible for it at all.
+#
+# ⚠ THIS RULE WAS WRITTEN BEFORE THE BYTES WERE STAGED, which is the one thing
+# the readout block above records going wrong. There the directory was staged,
+# pinned and fetched first, and the leak guard -- which reads "committed AND
+# ABOUT TO BE" -- went from `ok` to three files naming a forbidden string. The
+# order is the fix, and it is cheap: the exclusion costs nothing to write first
+# and is the only thing standing between a fetched artefact and the public tree.
+/assets/dressing/ga-1504000507/**
+!/assets/dressing/ga-1504000507/PIN
+!/assets/dressing/ga-1504000507/.gdignore
+
 # THE MASSING SLICE'S CONTRACT: fetched, never committed, decision 973 again
 # and not 948 -- at 36,921 bytes it is 280 times under the threshold. A second
 # copy in this tree would be the copy the suite passed against while the real
@@ -209,3 +225,37 @@ assets/fixture/fixture_client.bin
 /assets/dressing_renders/ga-1504000507/**
 !/assets/dressing_renders/ga-1504000507/PIN
 !/assets/dressing_renders/ga-1504000507/.gdignore
+
+# THE MASSING READOUTS, one directory per dressing: the reference's own per-year
+# figures, which decision 2170's condition 3 compares the client's whole-city
+# derivation against. FETCHED AND NEVER COMMITTED, and here the usual reason is
+# at its sharpest -- THIS IS WHAT THE CLIENT IS MEASURED AGAINST. Condition 3 is
+# an EQUALITY between the client's derived tile count and the reference's, so a
+# committed copy would put the answer in the tree beside the test that must
+# agree with it independently.
+#
+# ⚠ AND THE LEAK GUARD CAUGHT THE ABSENCE OF THIS BLOCK, which is worth the
+# line. These three files were staged, pinned and fetched before the rule was
+# written, so for a few minutes they sat untracked with no exclusion -- and
+# `tools/recut_forbidden.py --scan`, which reads "committed AND ABOUT TO BE",
+# went from `ok` to THREE FILES NAMING A FORBIDDEN STRING: two catalogue type
+# names and an era name, in the reference's own bytes. Nothing was committed and
+# nothing was pushed. The guard did here exactly what it could NOT do for the
+# two de-underscored type names at item 3d, and the difference is the whole
+# lesson: it answers "does this name a forbidden string", so it covers a
+# forbidden name in a fetched artefact and says nothing about content that was
+# never on its list. A new fetched directory needs BOTH -- this block, and a
+# reading of the pin's prose against the convention.
+#
+# The pattern ends at the directory HOLDING the files, for `assets/dressing/`'s
+# reason: excluding `assets/dressing_readout/` itself would take the three pins
+# with it.
+/assets/dressing_readout/ga-1503010406/**
+!/assets/dressing_readout/ga-1503010406/PIN
+!/assets/dressing_readout/ga-1503010406/.gdignore
+/assets/dressing_readout/ga-1504000507/**
+!/assets/dressing_readout/ga-1504000507/PIN
+!/assets/dressing_readout/ga-1504000507/.gdignore
+/assets/dressing_readout/da6-compact/**
+!/assets/dressing_readout/da6-compact/PIN
+!/assets/dressing_readout/da6-compact/.gdignore

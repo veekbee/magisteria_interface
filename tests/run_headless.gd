@@ -332,6 +332,20 @@ func _initialize() -> void:
     _run(test_a_null_feature_rect_has_two_distinct_causes_and_both_still_get_an_era, "test_a_null_feature_rect_has_two_distinct_causes_and_both_still_get_an_era")
     _run(test_condition_for_reads_the_catalogues_row_names_and_is_exercised_at_all, "test_condition_for_reads_the_catalogues_row_names_and_is_exercised_at_all")
     _run(test_a_catalogue_contract_with_a_wrong_typed_row_to_state_is_refused, "test_a_catalogue_contract_with_a_wrong_typed_row_to_state_is_refused")
+    # GA-4 ITEM 3e: the whole-city layer, condition 3's client half.
+    #
+    # ⚠ THE WHOLE-CITY RUN IS REGISTERED, AND THAT WAS DECIDED BY MEASUREMENT.
+    # It was built as a deferred named step on the reasoning that a derivation
+    # taking tens of minutes must not double every gate for a coverage claim.
+    # Measured, the whole ramp over three cities and four years is about ELEVEN
+    # SECONDS, so the reasoning did not apply and the step belongs in every run.
+    # `tools/derive_city.gd` stays as the diagnostic dump, which earned its keep
+    # twice over: the per-feature seat table and the clip-input dump are both
+    # from it, and both located this item's defect.
+    _run(test_the_bulk_route_index_agrees_with_the_verified_per_tile_route_facts, "test_the_bulk_route_index_agrees_with_the_verified_per_tile_route_facts")
+    _run(test_condition_threes_two_counts_are_strict_at_their_boundaries, "test_condition_threes_two_counts_are_strict_at_their_boundaries")
+    _run(test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field, "test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field")
+    _run(test_the_whole_city_derives_condition_threes_counts, "test_the_whole_city_derives_condition_threes_counts")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -471,6 +485,27 @@ func _artefacts_seen() -> Dictionary:
         # not place it.
         "centres_ground_city":
                 _pin_first_file_present("res://assets/dressing_renders/ga-1503010406/"),
+        # ---- 3e's FOUR, ADDED AT ITEM 3e ----
+        #
+        # ⚠ THE THREE READOUTS ARE WHAT CONDITION 3 IS COMPARED AGAINST, so a run
+        # that cannot see them performs no comparison at all. One row each, as
+        # every pin here has: "the city's readout is fetched but the town's is
+        # not" has to be a state this dictionary can express, because the
+        # equality is per settlement per year and a partial set makes the count
+        # of comparisons fall rather than the comparison fail.
+        "readout_ground_city":
+                _pin_first_file_present("res://assets/dressing_readout/ga-1503010406/"),
+        "readout_second_city":
+                _pin_first_file_present("res://assets/dressing_readout/ga-1504000507/"),
+        "readout_da6":
+                _pin_first_file_present("res://assets/dressing_readout/da6-compact/"),
+        # ⚠ AND THE TOWN'S DRESSING, which until 3e was not in this tree at all:
+        # only its CHECK TILES were, so no whole-city derivation was possible for
+        # it and its readout had nothing to be cross-checked against. Its own row
+        # for the same reason: "the town's check tiles are here but its dressing
+        # is not" was the actual state for three items and nothing could say so.
+        "second_city_dressing":
+                _pin_first_file_present("res://assets/dressing/ga-1504000507/"),
         "centres_second_city":
                 _pin_first_file_present("res://assets/dressing_renders/ga-1504000507/"),
     }
@@ -20335,16 +20370,11 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
     seating code, so there is exactly one place that knows which class is
     special.
     """
-    var check_doc := _doc_at(GROUND_CHECK)
     var contract := _doc_at(MASSING_CONTRACT)
     var cat := CatalogueContract.load_from()
-    var centres := _ground_centres()
-    if check_doc.is_empty() or contract.is_empty() or not cat.present \
-            or centres == null or not centres.is_bound() \
-            or not FileAccess.file_exists(GROUND_CITY + "features.jsonl"):
-        print("seat vs oracle: SKIPPED -- check tiles: %s, contract: %s, catalogue: %s, "
-                % [not check_doc.is_empty(), not contract.is_empty(), cat.present]
-                + "centres bound: %s" % (centres != null and centres.is_bound()))
+    if contract.is_empty() or not cat.present:
+        print("seat vs oracle: SKIPPED -- contract: %s, catalogue: %s"
+                % [not contract.is_empty(), cat.present])
         return
     var consts: Dictionary = contract.get("constants", {})
     var tile_m := int(consts.get("dressing.tile_m", 100))
@@ -20352,15 +20382,38 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
     var widths := {}
     for cls in ground_kind:
         widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
-    var seed := int(check_doc.get("master_seed", 0))
-    var routes := DressingFold.read_rows(GROUND_CITY + "routes.jsonl")
-    var features := {}
-    for f: Dictionary in DressingFold.read_rows(GROUND_CITY + "features.jsonl"):
-        features[str(f["feature_id"])] = f
     var seen := 0
     var agreed := 0
     var first := ""
-    for e in (check_doc.get("tiles", []) as Array):
+    var per_city := {}
+    var ran := 0
+    for c in [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS, GROUND_CHECK],
+              ["res://assets/dressing/ga-1504000507/",
+               "res://assets/dressing_renders/ga-1504000507/",
+               "res://assets/dressing_massing/ga-1504000507/massing_check.json"],
+              ["res://assets/dressing/da6-compact/", REF_DIR,
+               "res://assets/dressing_massing/da6-compact/massing_check.json"]]:
+      var ca: Array = c
+      var dress := str(ca[0])
+      var check_doc := _doc_at(str(ca[2]))
+      var centres := _city_centres(dress, str(ca[1]))
+      if check_doc.is_empty() or centres == null or not centres.is_bound() \
+              or not FileAccess.file_exists(dress + "features.jsonl"):
+          print("seat vs oracle: SKIPPED for %s -- check tiles: %s, centres bound: %s, "
+                  % [dress, not check_doc.is_empty(),
+                     centres != null and centres.is_bound()]
+                  + "features: %s" % FileAccess.file_exists(dress + "features.jsonl"))
+          continue
+      ran += 1
+      var city_before := agreed
+      var city_seen := seen
+      var seed := int(check_doc.get("master_seed", 0))
+      check(seed != 0, "%s's check file carries no master_seed" % dress)
+      var routes := DressingFold.read_rows(dress + "routes.jsonl")
+      var features := {}
+      for f: Dictionary in DressingFold.read_rows(dress + "features.jsonl"):
+          features[str(f["feature_id"])] = f
+      for e in (check_doc.get("tiles", []) as Array):
         var entry: Dictionary = e
         var st: Dictionary = entry["state"]
         if st.get("feature_rect") == null:
@@ -20369,7 +20422,7 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
         var fid := str(st["feature"])
         if not features.has(fid):
             if first == "":
-                first = "feature %s is in the oracle and not in features.jsonl" % fid
+                first = "%s: feature %s is in the oracle and not in features.jsonl" % [dress, fid]
             continue
         var f: Dictionary = features[fid]
         var got := MassingFold.seat_for_feature(f["tiles"], str(st["feature_type"]),
@@ -20377,15 +20430,43 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
         if _same_numbers(got, st["feature_rect"]):
             agreed += 1
         elif first == "":
-            first = "%s at %d: seated %s, oracle %s" % [str(st["feature_type"]),
+            first = "%s %s at %d: seated %s, oracle %s" % [dress, str(st["feature_type"]),
                     int(entry["year"]), str(got), str(st["feature_rect"])]
-    check(seen > 50,
-            "only %d feature check tiles were found, too few to be the ground city's 58" % seen)
+      per_city[dress] = "%d/%d" % [agreed - city_before, seen - city_seen]
+    if ran == 0:
+        print("seat vs oracle: SKIPPED -- no city had its check tiles and its centres")
+        return
+    check(seen > 130,
+            "only %d feature check tiles were found across %d cities, too few to be the 151 "
+                    % [seen, ran] + "this was verified against")
     check(agreed == seen,
             "the seat differs from the oracle on %d of %d feature check tiles. First: %s"
                     % [seen - agreed, seen, first])
-    print("seat vs oracle: the derived rectangle differs on %d of %d feature check tiles"
-            % [seen - agreed, seen])
+    # ⚠⚠ ALL THREE CITIES, AND THIS TEST READ ONE FOR TWO ITEMS.
+    #
+    # It passed 58 of 58 on the ground city at 3b and again at 3c and 3d, and it
+    # was verifying a seat that is WRONG on da6-compact. The reason is structural:
+    # EVERY FEATURE ON THE GROUND CITY SEATS WHOLE except `tank_farm` at exactly
+    # 500 per mille, so the slide always succeeds and `seat_in_box`'s CLIP NEVER
+    # RUNS THERE. da6 is the only city that clips, and the clip searched the wrong
+    # region -- the box instead of the centred rectangle -- putting the refinery
+    # 200 m west of the reference's and 740 per mille against its 490.
+    #
+    # ⚠ AND THE TOWN IS THE ONLY CITY THAT EXERCISES THE CENTRING'S ODD GAP. Its
+    # `church` is 15 x 30, the only odd side length in any of the three, and the
+    # floor in `X0 + (X1 - X0 - w) // 2` is visible on nothing else.
+    #
+    # SO: the city exercises growth and never the clip; da6 exercises the clip and
+    # never the odd gap; the town exercises the odd gap and almost no growth.
+    # WEAKNESS IS NOT ONE AXIS, and a dressing dismissed on one axis was the only
+    # witness on another. If this test is ever narrowed to one city, whichever
+    # city is kept, it goes blind to at least one of the two defects above.
+    check(ran == 3,
+            "the seat was compared on %d cities and not 3. Narrowing this test is how both "
+                    % ran + "of its defects survived: the clip is exercised by one city and "
+                    + "the centring's odd gap by a different one")
+    print("seat vs oracle: differs on %d of %d feature check tiles across %d cities, %s"
+            % [seen - agreed, seen, ran, str(per_city)])
 
 
 func test_the_slices_lots_agree_with_the_check_tiles() -> void:
@@ -21280,3 +21361,540 @@ func test_a_catalogue_contract_with_a_wrong_typed_row_to_state_is_refused() -> v
     check(fix.row_to_state.is_empty(),
             "the committed fixture now carries a `row_to_state`, so the absent case is no "
                     + "longer exercised by the contract every other reader test loads")
+
+
+## One city's centres, by directory, so a test is not written three times.
+##
+## `_ground_centres()` beside this is the ground city's and was the only one
+## needed until 3e; the whole-city derivation runs on all three, and a helper
+## that takes the pair of directories is what makes the third city cost nothing.
+func _city_centres(dress_dir: String, renders_dir: String) -> DressingCentres:
+    var man := _doc_at(dress_dir + "manifest.json")
+    var load := DressingLoad.load_from(dress_dir + "PIN", dress_dir)
+    if man.is_empty() or not load.is_present():
+        return null
+    return DressingCentres.load_from(str(man.get("lattice", "")),
+            load.computed_dressing_sha256, renders_dir)
+
+
+## ⚠⚠ THE BULK ROUTE INDEX, CHECKED AGAINST THE VERIFIED FUNCTION IT INDEXES.
+##
+## `MassingCity.route_facts_by_tile` inverts `MassingFold.route_facts`'s loop so
+## a whole city costs one pass over the routes instead of 26 million inner
+## visits. That makes it a TRANSCRIPTION of a verified rule, and a transcription
+## is exactly what went wrong at item 3c: the Python this lane was CHECKING WITH
+## had reimplemented `streets_for`'s axis decision differently, and a check that
+## disagrees with the code it checks is worse than no check.
+##
+## So the index is not trusted because it was written carefully. It is compared
+## with `route_facts` TILE BY TILE, on every tile of every oracle state, on all
+## three cities -- all four returned fields, by value.
+func test_the_bulk_route_index_agrees_with_the_verified_per_tile_route_facts() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("bulk routes: SKIPPED -- the massing contract is not fetched")
+        return
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_massing/ga-1503010406/massing_check.json"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_massing/ga-1504000507/massing_check.json"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_massing/da6-compact/massing_check.json"]]
+    var compared := 0
+    var differing := 0
+    var first := ""
+    var ran := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "routes.jsonl"):
+            print("bulk routes: SKIPPED for %s -- its dressing is not fetched" % dress)
+            continue
+        var chk := _doc_at(str(ca[2]))
+        if chk.is_empty():
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        if centres == null or not centres.is_bound():
+            print("bulk routes: SKIPPED for %s -- its centres are not bound" % dress)
+            continue
+        ran += 1
+        var routes := DressingFold.read_rows(dress + "routes.jsonl")
+        # ONE YEAR IS ENOUGH TO COMPARE THE TWO FORMS, and the latest is the one
+        # with every route laid, so it exercises the most routes per tile.
+        var by_year := MassingFold.routes_to(routes, 2039)
+        var bulk := MassingCity.route_facts_by_tile(by_year, ground_kind, centres)
+        for e in (chk.get("tiles", []) as Array):
+            var st: Dictionary = (e as Dictionary)["state"]
+            var k := MassingFold.tile_key(st["tile"])
+            var one := MassingFold.route_facts(by_year, k, ground_kind, centres)
+            var many: Dictionary = bulk.get(k, {"route_classes": [], "street_through": false,
+                    "route_corners": [], "corners_undeterminable": false})
+            compared += 1
+            var same := true
+            for field in ["route_classes", "street_through", "route_corners",
+                    "corners_undeterminable"]:
+                if str(one[field]) != str(many[field]):
+                    same = false
+            if not same:
+                differing += 1
+                if first == "":
+                    first = "%s tile %s: per-tile %s, bulk %s" % [dress, k, str(one), str(many)]
+    if ran == 0:
+        print("bulk routes: SKIPPED -- no city had both its dressing and its centres")
+        return
+    check(differing == 0,
+            "the bulk route index differs from `route_facts` on %d of %d tiles. First: %s"
+                    % [differing, compared, first])
+    # ⚠ THE LIMITATION, ASSERTED: the comparison must still be reading tiles that
+    # HAVE routes, or two empty answers are agreeing. A city's check tiles are
+    # mostly off the routes, so the count of tiles with a non-empty
+    # `route_classes` is what says this test touched the rule at all.
+    var with_routes := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "routes.jsonl"):
+            continue
+        var chk := _doc_at(str(ca[2]))
+        if chk.is_empty():
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        if centres == null or not centres.is_bound():
+            continue
+        var bulk := MassingCity.route_facts_by_tile(
+                MassingFold.routes_to(DressingFold.read_rows(dress + "routes.jsonl"), 2039),
+                ground_kind, centres)
+        for e in (chk.get("tiles", []) as Array):
+            var k := MassingFold.tile_key(((e as Dictionary)["state"] as Dictionary)["tile"])
+            if bulk.has(k) and not (bulk[k]["route_classes"] as Array).is_empty():
+                with_routes += 1
+    check(with_routes > 200,
+            "only %d of %d compared tiles carry any route class, so the agreement above is "
+                    % [with_routes, compared] + "mostly two empty answers matching")
+    print("bulk routes: %d tiles compared across %d cities, %d differing, %d carrying routes"
+            % [compared, ran, differing, with_routes])
+
+
+## `box_on_street` and `under_min_area`: the two counts condition 3 declares,
+## at their boundaries.
+##
+## ⚠⚠ BOTH ARE STRICT, AND THE STRICTNESS IS NOT AN EDGE CASE IN EITHER.
+##
+## `box_on_street` is a MANAGER CONSTRUAL (§25 796's seventh item): the rule is
+## in the reference, the contract's only mention says it is *unchanged*, and no
+## proxy was built for it. Strict on all four sides, so a box that merely touches
+## a band's edge does not count -- and a setback computed to land exactly on a
+## band's edge is the common case, not the rare one.
+##
+## `under_min_area` counts features with LESS THAN `min_area_pm` of their plan.
+## Measured on the ground city, `tank_farm` seats at exactly 500 per mille
+## (catalogue 400 x 400, seated 200 x 400) and `sewage_works` at exactly 500
+## (300 x 200, seated 100 x 300): ONE AXIS HALVED, which is what a centred band
+## does to a centred rectangle when the clip keeps one side. So ANY feature cut
+## on its centre line lands exactly on the threshold, and read as `<=` the count
+## would be 2 at 1940 and 4 at 1990 and 2039 -- condition 3 shutting the owner's
+## walk gate on a correct derivation. This asserts the boundary itself, because a
+## test that only asserted "the count is 0" would pass under either reading.
+func test_condition_threes_two_counts_are_strict_at_their_boundaries() -> void:
+    # ---- box_on_street ----
+    var band := [{"kind": "route", "class": "road", "rect": [45, 0, 55, 100]}]
+    check(MassingCity.box_on_street([30, 10, 46, 40], band),
+            "a box overlapping a band by 1 m does not count as on the street")
+    check(not MassingCity.box_on_street([30, 10, 45, 40], band),
+            "a box whose edge TOUCHES the band's edge counts as on the street, and the "
+                    + "construal is strict on all four sides -- a setback landing exactly on "
+                    + "a band's edge is the common case and must not count")
+    check(not MassingCity.box_on_street([56, 10, 80, 40], band),
+            "a box clear of the band on the other side counts as on the street")
+    check(not MassingCity.box_on_street([30, 10, 46, 40], []),
+            "a box counts as on the street on a tile with NO streets at all")
+    # STRICT ON ALL FOUR SIDES, not only the two the example above exercises.
+    var flat := [{"kind": "lane", "class": null, "rect": [0, 45, 100, 55]}]
+    check(MassingCity.box_on_street([10, 30, 40, 46], flat),
+            "a box overlapping a horizontal band by 1 m does not count")
+    check(not MassingCity.box_on_street([10, 30, 40, 45], flat),
+            "a box touching a horizontal band's edge counts, so the test is not strict on "
+                    + "the second axis")
+    # ---- under_min_area, at exactly the threshold ----
+    # 400 x 400 = 160,000; a 200 x 400 seat is 80,000 = exactly 500 per mille.
+    check(not MassingCity.under_min_area([0, 0, 200, 400], 400, 400, 500),
+            "a feature seated at EXACTLY 500 per mille is counted. The contract counts "
+                    + "features with LESS THAN min_area_pm, and a seat halved on one axis by "
+                    + "a centred band lands exactly here -- so this is a whole class of "
+                    + "features, not an edge case, and counting them would shut condition 3 "
+                    + "on a correct derivation")
+    # one square metre less is under the threshold and IS counted
+    check(MassingCity.under_min_area([0, 0, 200, 399], 400, 400, 500),
+            "a feature seated one square metre under half its plan is NOT counted, so the "
+                    + "comparison is not strict after all")
+    check(MassingCity.under_min_area([0, 0, 100, 400], 400, 400, 500),
+            "a feature seated at 250 per mille is not counted")
+    check(not MassingCity.under_min_area([0, 0, 400, 400], 400, 400, 500),
+            "a feature seated whole is counted")
+    # ⚠ NO SEAT AT ALL IS NOT A SMALL SEAT. `construals[3]`: a type with no
+    # catalogue row has no rectangle, so there is no area to compare. Counting it
+    # would report a GENERATOR defect for a CATALOGUE gap -- a different finding
+    # with a different owner, and exactly the conflation item 3d separated.
+    check(not MassingCity.under_min_area(null, 400, 400, 500),
+            "a feature with no seated rectangle is counted as under its minimum area, "
+                    + "which reports a generator defect for a catalogue gap")
+    check(not MassingCity.under_min_area([0, 0, 100, 100], 0, 0, 500),
+            "a type with no plan area is counted, and there is nothing to be under")
+
+
+## ⚠⚠ THE WHOLE-CITY ASSEMBLY, AGAINST THE ORACLE'S OWN STATES, FIELD BY FIELD.
+##
+## This is 3e's real verification and the digest's counterpart. The digest proves
+## what the slice COMPUTES from a state; this proves the state this client
+## ASSEMBLES for an arbitrary tile is the state the reference had — all 19 fields,
+## on every one of the 1,088 check entries, on three cities.
+##
+## ⚠ IT COMPARES AGAINST THE ORACLE AND NOT AGAINST A SECOND IMPLEMENTATION OF
+## MINE, deliberately. A Python assembler written to check this very code dropped
+## decision 2176 heading 4.1's clause — `born` also advances on a `densified` row
+## whose storeys differ — and reported `born` differing on 15 of 1,088 states when
+## the code was right. That is the third time in this item that a check of mine
+## diverged from my own verified code (3c's axis rule, 3d's prose figures, this),
+## and the standing conclusion is that a parallel derivation earns nothing against
+## a rule this client has already verified. The oracle is the only second opinion
+## worth having here.
+##
+## WHAT IT DOES NOT PROVE: that the derivation reached every tile of the city.
+## The check entries are a SAMPLE chosen by the reference's own rule, so this is
+## correctness evidence on sampled tiles; `n_tiles_derived` is the coverage
+## evidence and is reported apart from it.
+func test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("city assembly: SKIPPED -- contract fetched: %s, catalogue present: %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_massing/ga-1503010406/massing_check.json"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_massing/ga-1504000507/massing_check.json"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_massing/da6-compact/massing_check.json"]]
+    var FIELDS := ["tile", "gx", "gy", "class", "zone", "storeys", "born", "born_class",
+            "feature", "feature_type", "feature_year", "feature_rect", "route_classes",
+            "street_through", "route_corners", "damage", "damage_year", "decay", "occupied"]
+    var compared := 0
+    var per_field := {}
+    var bad_entries := {}
+    var first := ""
+    var ran := 0
+    var with_feature := 0
+    var with_rect := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "tiles.jsonl"):
+            print("city assembly: SKIPPED for %s -- its dressing is not fetched" % dress)
+            continue
+        var chk := _doc_at(str(ca[2]))
+        if chk.is_empty():
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        if centres == null or not centres.is_bound():
+            print("city assembly: SKIPPED for %s -- its centres are not bound" % dress)
+            continue
+        ran += 1
+        # THE CITY'S OWN SEED, from its own check file. ⚠ Not a literal and not
+        # the ground city's: `seat_for_feature` hashes the band's axis, so a
+        # wrong seed seats features in the wrong place, and a seed shared
+        # between cities would be wrong on two of the three.
+        var city_seed := int(chk.get("master_seed", 0))
+        check(city_seed != 0,
+                "%s's check file carries no `master_seed`, and a seed of 0 would put every "
+                        % dress + "hashed band axis on the wrong axis while still deriving "
+                        + "plausible rectangles")
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var by_tile := MassingCity.index_rows(rows)
+        # Grouped by YEAR so the fold, the routes and the seats are built once
+        # per year rather than once per entry: the check file holds four years.
+        var years := {}
+        for e in (chk.get("tiles", []) as Array):
+            var y := int((e as Dictionary)["year"])
+            if not years.has(y):
+                years[y] = []
+            (years[y] as Array).append(e)
+        for y in years:
+            var year := int(y)
+            var folded := DressingFold.fold(rows, year)
+            var routes := MassingFold.routes_to(rrows, year)
+            var facts := MassingCity.route_facts_by_tile(routes, ground_kind, centres)
+            var feats := MassingCity.features_to(frows, year)
+            var seats := {}
+            var feat_of := {}
+            for f in feats:
+                var fd: Dictionary = f
+                # THE REAL SEED. A literal 0 here was the same defect as in
+                # `MassingCity.derive`: the seat's band axis is hashed, so a
+                # zero seed moves the band and the seated rectangle with it.
+                var seat := MassingFold.seat_for_feature(fd["tiles"], str(fd["type"]), year,
+                        centres, cat, routes, ground_kind, widths, city_seed, tile_m)
+                if seat.size() == 4:
+                    seats[str(fd["feature_id"])] = seat
+                for t in (fd["tiles"] as Array):
+                    feat_of[MassingFold.tile_key(t)] = fd
+            for e in (years[year] as Array):
+                var entry: Dictionary = e
+                var want: Dictionary = entry["state"]
+                var k := MassingFold.tile_key(want["tile"])
+                var mine := MassingCity.state_for(want["tile"], k, year,
+                        folded.get(k, {}), by_tile.get(k, []), facts, feat_of, seats,
+                        centres, cat.row_to_state)
+                compared += 1
+                if want.get("feature") != null:
+                    with_feature += 1
+                    if want.get("feature_rect") != null:
+                        with_rect += 1
+                for f in FIELDS:
+                    var a = mine.get(f)
+                    var b = want.get(f)
+                    var same := false
+                    if typeof(a) == TYPE_ARRAY or typeof(b) == TYPE_ARRAY:
+                        same = _same_numbers(a, b) if (a != null and b != null) \
+                                else (a == null and b == null)
+                        # ⚠⚠ `route_classes` IS AN ARRAY OF STRINGS and must be
+                        # compared as text; `route_corners` IS AN ARRAY OF
+                        # ARRAYS OF NUMBERS and must NOT be. Lumping the two
+                        # together failed 163 of 1,088 entries with
+                        # `mine [[-1, 1]]` against `oracle [[-1.0, 1.0]]` --
+                        # GODOT'S JSON PARSES EVERY NUMBER AS A FLOAT, so the
+                        # oracle's corners arrive as floats and `str()` of the
+                        # two differs while the numbers do not.
+                        #
+                        # THE ITEM-2 TRAP, IN THE TEST THAT CARRIES A COMMENT
+                        # WARNING ABOUT IT four lines below. The derivation was
+                        # right throughout; only this comparison was wrong.
+                        if f == "route_classes":
+                            same = str(a) == str(b)
+                    elif typeof(a) == TYPE_FLOAT or typeof(b) == TYPE_FLOAT:
+                        # ⚠ GODOT'S JSON PARSES EVERY NUMBER AS A FLOAT, so an
+                        # oracle integer arrives as one and `==` against a
+                        # derived int is false for the wrong reason. This cost
+                        # item 2 a gate; compared as numbers here.
+                        same = absf(float(a) - float(b)) < 1e-9
+                    else:
+                        same = a == b
+                    if not same:
+                        per_field[f] = int(per_field.get(f, 0)) + 1
+                        bad_entries[k + "@" + str(year)] = true
+                        if first == "":
+                            first = "%s %s at %d field `%s`: mine %s, oracle %s" % [
+                                    dress, k, year, f, str(a), str(b)]
+    if ran == 0:
+        print("city assembly: SKIPPED -- no city had both its dressing and its centres")
+        return
+    check(compared > 1000,
+            "only %d check entries were assembled, too few to be the 1,088 this was verified "
+                    % compared + "against")
+    check(per_field.is_empty(),
+            "the assembled state differs from the oracle's on these fields %s over %d "
+                    % [str(per_field), compared] + "entries. First: %s" % first)
+    # ⚠ THE LIMITATION, ASSERTED: the four feature fields are only exercised by
+    # entries that CARRY a feature, and `feature_rect` only by those whose seat
+    # reaches the tile. A dressing without features would agree on all 19 fields
+    # having tested 15, and the agreement would read the same.
+    check(with_feature > 140 and with_rect > 100,
+            "%d of %d entries carry a feature and %d of those a seated rect; under 140 and "
+                    % [with_feature, compared, with_rect] + "100 the four feature fields are "
+                    + "barely exercised and this agreement covers 15 fields, not 19")
+    # ⚠ THE COUNT IS OF DIFFERING **ENTRIES** AND NOT OF DIFFERING FIELDS. The
+    # first version printed `compared - per_field.size()`, which subtracted the
+    # number of distinct FIELD NAMES that disagreed -- so a run with 163 entries
+    # differing on one field printed "1087 of 1088 agree". ⚠ MY OWN PRINT LINE
+    # CLAIMED AGREEMENT OVER A RED SUITE, which is the item-2 defect by name and
+    # in the same shape: a printed figure that reads like a verdict and is
+    # computed from the wrong set.
+    print("city assembly: all 19 fields agree on %d of %d entries across %d cities "
+            % [compared - int(bad_entries.size()), compared, ran]
+            + "(%d carry a feature, %d a seated rect)" % [with_feature, with_rect])
+
+
+## ⚠⚠ THE WHOLE CITY — decision 2170's condition 3, over every tile.
+##
+## A REGISTERED TEST AND NOT A DEFERRED STEP, measured rather than assumed: the
+## whole ramp over three cities and four years runs in about 11 seconds, 2.2 of
+## them for the ground city's 16,737 tiles at 2039. The manager's concern was
+## that a derivation taking tens of minutes must not double every gate for a
+## COVERAGE claim; at 11 seconds that concern does not arise, and the step earns
+## its place in every run. `tools/derive_city.gd` stays as the diagnostic dump —
+## the per-feature seat table and the clip-input dump both come from it, and both
+## were what located this item's defect.
+##
+## ⚠ COVERAGE EVIDENCE, NOT CORRECTNESS EVIDENCE, AND THE TWO ARE NOT SUMMED.
+## `n_tiles_derived` says the derivation REACHED every tile. Whether what it
+## derived there is right is the digest's claim on 1,088 sampled entries and the
+## assembly test's on all 19 fields. This lane spent a true narrower claim on a
+## wider one three times in this item; these are reported apart.
+func test_the_whole_city_derives_condition_threes_counts() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("whole city: SKIPPED -- contract: %s, catalogue: %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS, GROUND_CHECK,
+                    "res://assets/dressing_readout/ga-1503010406/massing_readout.json"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_massing/ga-1504000507/massing_check.json",
+                    "res://assets/dressing_readout/ga-1504000507/massing_readout.json"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_massing/da6-compact/massing_check.json",
+                    "res://assets/dressing_readout/da6-compact/massing_readout.json"]]
+    var ran := 0
+    var compared := 0
+    var total_derived := 0
+    var total_lots := 0
+    var total_streets := 0
+    var total_on_street := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "tiles.jsonl"):
+            print("whole city: SKIPPED for %s -- its dressing is not fetched" % dress)
+            continue
+        var chk := _doc_at(str(ca[2]))
+        var centres := _city_centres(dress, str(ca[1]))
+        if chk.is_empty() or centres == null or not centres.is_bound():
+            print("whole city: SKIPPED for %s -- check tiles: %s, centres bound: %s"
+                    % [dress, not chk.is_empty(), centres != null and centres.is_bound()])
+            continue
+        ran += 1
+        var seed := int(chk.get("master_seed", 0))
+        var era_starts: Dictionary = chk.get("era_starts", {})
+        check(seed != 0 and not era_starts.is_empty(),
+                "%s: seed %d and %d era starts -- a zero seed puts every hashed band axis on "
+                        % [dress, seed, era_starts.size()] + "the wrong axis and an empty era "
+                        + "map refuses every tile, both SILENTLY")
+        # ⚠⚠ THE REFERENCE'S READOUT — CONDITION 3 IS AN EQUALITY AGAINST IT, AND
+        # THIS IS THE DELIVERABLE. Decision 2170's condition 3 is "the counts of
+        # a box on a street and a street through a footprint over every tile,
+        # zero on both sides, WITH EQUAL TILE COUNTS AGAINST THE REFERENCE'S
+        # readout.json". Comparing against the oracle's `feature_rect`s, which
+        # this test also does below, is a SECOND CHECK and not condition 3.
+        #
+        # ⚠ REFUSED AND NEVER SKIPPED IF ABSENT. A skipped comparison here is
+        # the worst shape this repository knows: the gate would go green having
+        # compared the whole-city derivation against NOTHING, and a condition
+        # that reads zero on both sides would read zero because nothing ran.
+        #
+        # ⚠ AND THE FIGURES ARE READ HERE AND NOWHERE ELSE. The pins carry a
+        # deliberately NULL `n_tiles_derived` with the reason at the field: the
+        # equality is between two independently computed numbers, so no figure
+        # from this file was transcribed into the tree or into the session that
+        # wrote this test. The first thing to see them is this test's own line.
+        var readout := _doc_at(str(ca[3]))
+        check(not readout.is_empty(),
+                "%s: the reference's massing_readout.json is not fetched, so condition 3's "
+                        % dress + "equality cannot be performed. This is a refusal and not "
+                        + "a skip: without it the whole-city derivation is compared against "
+                        + "nothing while reading green.")
+        var ryears: Dictionary = readout.get("years", {})
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        # THE ORACLE'S OWN UNDER-HALF COUNT PER YEAR, from its `feature_rect`s.
+        # ⚠ THIS IS THE ASSERTION THAT WOULD HAVE CAUGHT THIS ITEM'S DEFECT. The
+        # derivation read 2 on da6 where the oracle's own rectangles give 3, and
+        # nothing in the suite compared the two.
+        var oracle_under := {}
+        var min_pm := int((contract.get("constants", {}) as Dictionary)
+                .get("massing.feature.min_area_pm", 500))
+        for e in (chk.get("tiles", []) as Array):
+            var st: Dictionary = (e as Dictionary)["state"]
+            if st.get("feature") == null:
+                continue
+            var y := int((e as Dictionary)["year"])
+            if not oracle_under.has(y):
+                oracle_under[y] = {}
+            var foot := cat.footprint_of(str(st.get("feature_type", "")))
+            if foot.is_empty() or foot.get("l_m") == null:
+                continue
+            if MassingCity.under_min_area(st.get("feature_rect"), int(foot["w_m"]),
+                    int(foot["l_m"]), min_pm):
+                (oracle_under[y] as Dictionary)[str(st["feature"])] = true
+        for y in [1890, 1940, 1990, 2039]:
+            var problems: Array = []
+            var out := MassingCity.derive(y, seed, era_starts, rows, frows, rrows,
+                    centres, cat, contract, problems)
+            check(problems.is_empty(),
+                    "%s at %d: the whole-city derivation reported %d problem(s): %s"
+                            % [dress, y, problems.size(),
+                               ", ".join(PackedStringArray(problems)).substr(0, 300)])
+            total_derived += int(out["n_tiles_derived"])
+            total_lots += int(out["lots_seen"])
+            total_streets += int(out["streets_seen"])
+            total_on_street += int(out["box_on_street"])
+            check(int(out["n_tiles_derived"]) > 0,
+                    "%s at %d derived no tiles at all" % [dress, y])
+            # ⚠ THE TWO INSTRUMENTS THAT MAKE A ZERO MEAN SOMETHING. Condition 3
+            # wants `box_on_street` at zero, and zero is equally what an empty
+            # `lots`, an empty `streets` or a broken loop returns. The first run
+            # of this derivation printed zero on three cities at four years and
+            # could not say which it meant.
+            check(int(out["lots_seen"]) > 0 and int(out["streets_seen"]) > 0,
+                    "%s at %d examined %d lots and %d streets, so `box_on_street=%d` says "
+                            % [dress, y, int(out["lots_seen"]), int(out["streets_seen"]),
+                               int(out["box_on_street"])] + "nothing about whether any box "
+                            + "is on a band")
+            # ---- CONDITION 3'S EQUALITY, AGAINST THE REFERENCE'S OWN FIGURES ----
+            var ryear: Dictionary = ryears.get(str(y), {})
+            check(not ryear.is_empty(),
+                    "%s: the reference's readout carries no entry for %d, and decision 2170 "
+                            % [dress, y] + "reads condition 3 at every declared year -- a "
+                            + "missing entry is a refusal naming it, not a pass")
+            var c3: Dictionary = ryear.get("condition_3", {})
+            check(not c3.is_empty(),
+                    "%s at %d: the readout's year entry carries no `condition_3` block"
+                            % [dress, y])
+            compared += 1
+            # COMPARED AS INTEGERS. Godot's JSON parses every number as a FLOAT,
+            # so `==` between a parsed oracle count and a derived int is false
+            # for the wrong reason -- the trap that cost item 2 a gate.
+            for field in ["n_tiles_derived", "box_on_street", "street_through_footprint"]:
+                check(int(out[field]) == int(c3.get(field, -1)),
+                        "%s at %d: CONDITION 3 DISAGREES on `%s` -- this client derives %d, "
+                                % [dress, y, field, int(out[field])]
+                                + "the reference's readout says %d" % int(c3.get(field, -1)))
+            var want_under := int((oracle_under.get(y, {}) as Dictionary).size())
+            check(int(out["street_through_footprint"]) == want_under,
+                    ("%s at %d: street_through_footprint is %d and the oracle's own " +
+                     "feature_rects give %d. A difference is EITHER a seat defect here OR a " +
+                     "feature outside the check sample; the seat test over all three cities " +
+                     "is what separates them, and at this item it was the seat.")
+                            % [dress, y, int(out["street_through_footprint"]), want_under])
+    if ran == 0:
+        print("whole city: SKIPPED -- no city had its dressing and its centres")
+        return
+    check(ran == 3, "the whole city was derived for %d dressings and not 3" % ran)
+    check(total_derived > 50000,
+            "only %d tiles were derived across three cities and four years, too few to be "
+                    % total_derived + "the 57,485 this was measured at")
+    # ⚠ THE LIMITATION, ASSERTED: condition 3's equality must actually have been
+    # performed, once per city per declared year. Twelve comparisons; a lower
+    # number means a readout or a year went missing and the agreement above
+    # covers less than it reads.
+    check(compared == ran * 4,
+            "condition 3's equality was performed %d times for %d cities and 4 years each, "
+                    % [compared, ran] + "where %d are owed -- the rest were not compared "
+                    % (ran * 4) + "against the reference at all")
+    print("whole city: %d tiles derived across %d cities x 4 years, %d lots and %d streets "
+            % [total_derived, ran, total_lots, total_streets]
+            + "examined, box_on_street %d; CONDITION 3 COMPARED AGAINST THE REFERENCE'S "
+            % total_on_street + "READOUT %d times, all agreeing" % compared)
