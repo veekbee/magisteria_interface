@@ -637,8 +637,14 @@ static func edge_key(side: String, gx: int, gy: int, segment: int) -> String:
 ## quantised position and class). That is the stable-rank property: the same lot
 ## in the same place under every later row that does not rebuild it, so a tile
 ## that is `filtered` down the housing ladder keeps its lots.
-static func lot_key(tile_k: String, born_class: String, strip: int, k: int) -> String:
-    return "%s:%s:%d:%d" % [tile_k, born_class, strip, k]
+## ⚠ `strip` IS A STRING AND THIS SIGNATURE SAID `int` UNTIL ITEM 3c. The strip
+## is a SIDE -- `N`, `S`, `E` or `W` -- so the declared type was wrong from the
+## day it was written, and the gate passed it three times because NOTHING CALLED
+## IT. An unused function's signature is unverified: it compiles, it is covered
+## by no test, and the first caller is where the error surfaces. It surfaced as a
+## PARSE error that took the whole `MassingSlice` class out of the build.
+static func lot_key(tile_k: String, born_class: String, strip: String, k: int) -> String:
+    return "%s:%s:%s:%d" % [tile_k, born_class, strip, k]
 
 
 ## The era in force at `year`: THE LAST era of the contract's ORDERED list whose
@@ -1051,3 +1057,20 @@ static func _neighbour_kinds(key: String, centres: DressingCentres,
         if k != "":
             out[side] = classes_at.get(k, [])
     return out
+
+
+## Order by `[hash, strip, k, index]` ascending: the hash first, then position.
+##
+## THE POSITION TIEBREAK IS NOT DECORATION. Two lots of one tile could draw the
+## same 48-bit rank -- the contract notes `% n`'s bias is under 2^-30 and says
+## nothing about collisions -- and an unstable order would hand the residue to a
+## different lot on two runs of the same input, which is the one thing a bitwise
+## slice may not do.
+static func _rank_before(a, b) -> bool:
+    var aa: Array = a
+    var bb: Array = b
+    if int(aa[0]) != int(bb[0]):
+        return int(aa[0]) < int(bb[0])
+    if str(aa[1]) != str(bb[1]):
+        return str(aa[1]) < str(bb[1])
+    return int(aa[2]) < int(bb[2])

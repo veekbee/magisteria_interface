@@ -319,6 +319,8 @@ func _initialize() -> void:
     _run(test_the_centres_bind_and_their_indices_match_the_oracle, "test_the_centres_bind_and_their_indices_match_the_oracle")
     _run(test_a_centres_file_that_contradicts_its_own_relation_is_refused, "test_a_centres_file_that_contradicts_its_own_relation_is_refused")
     _run(test_the_seat_agrees_with_the_check_tiles_feature_rects, "test_the_seat_agrees_with_the_check_tiles_feature_rects")
+    # GA-4 ITEM 3c.
+    _run(test_the_slices_lots_agree_with_the_check_tiles, "test_the_slices_lots_agree_with_the_check_tiles")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -20373,3 +20375,139 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
                     % [seen - agreed, seen, first])
     print("seat vs oracle: the derived rectangle differs on %d of %d feature check tiles"
             % [seen - agreed, seen])
+
+
+func test_the_slices_lots_agree_with_the_check_tiles() -> void:
+    """`out.lots` on every check entry of all three cities — steps 3-8 and 10.
+
+    VERIFIED AT 1,088 OF 1,088 IN PYTHON BEFORE THIS WAS WRITTEN, composed end to
+    end rather than per step with a residual set aside. The composition is the
+    assertion: a per-step figure with thirteen tiles excused would have hidden
+    that the thirteen were step 10's doing.
+
+    ⚠⚠ ALL THREE CITIES, AND THAT IS NOT THOROUGHNESS BUT NECESSITY. The floor
+    rule puts most of the ground city at ONE STOREY, so step 5's merge never
+    fires there and step 8's amplitude is zero on 3,336 of its 3,842 lots.
+    `da6-compact` reaches 119 storeys with A > 0 on 1,455 of 1,720. TWO ERRORS OF
+    MINE PASSED 544 OF 544 ON THE GROUND CITY AND FAILED ON da6:
+
+      * step 5 reading the STRIP's depth where the text says BOX depth, which on
+        a 38-storey tile left 5 lots where the rule gives 1;
+      * the no-street-side lane taking step 2's neighbour rule instead of
+        decision 2159's hashed axis, which transposed every lot on a tile whose
+        only route neighbour is a corridor.
+
+    So the ground city is a WEAK ORACLE for every height-dependent step, and da6
+    belongs in any gate that touches steps 5 or 8. If this test is ever narrowed
+    to one city, those two defects become invisible again.
+
+    THE EXECUTION ORDER IS 3, 4, 5, 6, 7, 10, 8 and not the step numbering: the
+    contract's own construal puts the voids BEFORE step 8 so the mean is
+    conserved over the lots output, and the voids need step 7's boxes.
+    """
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("slice lots: SKIPPED -- contract fetched: %s, catalogue present: %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var fixed: Dictionary = contract.get("fixed", {})
+    var eras: Array = contract.get("eras", [])
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var cities := ["ga-1503010406", "ga-1504000507", "da6-compact"]
+    var total := 0
+    var agreed := 0
+    var first := ""
+    var per_city := {}
+    var with_amp := 0
+    for city in cities:
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
+        if chk.is_empty():
+            print("slice lots: SKIPPED for %s -- its check tiles are not fetched" % city)
+            continue
+        var seed := int(chk.get("master_seed", 0))
+        var starts: Dictionary = chk.get("era_starts", {})
+        check(not starts.is_empty(),
+                "%s's check file carries no `era_starts`, so no era row can be read and the "
+                        % city + "file is not self-contained after all")
+        var ca := 0
+        var ct := 0
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            ct += 1
+            total += 1
+            var problems: Array = []
+            var mine := MassingSlice.lots_for(entry["state"], entry["neighbours"], seed,
+                    consts, fixed, eras, starts, ground_kind, widths, lot_classes, problems)
+            check(problems.is_empty(),
+                    "%s: the slice refused a check tile it should be able to cut: %s"
+                            % [city, ", ".join(PackedStringArray(problems))])
+            var want = (entry["out"] as Dictionary).get("lots", [])
+            var st := int((entry["state"] as Dictionary).get("storeys", 0))
+            if mini((st * int(consts.get("massing.height.amplitude_pm", 333))) / 1000,
+                    st - 1) > 0:
+                with_amp += (want as Array).size()
+            if _same_lot_sets(mine, want):
+                ca += 1
+                agreed += 1
+            elif first == "":
+                first = "%s tile %s at %d (storeys %d): mine %d lots, oracle %d" % [city,
+                        str((entry["state"] as Dictionary)["tile"]), int(entry["year"]), st,
+                        mine.size(), (want as Array).size()]
+        per_city[city] = "%d/%d" % [ca, ct]
+    check(total > 1000,
+            "only %d check entries were read across the three cities, too few to be the 1,088 "
+                    % total + "this was verified against")
+    check(agreed == total,
+            "out.lots differs on %d of %d check entries. First: %s"
+                    % [total - agreed, total, first])
+    # ⚠ THE LIMITATION, ASSERTED: step 8's amplitude must still bite on a real
+    # share of the lots, or this test has stopped exercising the residue at all.
+    check(with_amp > 500,
+            "only %d lots have a non-zero amplitude across all three cities. THIS IS NOT A "
+                    % with_amp + "DEFECT if a dressing changed: it means step 8's residue is "
+                    + "barely exercised and the height comparison is mostly N * h_e, so the "
+                    + "hand-out needs another oracle")
+    print("slice lots: steps 3-8 and 10 differ on %d of %d check entries (%s), with %d lots "
+                    % [total - agreed, total, str(per_city), with_amp]
+            + "carrying a non-zero amplitude")
+
+
+## Do two lot lists agree as SETS, compared numerically through every field?
+##
+## AS A SET, because `out.lots`'s order is not declared anywhere in heading 2.4
+## or 2.5 and the strips are emitted per side; the lots carry `strip` and `k`,
+## which identify them without an order. NUMERICALLY, because every rectangle
+## arrives from JSON as floats and GDScript array equality is type-strict.
+func _same_lot_sets(mine: Array, theirs) -> bool:
+    if typeof(theirs) != TYPE_ARRAY:
+        return mine.is_empty()
+    var them: Array = theirs
+    if mine.size() != them.size():
+        return false
+    var by_key := {}
+    for t in them:
+        var y: Dictionary = t
+        by_key["%s:%d" % [str(y["strip"]), int(y["k"])]] = y
+    for a in mine:
+        var x: Dictionary = a
+        var k := "%s:%d" % [str(x["strip"]), int(x["k"])]
+        if not by_key.has(k):
+            return false
+        var y: Dictionary = by_key[k]
+        if not _same_numbers(x["lot"], y["lot"]):
+            return false
+        if not _same_numbers(x["box"], y["box"]):
+            return false
+        if not _same_numbers(x["storeys"], y["storeys"]):
+            return false
+        if not _same_numbers(x["height_dm"], y["height_dm"]):
+            return false
+        if str(x["state"]) != str(y["state"]):
+            return false
+    return true
