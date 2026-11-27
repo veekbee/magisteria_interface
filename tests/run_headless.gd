@@ -321,6 +321,17 @@ func _initialize() -> void:
     _run(test_the_seat_agrees_with_the_check_tiles_feature_rects, "test_the_seat_agrees_with_the_check_tiles_feature_rects")
     # GA-4 ITEM 3c.
     _run(test_the_slices_lots_agree_with_the_check_tiles, "test_the_slices_lots_agree_with_the_check_tiles")
+    # GA-4 ITEM 3d.
+    _run(test_the_tile_digest_reproduces_the_check_tiles_out_sha256, "test_the_tile_digest_reproduces_the_check_tiles_out_sha256")
+    _run(test_the_canonical_form_escapes_and_sorts_as_the_reference_does, "test_the_canonical_form_escapes_and_sorts_as_the_reference_does")
+    _run(test_step_nines_loss_table_is_keyed_by_state_and_its_arithmetic_is_the_texts, "test_step_nines_loss_table_is_keyed_by_state_and_its_arithmetic_is_the_texts")
+    _run(test_step_nine_keeps_the_rules_the_text_fixes_and_flags_the_one_it_does_not, "test_step_nine_keeps_the_rules_the_text_fixes_and_flags_the_one_it_does_not")
+    _run(test_step_nines_inputs_are_still_constant_across_every_check_tile, "test_step_nines_inputs_are_still_constant_across_every_check_tile")
+    _run(test_the_lot_emission_order_is_the_low_coordinate_strip_first, "test_the_lot_emission_order_is_the_low_coordinate_strip_first")
+    _run(test_the_features_era_is_era_at_and_the_catalogue_reading_cannot_be_distinguished_by_value, "test_the_features_era_is_era_at_and_the_catalogue_reading_cannot_be_distinguished_by_value")
+    _run(test_a_null_feature_rect_has_two_distinct_causes_and_both_still_get_an_era, "test_a_null_feature_rect_has_two_distinct_causes_and_both_still_get_an_era")
+    _run(test_condition_for_reads_the_catalogues_row_names_and_is_exercised_at_all, "test_condition_for_reads_the_catalogues_row_names_and_is_exercised_at_all")
+    _run(test_a_catalogue_contract_with_a_wrong_typed_row_to_state_is_refused, "test_a_catalogue_contract_with_a_wrong_typed_row_to_state_is_refused")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -20443,7 +20454,8 @@ func test_the_slices_lots_agree_with_the_check_tiles() -> void:
             total += 1
             var problems: Array = []
             var mine := MassingSlice.lots_for(entry["state"], entry["neighbours"], seed,
-                    consts, fixed, eras, starts, ground_kind, widths, lot_classes, problems)
+                    consts, fixed, eras, starts, ground_kind, widths, lot_classes,
+                    cat.row_to_state, problems)
             check(problems.is_empty(),
                     "%s: the slice refused a check tile it should be able to cut: %s"
                             % [city, ", ".join(PackedStringArray(problems))])
@@ -20511,3 +20523,760 @@ func _same_lot_sets(mine: Array, theirs) -> bool:
         if str(x["state"]) != str(y["state"]):
             return false
     return true
+
+
+## ⚠⚠ THE WHOLE SLICE, BY ITS DIGEST — and this is the test that can see what
+## every set-shaped test before it could not.
+##
+## Item 3c compared `out.lots` as a SET and agreed on 1,088 of 1,088 tiles. The
+## lot EMISSION ORDER was wrong the entire time and no set comparison could
+## report it. Order is part of the canonical form because the form is a JSON
+## array, so `out_sha256` is the only instrument in this suite that constrains it.
+##
+## ⚠ AND THE SPLIT IS EXACT, WHICH IS WORTH MORE THAN THE SHARE. Re-digested
+## under 3c's old `["N", "S", "E", "W"]`, those tiles reproduce 534 of 1,088 --
+## and 534 is PRECISELY the count of single-strip tiles, the ones whose order
+## cannot differ. The wrong order was right on every tile that could not tell
+## and wrong on ALL 554 that could. A set-shaped test saw none of it.
+##
+## It also verifies the serializer END TO END and not by reasoning: key order,
+## integer rendering, `null` for an absent feature and a feature with no rect,
+## and the nesting of four keys over 1,088 real tiles. If `canonical` sorted
+## wrongly or wrote `1.0` for `1`, every digest here would differ.
+func test_the_tile_digest_reproduces_the_check_tiles_out_sha256() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("tile digest: SKIPPED -- contract fetched: %s, catalogue present: %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var fixed: Dictionary = contract.get("fixed", {})
+    var eras: Array = contract.get("eras", [])
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    check(not cat.row_to_state.is_empty(),
+            "the fetched catalogue contract carries no `row_to_state`, so step 9's loss "
+                    + "table has no bridge from a damage row to its state and every damaged "
+                    + "tile would silently take a loss of 0")
+    var total := 0
+    var agreed := 0
+    var first := ""
+    var per_city := {}
+    var no_rect := 0
+    var with_feature := 0
+    for city in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
+        if chk.is_empty():
+            print("tile digest: SKIPPED for %s -- its check tiles are not fetched" % city)
+            continue
+        var seed := int(chk.get("master_seed", 0))
+        var starts: Dictionary = chk.get("era_starts", {})
+        var ca := 0
+        var ct := 0
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            ct += 1
+            total += 1
+            var problems: Array = []
+            var mine := MassingSlice.tile_output(entry["state"], entry["neighbours"], seed,
+                    consts, fixed, eras, starts, ground_kind, widths, lot_classes,
+                    cat.row_to_state, problems)
+            if mine.get("feature") != null:
+                with_feature += 1
+                if (mine["feature"] as Dictionary).get("rect") == null:
+                    no_rect += 1
+            var got := MassingSlice.digest_of(mine, problems)
+            # ⚠ CHECKED **AFTER** THE DIGEST AND NOT BEFORE IT. The serializer
+            # appends to this same array -- that is where the float leak is
+            # named -- so a check placed before `digest_of` reads an array the
+            # serializer has not written to yet and reports nothing. I wrote it
+            # that way first; it is the control-that-cannot-fail in miniature,
+            # an assertion ordered so that it cannot see what it is for.
+            check(problems.is_empty(),
+                    "%s: the slice or the serializer reported a problem on a check tile "
+                            % city + "that should compose cleanly: %s"
+                            % ", ".join(PackedStringArray(problems)))
+            var want := str((entry as Dictionary).get("out_sha256", ""))
+            # THE ORACLE WRITES THE DIGEST PREFIXED `sha256:`. Compared both
+            # ways rather than stripping, so a file that one day drops the
+            # prefix does not read as 1,088 mismatches.
+            if want == got or want == "sha256:" + got:
+                ca += 1
+                agreed += 1
+            elif first == "":
+                first = "%s tile %s at %d: mine %s, oracle %s" % [city,
+                        str((entry["state"] as Dictionary)["tile"]), int(entry["year"]),
+                        got.substr(0, 16), want.substr(0, 24)]
+        per_city[city] = "%d/%d" % [ca, ct]
+    check(total > 1000,
+            "only %d check entries were read across the three cities, too few to be the "
+                    % total + "1,088 the digest was verified against")
+    check(agreed == total,
+            "out_sha256 differs on %d of %d check entries. First: %s"
+                    % [total - agreed, total, first])
+    # ⚠ THE LIMITATION, ASSERTED: the digest must still be reading tiles that
+    # carry a feature, and some of those must still take a null rect, or this
+    # test has stopped covering the two branches that the feature object's null
+    # cases live in. A zero here means the check files changed shape.
+    check(with_feature > 100 and no_rect > 20,
+            "the digest read %d featured tiles of which %d take a null rect; under 100 and "
+                    % [with_feature, no_rect] + "20 it no longer exercises the feature "
+                    + "object's null branches and agreement says less than it appears to")
+    print("tile digest: %d of %d out_sha256 reproduced, %s; %d featured tiles, %d null rect"
+            % [agreed, total, str(per_city), with_feature, no_rect])
+
+
+## The canonical serializer's own unit test, for the branches 1,088 real tiles
+## CANNOT reach.
+##
+## ⚠ WHY THIS IS NOT REDUNDANT WITH THE DIGEST TEST. The digest verifies the
+## serializer over the repertoire the output actually carries: ASCII keys,
+## integers, nulls, and type names whose widest character is a SPACE. No oracle
+## tile contains a quote, a backslash, a control character or a non-ASCII
+## character, so every escape branch is unexercised there. These are hand-written
+## expectations, and `ensure_ascii=False` is the reference's setting -- so a
+## non-ASCII character passes through LITERALLY and is not `\uxxxx`.
+func test_the_canonical_form_escapes_and_sorts_as_the_reference_does() -> void:
+    var p: Array = []
+    check(MassingSlice.canonical({}, p) == "{}", "an empty object is not `{}`")
+    check(MassingSlice.canonical([], p) == "[]", "an empty array is not `[]`")
+    check(MassingSlice.canonical(null, p) == "null", "null is not `null`")
+    check(MassingSlice.canonical(true, p) == "true", "true is not `true`")
+    check(MassingSlice.canonical(false, p) == "false", "false is not `false`")
+    check(MassingSlice.canonical(0, p) == "0", "0 is not `0`")
+    check(MassingSlice.canonical(-7, p) == "-7", "a negative integer is not written plainly")
+    # KEYS SORTED, AND IN AN ORDER THE INSERTION ORDER CONTRADICTS, so a
+    # serializer that forgot to sort cannot pass by accident.
+    check(MassingSlice.canonical({"b": 1, "a": 2, "C": 3}, p) == "{\"C\":3,\"a\":2,\"b\":1}",
+            "keys are not sorted by code point: an upper-case key must precede a "
+                    + "lower-case one, and `%s` was produced"
+                    % MassingSlice.canonical({"b": 1, "a": 2, "C": 3}, p))
+    check(MassingSlice.canonical({"a": {"z": [1, 2]}, "b": null}, p)
+                    == "{\"a\":{\"z\":[1,2]},\"b\":null}",
+            "a nested object and array are not written without whitespace")
+    # THE ESCAPES, ONE AT A TIME.
+    check(MassingSlice.canonical("a\"b", p) == "\"a\\\"b\"", "a quote is not escaped")
+    check(MassingSlice.canonical("a\\b", p) == "\"a\\\\b\"", "a backslash is not escaped")
+    check(MassingSlice.canonical("a\nb", p) == "\"a\\nb\"", "a newline is not `\\n`")
+    check(MassingSlice.canonical("a\tb", p) == "\"a\\tb\"", "a tab is not `\\t`")
+    check(MassingSlice.canonical("a\rb", p) == "\"a\\rb\"", "a return is not `\\r`")
+    check(MassingSlice.canonical(String.chr(8), p) == "\"\\b\"", "0x08 is not `\\b`")
+    check(MassingSlice.canonical(String.chr(12), p) == "\"\\f\"", "0x0c is not `\\f`")
+    check(MassingSlice.canonical(String.chr(1), p) == "\"\\u0001\"",
+            "a control character with no short escape is not `\\u0001`")
+    # AND THE TWO THINGS THAT MUST **NOT** BE ESCAPED.
+    check(MassingSlice.canonical("a/b", p) == "\"a/b\"",
+            "a solidus is escaped, and the reference's serializer does not escape it")
+    check(MassingSlice.canonical("caf\u00e9", p) == "\"caf\u00e9\"",
+            "a non-ASCII character is escaped, and the canonical form is UTF-8 with "
+                    + "`ensure_ascii=False`, so it passes through literally")
+    check(p.is_empty(),
+            "the serializer reported a problem on values that are all integers, strings, "
+                    + "bools and nulls: %s" % ", ".join(PackedStringArray(p)))
+    # ⚠ AND THE FLOAT CASE IS A NAMED PROBLEM, NOT A SILENT RENDERING. Godot's
+    # JSON parses every number as a float, so this is the single likeliest way a
+    # correct derivation produces a wrong digest.
+    var fp: Array = []
+    check(MassingSlice.canonical(3.0, fp) == "3",
+            "an integer-valued float is not rendered as an integer, so a value that only "
+                    + "arrived through Godot's JSON would change a tile's digest")
+    check(fp.size() == 1 and str(fp[0]).contains("FLOAT"),
+            "a float reached the canonical form and no problem named it, so a typing leak "
+                    + "would be invisible until a digest somewhere disagreed")
+    # The empty object's digest, so `sha256_text` itself is pinned against a
+    # value computable by hand elsewhere rather than only inside this suite.
+    check(MassingSlice.digest_of({}, p)
+                    == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "sha256 of `{}` is not the known digest of those two bytes, so `sha256_text` "
+                    + "is not hashing the UTF-8 bytes of the canonical form")
+
+
+## Step 9's loss table, against ARITHMETIC AND NOT A FIXTURE.
+##
+## ⚠ THE NUMBERS BELOW ARE THE TEXT'S OWN, WORKED THROUGH BY HAND. Generating a
+## vector file from this lane's own reading and then testing against it would be
+## the control-that-cannot-fail at the artefact level -- green whatever the
+## reading, because both sides come from one reading. So the expectations are
+## written out, with the working shown, and there is no fixture.
+##
+## ⚠ AND THE TABLE'S KEYING IS THE POINT. `burned` is a ROW; its STATE is
+## `ruined`; the constant is `massing.loss.ruined_pm`. The check on `burned`
+## below is what fails if a reader ever keys the losses by row name -- it would
+## take 0 for the heaviest war loss while every other row still read correctly.
+func test_step_nines_loss_table_is_keyed_by_state_and_its_arithmetic_is_the_texts() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present or cat.row_to_state.is_empty():
+        print("step 9 losses: SKIPPED -- contract fetched: %s, row_to_state present: %s"
+                % [not contract.is_empty(), cat.present and not cat.row_to_state.is_empty()])
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var fixed: Dictionary = contract.get("fixed", {})
+    var r2s: Dictionary = cat.row_to_state
+    var p: Array = []
+    # damage null and decay 0 -> neither loss applies.
+    check(MassingSlice.loss_pm(null, 0, consts, fixed, r2s, p) == 0,
+            "an undamaged, undecayed tile does not take a loss of 0")
+    # `damaged` -> state `damaged` -> massing.loss.damaged_pm = 400.
+    check(MassingSlice.loss_pm("damaged", 0, consts, fixed, r2s, p) == 400,
+            "a `damaged` row does not take 400 per mille")
+    # `burned` -> state `ruined` -> massing.loss.ruined_pm = 800. THE BRIDGE.
+    check(MassingSlice.loss_pm("burned", 0, consts, fixed, r2s, p) == 800,
+            "a `burned` row does not take 800 per mille, which is what a reader keying "
+                    + "the loss constants by ROW name rather than by the state "
+                    + "`row_to_state` maps it to would produce -- it finds no "
+                    + "`massing.loss.burned_pm` and takes 0 for the heaviest loss")
+    # `cleared` -> fixed CLEARED_LOSS_PM = 1000, which lives in `fixed` and not
+    # in `constants`, so this also checks that both dictionaries are read.
+    check(MassingSlice.loss_pm("cleared", 0, consts, fixed, r2s, p) == 1000,
+            "a `cleared` row does not take 1000 per mille from `fixed.CLEARED_LOSS_PM`")
+    # The decay stages: 150, 500, 900.
+    check(MassingSlice.loss_pm(null, 1, consts, fixed, r2s, p) == 150,
+            "decay stage 1 does not take 150 per mille")
+    check(MassingSlice.loss_pm(null, 2, consts, fixed, r2s, p) == 500,
+            "decay stage 2 does not take 500 per mille")
+    check(MassingSlice.loss_pm(null, 3, consts, fixed, r2s, p) == 900,
+            "decay stage 3 does not take 900 per mille")
+    # "the larger of the two", in BOTH directions, so a `max` written as a `min`
+    # or as "damage wins" cannot pass.
+    check(MassingSlice.loss_pm("damaged", 3, consts, fixed, r2s, p) == 900,
+            "damaged (400) with decay stage 3 (900) does not take 900: the text says the "
+                    + "LARGER of the two and here the decay is the larger")
+    check(MassingSlice.loss_pm("burned", 1, consts, fixed, r2s, p) == 800,
+            "burned (800) with decay stage 1 (150) does not take 800: the larger is the "
+                    + "damage this time, and a rule that always prefers the decay fails here")
+    check(p.is_empty(),
+            "the loss table reported a problem on the contract's own row names and stages: "
+                    + "%s" % ", ".join(PackedStringArray(p)))
+    # A row the catalogue's map does not carry is a NAMED refusal and not a 0.
+    var up: Array = []
+    check(MassingSlice.loss_pm("flooded", 0, consts, fixed, r2s, up) == 0 and up.size() == 1,
+            "an unmapped damage row neither returns 0 nor records a problem, so a war "
+                    + "event GA-6 adds would take no loss and say nothing")
+
+
+## Step 9's three determined rules, and the fourth it does not determine.
+##
+## Asserted as PROPERTIES of the arithmetic rather than as a table of hashes,
+## because the two ends of `ℓ` settle the fall test with no hash at all:
+##   `ℓ = 0`    -> threshold `0² // 1000` = 0, and `h48 % 1000 < 0` is FALSE for
+##                 every lot, whatever the hash. Nothing falls.
+##   `ℓ = 1000` -> threshold `1000² // 1000` = 1000, and `h48 % 1000 < 1000` is
+##                 TRUE for every lot, whatever the hash. The tile is cleared.
+## Between them the fall depends on the hash and this suite has no oracle for
+## it, so no middle `ℓ` is asserted lot by lot -- only the counts' bounds.
+func test_step_nine_keeps_the_rules_the_text_fixes_and_flags_the_one_it_does_not() -> void:
+    var h_e := 30
+    # ℓ = 0: step 8's storeys survive untouched and nothing falls.
+    var lots0: Array = []
+    for k in range(8):
+        lots0.append({"strip": "W", "k": k, "storeys": 5, "height_dm": 150})
+    var p0: Array = []
+    MassingSlice._step9(lots0, 0, false, "1,0,0", "residential_low", 12345, h_e, p0)
+    var standing := 0
+    for l in lots0:
+        if str((l as Dictionary)["state"]) == "standing":
+            standing += 1
+        check(int((l as Dictionary)["storeys"]) == 5,
+                "at a loss of 0 a lot's storeys changed, and `max(1, 5 · 2000 // 2000)` is 5")
+        check(int((l as Dictionary)["height_dm"]) == 5 * h_e,
+                "at a loss of 0 a lot's height is not its storeys times the era's storey_dm")
+    check(standing == 8,
+            "at a loss of 0 only %d of 8 lots are standing: the threshold is 0 and "
+                    % standing + "`h48 % 1000 < 0` is false for every hash there is")
+    check(p0.is_empty(),
+            "step 9 reported a problem at a loss of 0, where it determines everything: %s"
+                    % ", ".join(PackedStringArray(p0)))
+    # ℓ = 1000: every lot falls, whatever its hash.
+    var lots1: Array = []
+    for k in range(8):
+        lots1.append({"strip": "W", "k": k, "storeys": 5, "height_dm": 150})
+    var p1: Array = []
+    MassingSlice._step9(lots1, 1000, false, "1,0,0", "residential_low", 12345, h_e, p1)
+    var fallen := 0
+    for l in lots1:
+        if str((l as Dictionary)["state"]) == "fallen":
+            fallen += 1
+    check(fallen == 8,
+            "at a loss of 1000 only %d of 8 lots fell: the threshold is 1000 and "
+                    % fallen + "`h48 % 1000 < 1000` is true for every hash there is, so "
+                    + "`cleared` must clear the tile entirely")
+    # ⚠ AND THE GAP IS NAMED, NOT PATCHED. The text fixes no `storeys`,
+    # `height_dm` or `box` for a fallen lot, so the fall must record a problem.
+    check(p1.size() == 1 and str(p1[0]).contains("fallen"),
+            "step 9 cleared a whole tile and recorded no problem, so the fact that the "
+                    + "text fixes no storeys, height or box for a fallen lot would ship "
+                    + "as though it were derived")
+    # `roofless` is the tile's `burned`, over the lots that did NOT fall.
+    var lots2: Array = []
+    for k in range(8):
+        lots2.append({"strip": "S", "k": k, "storeys": 6, "height_dm": 180})
+    var p2: Array = []
+    MassingSlice._step9(lots2, 800, true, "1,0,0", "residential_low", 999, h_e, p2)
+    var roofless := 0
+    var fell2 := 0
+    for l in lots2:
+        var st := str((l as Dictionary)["state"])
+        if st == "roofless":
+            roofless += 1
+        elif st == "fallen":
+            fell2 += 1
+        # 6 storeys at ℓ = 800: max(1, 6 · 1200 // 2000) = max(1, 3) = 3.
+        check(int((l as Dictionary)["storeys"]) == 3,
+                "a lot of 6 storeys at a loss of 800 does not keep 3: the text's "
+                        + "`max(1, storeys · (2000 − ℓ) // 2000)` is `6 · 1200 // 2000` = 3")
+    # ⚠ EXACT, AND THE EXACTNESS IS THE POINT. At `ℓ = 800` the threshold is
+    # 640, and `h48("massing.stand", "1,0,0:residential_low:S:k") % 1000` at
+    # seed 999 is 530, 101, 552, 555, 542, 895, 588, 494 for k = 0..7 -- so
+    # exactly k = 5 stays up. A bound like "some fell" would pass with the wrong
+    # LABEL or a mis-built lot key; these counts will not. `h48` itself is the
+    # primitive verified by exact argmin equality on 278 tiles, so what is
+    # being pinned here is step 9's USE of it and nothing about the hash.
+    check(roofless == 1 and fell2 == 7,
+            "a burned tile at a loss of 800 produced %d roofless and %d fallen lots "
+                    % [roofless, fell2] + "where the hash gives exactly 1 and 7: step 9 "
+                    + "is reading a different label or building a different lot key")
+    check(str((lots2[5] as Dictionary)["state"]) == "roofless",
+            "the lot that stays up at a threshold of 640 is not k = 5, so the lot key "
+                    + "step 9 hashes is not `{tile}:{born_class}:{strip}:{k}`")
+    # The `max(1, ...)` floor: one storey is kept even at the heaviest loss.
+    var lots3: Array = [{"strip": "E", "k": 0, "storeys": 1, "height_dm": 30}]
+    var p3: Array = []
+    MassingSlice._step9(lots3, 900, false, "1,0,0", "residential_low", 7, h_e, p3)
+    check(int((lots3[0] as Dictionary)["storeys"]) == 1,
+            "a one-storey lot at a loss of 900 does not keep 1 storey: `1 · 1100 // 2000` "
+                    + "is 0 and the text's `max(1, ...)` is what keeps it standing at all")
+
+
+## ⚠ THE LIMITATION, ASSERTED: step 9 is UNEXERCISED, and this is what will say
+## when it stops being.
+##
+## `damage` is null and `decay` is 0 on every check tile of all three cities, so
+## the loss is 0 on all 1,088 and only `ℓ = 0` is witnessed by any oracle this
+## client can reach. Everything above about 400, 800, 1000 and the fall test is
+## verified against the TEXT's arithmetic and against no artefact.
+##
+## This check must stay GREEN while that holds and must GO RED the moment a
+## dressing carries a war or a decay row -- at which point this suite can
+## compare step 9 against an oracle for the first time, and the fallen lot's
+## undetermined storeys stop being hypothetical.
+func test_step_nines_inputs_are_still_constant_across_every_check_tile() -> void:
+    var seen_damage := {}
+    var seen_decay := {}
+    var seen_occupied := {}
+    var total := 0
+    for city in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
+        if chk.is_empty():
+            continue
+        for e in (chk.get("tiles", []) as Array):
+            total += 1
+            var st: Dictionary = (e as Dictionary)["state"]
+            # ⚠ `decay` IS COMPARED AS A NUMBER AND NEVER BY ITS STRING FORM.
+            # Godot's JSON parses every number as a float, and `str(0.0)` and
+            # `str(0)` are both "0" here while a non-integral stage would print
+            # differently -- so a string-keyed tally of a JSON number is the
+            # item-2 float trap wearing a different hat. Bucketed as ints.
+            if st.get("damage") != null:
+                seen_damage[str(st.get("damage"))] = true
+            seen_decay[int(st.get("decay", 0))] = true
+            seen_occupied[bool(st.get("occupied", false))] = true
+    if total == 0:
+        print("step 9 constancy: SKIPPED -- no check tiles are fetched")
+        return
+    check(seen_damage.is_empty(),
+            "`damage` is no longer null on every one of %d check tiles -- it now takes %s. "
+                    % [total, str(seen_damage.keys())] + "STEP 9 CAN NOW BE VERIFIED "
+                    + "AGAINST AN ORACLE, and the fallen lot's undetermined `storeys`, "
+                    + "`height_dm` and `box` must be settled before this is believed.")
+    check(seen_decay.size() == 1 and seen_decay.has(0),
+            "`decay` is no longer 0 on every one of %d check tiles -- it now takes %s. "
+                    % [total, str(seen_decay.keys())] + "Step 9's decay stages can now be "
+                    + "verified, and `MassingFold.condition_for`'s unconfirmed `stage` "
+                    + "field name can be confirmed or refuted for the first time.")
+    check(seen_occupied.size() == 1 and seen_occupied.has(false),
+            "`occupied` is no longer false on every one of %d check tiles -- it now takes "
+                    % total + "%s, and no rule in this tree reads it." % str(seen_occupied.keys()))
+    print("step 9 constancy: damage, decay and occupied are still constant on %d check "
+            % total + "tiles, so step 9 is verified against the text's arithmetic only")
+
+
+## The lot emission order, asserted over THE ORACLE'S OWN OUTPUT.
+##
+## This does not check this client's order -- the digest test does that, and far
+## more strictly. It checks that the FINDING is still true of the artefacts:
+## the low-coordinate strip comes first, W before E and S before N. §25 backlog
+## 796, a silence: the text fixes no order, so this was learned by measuring,
+## and a dressing that one day emits the reverse must turn this red rather than
+## leave a wrong rule passing on the cities that happen to agree with it.
+##
+## ⚠ THE COUNTS ARE ALL THREE CITIES', 319 AND 235. The figures 165 and 117
+## were the ground city's alone and this lane carried them as all three's in a
+## comment for one draft; per city they are 165/117, 59/7 and 95/111.
+func test_the_lot_emission_order_is_the_low_coordinate_strip_first() -> void:
+    var we := 0
+    var ew := 0
+    var sn := 0
+    var ns := 0
+    var more := 0
+    var total := 0
+    for city in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
+        if chk.is_empty():
+            continue
+        for e in (chk.get("tiles", []) as Array):
+            total += 1
+            var seq: Array = []
+            for l in (((e as Dictionary)["out"] as Dictionary).get("lots", []) as Array):
+                var strip := str((l as Dictionary)["strip"])
+                if seq.is_empty() or str(seq[-1]) != strip:
+                    seq.append(strip)
+            if seq.size() == 2:
+                var a := str(seq[0])
+                var b := str(seq[1])
+                if a == "W" and b == "E":
+                    we += 1
+                elif a == "E" and b == "W":
+                    ew += 1
+                elif a == "S" and b == "N":
+                    sn += 1
+                elif a == "N" and b == "S":
+                    ns += 1
+            elif seq.size() > 2:
+                more += 1
+    if total == 0:
+        print("emission order: SKIPPED -- no check tiles are fetched")
+        return
+    check(ew == 0 and ns == 0,
+            "the oracle emits the HIGH-coordinate strip first on %d tiles (E before W) and "
+                    % ew + "%d (N before S), so `[\"W\", \"E\", \"S\", \"N\"]` is not the "
+                    % ns + "order and every tile's `out_sha256` built from it is wrong")
+    check(more == 0,
+            "%d tiles carry lots on more than two strips, and step 3 cuts one PAIR of "
+                    % more + "sides, so the order of a third strip is unmeasured and the "
+                    + "emission order no longer follows from two names")
+    # ⚠ THE LIMITATION, ASSERTED: both pairs must still occur in quantity, or
+    # this test has stopped constraining the order it exists to constrain.
+    check(we > 300 and sn > 200,
+            "the oracle emits (W, E) on %d tiles and (S, N) on %d; under 300 and 200 this "
+                    % [we, sn] + "no longer measures the order across all three cities and "
+                    + "a one-city figure would be read as three cities' again")
+    print("emission order: (W,E) on %d tiles, (S,N) on %d, reverses %d and %d, "
+            % [we, sn, ew, ns] + "three-strip tiles %d, over %d entries" % [more, total])
+
+
+## ⚠⚠ THE FEATURE'S ERA IS `era_at(feature_year)`, AND THIS TEST EXISTS TO
+## RECORD WHY A GREEN SCORE COULD NOT SHOW THAT.
+##
+## §25 backlog 796: this is the reference's rule, and THE TEXT READS OTHERWISE --
+## the feature paragraph says "at the era variant of the feature's year". This
+## lane implemented the text, measured 58 of 58 on the ground city, and reported
+## it as verified.
+##
+## It was verifying a WRONG SOURCE. The two readings agree on every entry where
+## the catalogue reading can be computed at all: 143 of 143 across all three
+## cities, 0 differing. So NO COMPARISON OF VALUES, on any number of cities,
+## could have told the two apart. What told them apart was 8 entries whose type
+## has no catalogue row -- where the catalogue reading returns NOTHING rather
+## than something different. A per-city score cannot show which source a rule
+## reads from; and here even a divergence count across every city could not,
+## because the divergence is an ABSENCE and not a disagreement.
+func test_the_features_era_is_era_at_and_the_catalogue_reading_cannot_be_distinguished_by_value() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("feature era: SKIPPED -- contract fetched: %s, catalogue present: %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var eras: Array = contract.get("eras", [])
+    var feats := 0
+    var by_era_at := 0
+    var variant_agrees := 0
+    var variant_differs := 0
+    var variant_absent := 0
+    var first := ""
+    for city in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
+        if chk.is_empty():
+            continue
+        var starts: Dictionary = chk.get("era_starts", {})
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            var want = (entry["out"] as Dictionary).get("feature")
+            if want == null:
+                continue
+            feats += 1
+            var st: Dictionary = entry["state"]
+            var year := int(st.get("feature_year", 0))
+            var mine := MassingFold.era_at(year, starts, eras)
+            if mine == str((want as Dictionary).get("era", "")):
+                by_era_at += 1
+            elif first == "":
+                first = "%s %s at %d: era_at gives `%s`, oracle has `%s`" % [city,
+                        str(st.get("feature_type")), year, mine,
+                        str((want as Dictionary).get("era"))]
+            # AND THE READING THAT WAS WRONG, scored beside it.
+            var row: Dictionary = cat.types.get(str(st.get("feature_type", "")), {})
+            if row.is_empty():
+                variant_absent += 1
+            else:
+                var v := ""
+                for entry_v in (row.get("era_variants", []) as Array):
+                    var vd: Dictionary = entry_v
+                    if int(vd.get("from", 0)) <= year:
+                        v = str(vd.get("era", ""))
+                if v == str((want as Dictionary).get("era", "")):
+                    variant_agrees += 1
+                else:
+                    variant_differs += 1
+    if feats == 0:
+        print("feature era: SKIPPED -- no featured check tiles are fetched")
+        return
+    check(by_era_at == feats,
+            "`era_at(feature_year)` differs from the oracle's `feature.era` on %d of %d "
+                    % [feats - by_era_at, feats] + "entries. First: %s" % first)
+    check(feats > 140,
+            "only %d featured entries were read, too few to be the 151 this was verified "
+                    % feats + "against")
+    # ⚠ THE LESSON, AS AN ASSERTION. The catalogue reading must still agree on
+    # every entry it can serve, and must still be unable to serve some -- those
+    # are the only entries that ever distinguished the two rules. If
+    # `variant_differs` ever becomes non-zero, a comparison of VALUES can tell
+    # them apart for the first time and this note needs rewriting. If
+    # `variant_absent` becomes zero, nothing in this tree distinguishes them at
+    # all any more and the rule rests on the reference alone.
+    check(variant_differs == 0,
+            "the catalogue's era variants now DISAGREE with the oracle on %d entries, "
+                    % variant_differs + "where they used to agree on every entry they "
+                    + "could serve. The two readings are distinguishable by value for the "
+                    + "first time, and the reason this test gives for its own existence "
+                    + "is now out of date.")
+    check(variant_absent > 0,
+            "every featured type now has a catalogue row, so the catalogue reading can "
+                    + "serve every entry and agrees with the reference on all of them. "
+                    + "NOTHING IN THIS TREE NOW DISTINGUISHES `era_at` FROM THE ERA "
+                    + "VARIANT, and `era_at` is held on the reference's authority alone.")
+    print("feature era: era_at %d of %d; the catalogue reading agrees on %d, differs on "
+            % [by_era_at, feats, variant_agrees] + "%d, and cannot serve %d"
+            % [variant_differs, variant_absent])
+
+
+## ⚠ A NULL `rect` HAS TWO CAUSES AND THEY ARE NOT THE SAME DEFECT.
+##
+## This lane read 8 differing feature entries on da6 and diagnosed a catalogue
+## VERSION join failure. It was neither: the two types have no catalogue row in
+## ANY version, and the era never came from the catalogue at all.
+##
+##   (a) NO CATALOGUE ROW -- `construals[3]`: "a type with no catalogue row has
+##       feature_rect null". Exactly two types, 4 entries each in da6-compact
+##       and absent from the other two cities. A real fact about that dressing
+##       and not this client's failure.
+##       ⚠ THE TWO NAMES ARE NOT WRITTEN HERE OR ANYWHERE IN THIS TREE. They
+##       are a dressing's content and this repository is public; the shape and
+##       the counts are what this test needs, and the counts are what it
+##       asserts. §25 741's guard would NOT have caught them -- they are not
+##       forbidden digests -- so the convention is the only thing standing
+##       here, which is exactly why it is written at the place of temptation.
+##   (b) A ROW WHOSE SEATED RECTANGLE DOES NOT REACH THIS TILE -- 9 industrial
+##       types over 27 entries, with rows and footprints up to 800 x 600 m; a
+##       rectangle centred on the tile set's centroid misses the set's outlying
+##       tiles.
+##
+## ⚠ AND THE FIGURE I FIRST WROTE HERE WAS 14, WHICH CONFLATED THE VERY TWO
+## CAUSES THIS TEST SEPARATES. 14 was the number of ROWS in my survey table,
+## which listed (city, type) pairs for BOTH causes together: 12 pairs for (b)
+## plus 2 for (a). The distinct counts are 9 types / 12 pairs / 27 entries for
+## (b) and 2 types / 8 entries for (a). The suite's own printed line said 9 and
+## 27 the first time it ran; the prose beside it said 14 for three drafts.
+##
+## Conflating them would read as one bug with one cause, and the fix for either
+## would leave the other wrong.
+func test_a_null_feature_rect_has_two_distinct_causes_and_both_still_get_an_era() -> void:
+    var cat := CatalogueContract.load_from()
+    if not cat.present:
+        print("null rect: SKIPPED -- the catalogue contract is not fetched")
+        return
+    var no_row := {}
+    var no_row_entries := 0
+    var row_but_no_rect := {}
+    var row_no_rect_entries := 0
+    var null_rect_without_era := 0
+    var feats := 0
+    for city in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
+        if chk.is_empty():
+            continue
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            var f = (entry["out"] as Dictionary).get("feature")
+            if f == null:
+                continue
+            feats += 1
+            var t := str(((entry["state"] as Dictionary)).get("feature_type", ""))
+            var has_row := cat.types.has(t)
+            if not has_row:
+                no_row[t] = int(no_row.get(t, 0)) + 1
+                no_row_entries += 1
+            if (f as Dictionary).get("rect") == null:
+                if has_row:
+                    row_but_no_rect[t] = true
+                    row_no_rect_entries += 1
+                # BOTH CAUSES STILL CARRY AN ERA, which is the whole reason the
+                # era cannot be read from the catalogue row.
+                if (f as Dictionary).get("era") == null:
+                    null_rect_without_era += 1
+    if feats == 0:
+        print("null rect: SKIPPED -- no featured check tiles are fetched")
+        return
+    # (a) EXACTLY TWO TYPES, PINNED BY COUNT AND NOT BY NAME. The names are the
+    # dressing's content and this is a public tree, so the shape is asserted and
+    # the names are not written here.
+    check(no_row.size() == 2 and no_row_entries == 8,
+            "%d feature types across %d entries have no catalogue row, where exactly 2 "
+                    % [no_row.size(), no_row_entries] + "types over 8 entries did. That "
+                    + "is a real fact about one dressing rather than a client defect, and "
+                    + "a change to it means the catalogue or the dressing moved.")
+    # (b) AND THE OTHER CAUSE MUST STILL BE PRESENT AND DISTINCT.
+    check(row_but_no_rect.size() >= 6 and row_no_rect_entries > 15,
+            "%d types over %d entries have a catalogue row AND a null rect; this used to "
+                    % [row_but_no_rect.size(), row_no_rect_entries] + "be 9 types over 27 "
+                    + "entries. If it reaches zero, a null rect has one "
+                    + "cause again and the two would be safe to conflate -- they are not "
+                    + "safe to conflate while this is non-zero.")
+    check(null_rect_without_era == 0,
+            "%d features with a null rect also have a null era. A type with no catalogue "
+                    % null_rect_without_era + "row still has an era, because the era comes "
+                    + "from the feature's own year -- that is the finding this whole "
+                    + "paragraph rests on, and it has stopped being true.")
+    print("null rect: %d types over %d entries have no catalogue row; %d types over %d "
+            % [no_row.size(), no_row_entries, row_but_no_rect.size(), row_no_rect_entries]
+            + "entries have a row and no rect; all of them carry an era")
+
+
+## ⚠⚠ `MassingFold.condition_for` HAD NO CALLER AND NO TEST ANYWHERE IN THIS
+## TREE, AND THAT IS THE ITEM 3c SCAR A SECOND TIME.
+##
+## At 3c a function nothing called carried a wrong parameter type through three
+## green gates: `lot_key`'s `strip` was declared `int`, and the gate could not
+## see it because A GREEN GATE PROVES WHAT RAN. Looking for the same shape while
+## wiring step 9 found this one -- `condition_for` is the function that derives
+## the very `damage`, `damage_year` and `decay` step 9 consumes, and nothing in
+## this repository had ever called it. Its signature, its field names and its
+## row handling were all unverified.
+##
+## It stays unverifiable against an ORACLE -- no reachable dressing carries a
+## damage, decay or occupancy row -- so this test exercises it against rows
+## built here, which proves the signature, the `row_to_state` keying and the
+## arithmetic, and proves nothing about whether a real dressing's rows look like
+## these. That distinction is the point of saying it.
+func test_condition_for_reads_the_catalogues_row_names_and_is_exercised_at_all() -> void:
+    var cat := CatalogueContract.load_from()
+    if not cat.present or cat.row_to_state.is_empty():
+        print("condition_for: SKIPPED -- the catalogue contract's row_to_state is not read")
+        return
+    var r2s: Dictionary = cat.row_to_state
+    # Nothing at all.
+    var none := MassingFold.condition_for([], 1950, r2s)
+    check(none["damage"] == null and none["damage_year"] == null
+                    and int(none["decay"]) == 0 and not bool(none["occupied"]),
+            "no rows at all does not give a null damage, a null damage year, 0 decay and "
+                    + "an unoccupied tile: %s" % str(none))
+    # A row AFTER the year is not read.
+    var later := MassingFold.condition_for(
+            [{"calendar_year": 1960, "event": "burned"}], 1950, r2s)
+    check(later["damage"] == null,
+            "a row dated after the year was read, so the fold would report a war that has "
+                    + "not happened yet: %s" % str(later))
+    # A damage row AT the year is read, with its year.
+    var burned := MassingFold.condition_for(
+            [{"calendar_year": 1944, "event": "burned"}], 1950, r2s)
+    check(str(burned["damage"]) == "burned" and int(burned["damage_year"]) == 1944,
+            "a `burned` row at 1944 does not give damage `burned` in 1944: %s" % str(burned))
+    # The decay stage comes from `stage`, and a stage-less `decayed` row leaves
+    # the decay alone rather than reading null as 0 -- the guard is in the code
+    # and this is what exercises it.
+    var decayed := MassingFold.condition_for(
+            [{"calendar_year": 1930, "event": "decayed", "stage": 2}], 1950, r2s)
+    check(int(decayed["decay"]) == 2,
+            "a `decayed` row with stage 2 does not give decay 2: %s" % str(decayed))
+    var stageless := MassingFold.condition_for(
+            [{"calendar_year": 1930, "event": "decayed", "stage": null}], 1950, r2s)
+    check(int(stageless["decay"]) == 0,
+            "a `decayed` row with a null stage was read as a stage: %s" % str(stageless))
+    # `occupied` is a latch and is never cleared.
+    var occ := MassingFold.condition_for(
+            [{"calendar_year": 1900, "event": "occupied"}], 1950, r2s)
+    check(bool(occ["occupied"]), "an `occupied` row does not set `occupied`: %s" % str(occ))
+    # An event the catalogue's map does not name is not damage.
+    var unknown := MassingFold.condition_for(
+            [{"calendar_year": 1900, "event": "densified"}], 1950, r2s)
+    check(unknown["damage"] == null,
+            "an event that is not a key of `row_to_state` was read as damage, so any new "
+                    + "fold event would arrive as a war: %s" % str(unknown))
+    # ⚠ AND A PROPERTY OF THE FUNCTION, RECORDED WHERE IT IS VISIBLE: it keeps
+    # the LAST damage row in ARRAY order, not the one with the latest year. On
+    # rows that arrive sorted the two are the same; on rows that do not, an
+    # older event overwrites a newer one.
+    #
+    # THIS IS THE REFERENCE'S BEHAVIOUR TOO AND NOT A CLIENT DEFECT -- ruled by
+    # the manager, who read it: the reference fold also applies a tile's rows in
+    # a single pass in the log's own order. So this matches rather than diverges.
+    # WHAT IS OPEN is whether every log is year-sorted, which is a property of
+    # the generator and not of either reader. Asserted here as the shared
+    # behaviour, with the open question named rather than guessed at.
+    var out_of_order := MassingFold.condition_for([
+            {"calendar_year": 1944, "event": "burned"},
+            {"calendar_year": 1920, "event": "damaged"}], 1950, r2s)
+    check(str(out_of_order["damage"]) == "damaged" and int(out_of_order["damage_year"]) == 1920,
+            "`condition_for` no longer keeps the last damage row in ARRAY order. If it now "
+                    + "keeps the latest YEAR that is an improvement, but it is a change in "
+                    + "behaviour that no caller was told about: %s" % str(out_of_order))
+
+
+## A catalogue contract whose `row_to_state` is not an object is refused BY
+## NAME, for `available_to`'s and `era_variants`' reason: a wrong-typed value
+## would cast to an empty dictionary and read as "the contract omits it", which
+## is a silent loss of 0 on every damaged tile rather than a failure.
+##
+## And ABSENCE is not a refusal, because the year filter and the seat need none
+## of it -- the committed fixture carries no `row_to_state` and must still load.
+func test_a_catalogue_contract_with_a_wrong_typed_row_to_state_is_refused() -> void:
+    var dir := "user://t_r2s/"
+    DirAccess.make_dir_recursive_absolute(dir)
+    var good_types := '"types": [{"type": "t", "available_from": 1900, "damage_states": []}]'
+    # (a) a `row_to_state` that is an ARRAY is refused by name.
+    var bad := FileAccess.open(dir + "bad.json", FileAccess.WRITE)
+    check(bad != null, "could not write the synthetic contract for the row_to_state refusal")
+    if bad == null:
+        return
+    bad.store_string('{%s, "row_to_state": ["damaged"]}' % good_types)
+    bad.close()
+    var c_bad := CatalogueContract.load_from(dir + "bad.json")
+    check(not c_bad.present and c_bad.problem.contains("row_to_state"),
+            "a `row_to_state` that is an array was not refused by name: present %s, "
+                    % c_bad.present + "problem `%s`" % c_bad.problem)
+    # (b) a well-formed one is read as it arrives.
+    var good := FileAccess.open(dir + "good.json", FileAccess.WRITE)
+    if good == null:
+        return
+    good.store_string('{%s, "row_to_state": {"scorched": "ruined"}}' % good_types)
+    good.close()
+    var c_good := CatalogueContract.load_from(dir + "good.json")
+    check(c_good.present and str(c_good.row_to_state.get("scorched", "")) == "ruined",
+            "a well-formed `row_to_state` was not carried through as it arrived: present "
+                    + "%s, problem `%s`, map %s"
+                    % [c_good.present, c_good.problem, str(c_good.row_to_state)])
+    # (c) ABSENCE IS NOT A REFUSAL, and the committed fixture is the case that
+    # proves it rather than a synthetic file: it carries no `row_to_state` and
+    # is the contract every other reader test loads.
+    var fix := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    check(fix.present,
+            "the committed fixture stopped loading once `row_to_state` was read, so an "
+                    + "absent map is being treated as a refusal: %s" % fix.problem)
+    check(fix.row_to_state.is_empty(),
+            "the committed fixture now carries a `row_to_state`, so the absent case is no "
+                    + "longer exercised by the contract every other reader test loads")

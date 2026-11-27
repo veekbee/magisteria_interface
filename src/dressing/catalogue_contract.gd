@@ -90,6 +90,21 @@ var problem: String = ""
 ## that would otherwise each need handling at every comparison.
 var types: Dictionary = {}
 
+## The published map from a condition ROW's event name to the STATE it puts a
+## building in: `{damaged: damaged, burned: ruined, cleared: cleared}`.
+##
+## ⚠ READ BECAUSE IT IS THE ONLY BRIDGE BETWEEN TWO NAMINGS, and
+## `MassingFold.condition_for` carries the long form of why. The row is
+## `burned`; its state is `ruined`; and the massing contract's loss constant is
+## named for the STATE (`massing.loss.ruined_pm`). A reader keying losses by row
+## name finds nothing for `burned` and silently takes 0 for the heaviest war
+## loss. Carried as it arrives and not interpreted here: which names are rows
+## and which are states is this map's content, and this reader hands up values.
+##
+## Empty when the contract omits it, which is a refusal at the point of use
+## rather than here -- the year filter and the seat need none of it.
+var row_to_state: Dictionary = {}
+
 ## The stored `available_to` of a type that never retires. A year no dressing
 ## reaches, so `year <= NO_RETIREMENT` is true for every real pin without a
 ## branch, and a comparison that forgets the null case still gives the right
@@ -208,6 +223,14 @@ static func load_from(path: String = PATH) -> CatalogueContract:
             "class": str(cls),
             "footprint_m": (foot as Dictionary).duplicate(),
         }
+    # `row_to_state` IS OPTIONAL AND ITS TYPE IS NOT, for `era_variants`'
+    # reason: a wrong-typed value would cast to an empty dictionary and read as
+    # "the contract omits it", which is a silent 0 loss for every damaged tile.
+    var r2s = doc.get("row_to_state", {})
+    if typeof(r2s) != TYPE_DICTIONARY:
+        c.problem = "catalogue_contract.json carries a `row_to_state` that is not an object."
+        return c
+    c.row_to_state = (r2s as Dictionary).duplicate()
     if c.types.is_empty():
         c.problem = "catalogue_contract.json names no types at all."
         return c
