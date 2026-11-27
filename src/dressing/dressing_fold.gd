@@ -73,8 +73,24 @@ const DIR := "res://assets/dressing/da6-compact/"
 ##
 ## Its first real cost is already scheduled: GA-3 adds `born` and `born_class`
 ## per tile, and adding them to THIS list would assert nothing at all.
-const STATE_KEYS: Array[String] = ["class", "density_per_km2", "feature", "route", "since",
-        "sink", "storeys", "stratum", "zone"]
+##
+## ⚠ THAT COST HAS NOW ARRIVED, AND THE PREDICTION WAS EXACT. GA-3's merge added
+## `born` and `born_class` to all four committed reference folds, this fold
+## carries them as of GA-4 item 3b, AND THE TWO NAMES WERE DULY ADDED TO THE LIST
+## BELOW, WHERE THEY ASSERT NOTHING -- the inert act this comment predicted, done
+## by the same lane that wrote the prediction. They are here only so the list
+## does not MISDESCRIBE the state, which is the lesser of the two harms §25
+## backlog 771 names; the enforcement is still `_state_problems`, and this is
+## still a comment about it.
+##
+## SO 771 IS NOT CLOSED BY THIS AND ITS CHOICE IS UNCHANGED: either make the
+## comparison derive its key set from here, or delete the list and let the test's
+## own symmetry be the single statement of the set. What this landing adds is
+## evidence rather than a decision -- the predicted cost was paid, exactly as
+## written, which is an argument for taking one of the two exits rather than
+## waiting for the second cost.
+const STATE_KEYS: Array[String] = ["born", "born_class", "class", "density_per_km2",
+        "feature", "route", "since", "sink", "storeys", "stratum", "zone"]
 
 ## The fields an event copies from its own row when the row carries them. ORDER
 ## IS IRRELEVANT HERE and the set is not: a field absent from a row must keep
@@ -108,9 +124,24 @@ static func tile_key(t) -> String:
     return "%d,%d,%d" % [int(a[0]), int(a[1]), int(a[2])]
 
 
+## ⚠ `born` AND `born_class` ARE HERE NOW, AND AT ITEM 2 I ARGUED THEY MUST NOT
+## BE. The reasoning then was that §25 backlog 730's comparison reports a key
+## this fold carries and the reference lacks as loudly as the reverse, so adding
+## the slice's fields would turn W2 red on every tile for something that is not a
+## defect. THAT WAS CORRECT AGAINST THE REFERENCE THIS TREE HAD PINNED AND WRONG
+## AGAINST THE ONE ON `main`: GA-3's merge rewrote all four committed folds to
+## ADD these two fields, and this client never re-pinned, so the comparison was
+## measuring against a reference two commits stale and reading green. Carrying
+## them is now REQUIRED rather than forbidden.
+##
+## THE SEPARATE-LAYER REASONING STILL STANDS FOR EVERY OTHER SLICE FIELD. The
+## reference carries none of the remaining seventeen, so `MassingFold` is still
+## where the slice's input is folded; what changed is that these two are the
+## reference's now, not only the slice's.
 static func _default_state() -> Dictionary:
     return {"class": null, "stratum": null, "density_per_km2": 0.0, "storeys": 0,
-            "feature": null, "route": null, "since": null, "sink": false, "zone": null}
+            "feature": null, "route": null, "since": null, "sink": false, "zone": null,
+            "born": null, "born_class": null}
 
 
 ## Each tile's state at `year`, keyed by `tile_key`.
@@ -140,6 +171,42 @@ static func fold(rows: Array, year: int) -> Dictionary:
                 s[f] = r[f]
         if e == "sink_designated":
             s["sink"] = true
+    # ---- `born` AND `born_class`, FROM THE ONE COMPUTATION, NOT A SECOND COPY ----
+    #
+    # `MassingFold.born_for` already holds this rule and already agrees with the
+    # oracle: it reproduces the committed reference's own `born`/`born_class` on
+    # all 4,267 tiles of `fold_1890`, and the check tiles' states on all 2,650.
+    # Writing the rule again here would be two implementations of one rule INSIDE
+    # ONE CLIENT, which is the opposite of what W2 is for -- two independent
+    # implementations are worth having across the REPOSITORY boundary and worth
+    # nothing inside it, where they just drift.
+    #
+    # INDEXED ONCE AND THEN ONE CALL PER TILE, so the total work is a second pass
+    # over the rows rather than a pass per tile: `born_for` visits only its own
+    # tile's rows, and those sum to the whole.
+    #
+    # ⚠ THE `cleared` BRANCH ABOVE RESETS A TILE AND `born_for` DOES NOT KNOW
+    # ABOUT IT. Neither reachable dressing carries a single `cleared` or
+    # `renewed` row -- measured: six event types across 72,471 rows in one and
+    # 70,586 in the other, and neither of those two among them -- so the
+    # divergence is unexercised and the reference cannot witness it either. If a
+    # dressing ever clears a tile, `born_for` will report the birth that the
+    # clearing erased, and THE FOLD COMPARISON IS WHAT WILL SAY SO, because the
+    # reference computes it the other way. Recorded rather than guessed at: the
+    # rule for `born` after a clear is not published anywhere this client reads.
+    var by_tile := {}
+    for r: Dictionary in rows:
+        if int(r["calendar_year"]) > year:
+            continue
+        var k := tile_key(r["tile"])
+        if not by_tile.has(k):
+            by_tile[k] = []
+        (by_tile[k] as Array).append(r)
+    for k in state:
+        var b := MassingFold.born_for(by_tile.get(k, []), year)
+        var st: Dictionary = state[k]
+        st["born"] = b["born"]
+        st["born_class"] = b["born_class"]
     return state
 
 

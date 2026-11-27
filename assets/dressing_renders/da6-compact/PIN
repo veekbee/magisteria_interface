@@ -16,16 +16,16 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_renders/da6-compact"
   },
-  "artefact_committed_at": "ceb4a0af2b5ecabdd983f5051bce473bf681b8b7",
-  "_artefact_committed_at_note": "The simulation-repo commit this staged SET is current as of -- the last commit to touch this directory. Not `source_commit`, which in the four asset pins means the commit a VENDOR TOOL READ to produce derived bytes; nothing is derived here, these are the committed bytes staged unchanged. THE SEVEN FILES SHARE ONE LAST-TOUCHING COMMIT AGAIN, and the warning that stood here said they did not. Re-measured at this re-cut: `git log -1` names ceb4a0af for each of the seven separately. The split that warning recorded was real and is now history -- at §25 backlog 732's tree the four folds and palette.json were last touched at `a32ccf07` (§25 backlog 730) and render.json and centres.json at `82ede131` -- and it ended because owner ruling 2140 accepted a regeneration that rewrote all seven in one commit. THE PARAGRAPH SURVIVES RATHER THAN BEING DELETED because the distinction it was written to teach is what makes this field readable: provenance and checkability are different questions, the single commit above answers only the second, and the next time a backlog rewrites some of these files and not others a reader who assumed one commit authored all seven would be wrong again.",
+  "artefact_committed_at": "924330fc8c7555a593cf72ef30ee5451e58b4a89",
+  "_artefact_committed_at_note": "⚠ RE-PINNED 2026-11-27 AT GA-4 ITEM 3b, AND THE RE-PIN IS THE POINT OF THE ENTRY. This pin named `ceb4a0af2b5e` and SIX OF ITS SEVEN DIGESTS WERE STALE -- not because anything here was wrong, but because the upstream artefact moved twice and nothing in this client could notice. GA-3's merge rewrote all four fold references and `render.json` to add `born` and `born_class`; §25 backlog 794 (2) then moved `centres.json` and `render.json` again. A DIGEST PIN ASSERTS SELF-CONSISTENCY AND NEVER CURRENCY, so the comparison this reference anchors read GREEN while measuring against a retired oracle. Found only because a ruling to re-stage the directory led to measuring all seven files instead of the one that was known to have changed. ⚠ AND THE FIELD'S OLD DEFINITION NO LONGER HOLDS AS WRITTEN. The superseded note recorded that `git log -1` named ONE commit for every file separately. It now names THREE -- palette.json has not been touched since `ceb4a0af`, the four folds were last touched at `e4788d3f`, and centres.json and render.json at `924330fc`. The value here is the DIRECTORY's last touch, and the bytes are ONE TREE STATE: every file was extracted from `df04a684`, so the pin spans one upstream TREE even though the files' individual histories diverge. That is the sense in which no pin may span two upstream commits, and it is the sense that matters -- the seven bytes belong together.",
   "files": {
-    "fold_1890.json": "41cc223f04e211d3c89a6fc7dbf27161621f8b9ffc0178f7a954bd452259b32a",
-    "fold_1940.json": "f30152ddc3a86d7a7f0e41a072bcc9ffa74f828b88fd0c1b9e0ac0720211daa2",
-    "fold_1990.json": "29b9446b47125cae1d5476770748310846501657169b6ae05ff467507ef3e504",
-    "fold_2039.json": "7245bc66e8ecc51d544513a0ae1a96dbd2fd34d209b74e77ecee6326395dbb22",
+    "fold_1890.json": "89778014550003bbab6fc12382ff23f3ab26496bc4f0126dd5c7f7974339085a",
+    "fold_1940.json": "7797da6747740fce2646bd2a5d3aabf40f579e72b54eef5e4918579550f64a97",
+    "fold_1990.json": "f1e585be449aa83a6f6c61ed9000223e0e706bc3f9c7ea3156763e6dd42a5a3b",
+    "fold_2039.json": "207e22df35c2d9a414e96cf9e34ccb9f84c9213e99a4839207566bc88566c9c9",
     "palette.json": "2d34c62b1c969127e353bd488dc493d960ec0b10c8be169e689cfd1d71bebaeb",
-    "render.json": "b7a09450de5f57ed2dbc33742144463b87290744ac4461b4fd6de2c2c9199337",
-    "centres.json": "d144486719f117ba8ea985fbccaf31da01d3c334a6e31c56df07c2ce4bd16bdc"
+    "render.json": "e839314d0f6c149a35baafd096f5bab14b7e7ab518aadff67f83016dfb02fdfe",
+    "centres.json": "7fd8b145c1e6f79024e93c81e229c5498af09cd5cf63da68d3a60a6e9871f1e9"
   },
   "reference_for_dressing_sha256": "sha256:d3da07b0800b74d2d18dcd073b2c708b56b62c5cc865c3fd7304b0735966f880",
   "_reference_for_dressing_sha256_note": "WHICH DRESSING THIS IS A FOLD OF, AND THE BINDING THE LOADER MUST ENFORCE. Every one of the four folds, and palette.json, carries this same value in its own `dressing_sha256` field. The client asserts all of them equal the dressing's RECOMPUTED identity -- not this field, and not each other alone -- because that is what stops a fold of one dressing being compared against another dressing's tiles and reported as a disagreement, or worse as an agreement. A reference stamped with a different dressing's sha256 is refused by name.",
@@ -40,20 +40,20 @@
     "_what": "All seven files. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive, and a clone with none of them is a working clone.",
     "_why_fetched_is_NOT_decision_948": "EVERY FILE HERE IS UNDER 948's LINE AND THE SEVEN TOGETHER ARE OVER IT, AND NEITHER FACT IS WHY THEY ARE FETCHED, exactly as in the dressing's pin. Measured at this re-cut: the largest is fold_2039.json at 7,972,802 bytes, under the 10,485,760-byte threshold, while the seven total 26,396,348 -- two and a half times it. Before the regeneration the largest was 3,123,353 and the total 9,948,731, under it on both readings, so a reader who checked these sizes last time and checks them now gets a different answer to the same question. THIS PIN TAKES NO POSITION ON WHETHER 948 READS PER FILE OR PER ARTEFACT: that is not ruled, and it does not change what happens here, because these bytes are fetched either way. 948 partitions HOW A LARGE ARTEFACT IS HOSTED, not WHETHER A PUBLIC TREE MAY CARRY A SIMULATION ARTEFACT'S CONTENT; the second question is decision 973's and was answered *\"fetched by PIN\"* (decision 2129 (a), owner ruling 2130), and that answer holds whatever the size. `threshold_bytes` is deliberately absent: nothing in the fetcher reads it, and here it would assert the wrong reason.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/da6-compact-renders-v2/",
-    "total_bytes": 26396348,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/da6-compact-renders-v3/",
+    "total_bytes": 32397624,
     "files": {
       "fold_1890.json": {
-        "bytes": 696617
+        "bytes": 825302
       },
       "fold_1940.json": {
-        "bytes": 7383488
+        "bytes": 8810780
       },
       "fold_1990.json": {
-        "bytes": 7740077
+        "bytes": 9304851
       },
       "fold_2039.json": {
-        "bytes": 7972802
+        "bytes": 9648128
       },
       "palette.json": {
         "bytes": 746
@@ -62,21 +62,44 @@
         "bytes": 1168
       },
       "centres.json": {
-        "bytes": 2601450
+        "bytes": 3806649
       }
-    }
+    },
+    "_why_a_v3_AND_NOT_AN_OVERWRITE": "THE HOST'S VERSIONED DIRECTORIES EXIST SO THAT A VERSION NAMES A FIXED SET OF BYTES, and overwriting one file inside `-v2` would have left a directory whose contents are not what its version named -- breaking the one convention the host's README states, for the saving of twenty megabytes of local copy. `-v2` is left intact and `-v3` holds all seven files at `df04a684`. Going public replaces this one string and changes no digest, which is the property decision 948 rules and decision 972 was written to keep."
   },
   "cross_repo": {
     "_what": "how each file above is checkable against `artefact_committed_at` in a simulation checkout. `bytes` for all seven, and that is a measured answer rather than a default: these are the committed bytes staged unchanged, with no vendor tool, no projection and no re-encoding between the repository and the host.",
     "files": {
-      "fold_1890.json": {"upstream": "data/dressing_renders/da6-compact/fold_1890.json", "how": "bytes"},
-      "fold_1940.json": {"upstream": "data/dressing_renders/da6-compact/fold_1940.json", "how": "bytes"},
-      "fold_1990.json": {"upstream": "data/dressing_renders/da6-compact/fold_1990.json", "how": "bytes"},
-      "fold_2039.json": {"upstream": "data/dressing_renders/da6-compact/fold_2039.json", "how": "bytes"},
-      "palette.json": {"upstream": "data/dressing_renders/da6-compact/palette.json", "how": "bytes"},
-      "render.json": {"upstream": "data/dressing_renders/da6-compact/render.json", "how": "bytes"},
-      "centres.json": {"upstream": "data/dressing_renders/da6-compact/centres.json", "how": "bytes"}
+      "fold_1890.json": {
+        "upstream": "data/dressing_renders/da6-compact/fold_1890.json",
+        "how": "bytes"
+      },
+      "fold_1940.json": {
+        "upstream": "data/dressing_renders/da6-compact/fold_1940.json",
+        "how": "bytes"
+      },
+      "fold_1990.json": {
+        "upstream": "data/dressing_renders/da6-compact/fold_1990.json",
+        "how": "bytes"
+      },
+      "fold_2039.json": {
+        "upstream": "data/dressing_renders/da6-compact/fold_2039.json",
+        "how": "bytes"
+      },
+      "palette.json": {
+        "upstream": "data/dressing_renders/da6-compact/palette.json",
+        "how": "bytes"
+      },
+      "render.json": {
+        "upstream": "data/dressing_renders/da6-compact/render.json",
+        "how": "bytes"
+      },
+      "centres.json": {
+        "upstream": "data/dressing_renders/da6-compact/centres.json",
+        "how": "bytes"
+      }
     },
     "_maintained": "HAND-WRITTEN. No vendor tool produced this pin, because nothing is derived: staging is a copy of committed bytes. If a vendor tool is ever written it takes this over, and assets/terrain/PIN's lesson applies -- a hand-added block did not survive the first re-vendor of the contours."
-  }
+  },
+  "_what_the_committed_at_note_used_to_say": "The simulation-repo commit this staged SET is current as of -- the last commit to touch this directory. Not `source_commit`, which in the four asset pins means the commit a VENDOR TOOL READ to produce derived bytes; nothing is derived here, these are the committed bytes staged unchanged. THE SEVEN FILES SHARE ONE LAST-TOUCHING COMMIT AGAIN, and the warning that stood here said they did not. Re-measured at this re-cut: `git log -1` names ceb4a0af for each of the seven separately. The split that warning recorded was real and is now history -- at §25 backlog 732's tree the four folds and palette.json were last touched at `a32ccf07` (§25 backlog 730) and render.json and centres.json at `82ede131` -- and it ended because owner ruling 2140 accepted a regeneration that rewrote all seven in one commit. THE PARAGRAPH SURVIVES RATHER THAN BEING DELETED because the distinction it was written to teach is what makes this field readable: provenance and checkability are different questions, the single commit above answers only the second, and the next time a backlog rewrites some of these files and not others a reader who assumed one commit authored all seven would be wrong again."
 }

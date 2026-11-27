@@ -191,3 +191,21 @@ assets/fixture/fixture_client.bin
 /assets/dressing_massing/da6-compact/**
 !/assets/dressing_massing/da6-compact/PIN
 !/assets/dressing_massing/da6-compact/.gdignore
+
+# 794's TILE CENTRES AND LATTICE INDICES for the two ground-arc cities: where
+# every tile is, and the `gx`/`gy` the massing slice's input needs. FETCHED AND
+# NEVER COMMITTED, decision 973's question again and not decision 948's size
+# line -- one of these two files is 33,881 bytes, three hundred times under the
+# threshold, and it is fetched for the same reason the dressing it positions is.
+#
+# A SEPARATE DIRECTORY AND PIN PER CITY, beside `da6-compact`'s, because these
+# are the RENDERER's emission about a dressing rather than the dressing, and a
+# reference able to travel with the thing it positions is a control that cannot
+# fail. Same level rule as every block above: the pattern ends at the directory
+# HOLDING the file, or git could not re-include the pin inside it.
+/assets/dressing_renders/ga-1503010406/**
+!/assets/dressing_renders/ga-1503010406/PIN
+!/assets/dressing_renders/ga-1503010406/.gdignore
+/assets/dressing_renders/ga-1504000507/**
+!/assets/dressing_renders/ga-1504000507/PIN
+!/assets/dressing_renders/ga-1504000507/.gdignore

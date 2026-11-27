@@ -67,7 +67,10 @@ PINS = ("contract/PIN", "assets/fixture/PIN", "assets/terrain/PIN",
         "assets/dressing_massing/ga-1503010406/PIN",
         "assets/dressing_massing/ga-1504000507/PIN",
         "assets/dressing_massing/da6-compact/PIN",
-        "assets/dressing_renders/da6-compact/PIN", "assets/dressing_pins/PIN")
+        "assets/dressing_renders/da6-compact/PIN",
+        "assets/dressing_renders/ga-1503010406/PIN",
+        "assets/dressing_renders/ga-1504000507/PIN",
+        "assets/dressing_pins/PIN")
 #: `assets/dressing/PIN` IS THE CATALOGUE CONTRACT'S, one level above the
 #: per-dressing directories because one contract serves every dressing (§25
 #: backlog 765, decision 2177).

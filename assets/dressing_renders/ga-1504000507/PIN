@@ -1,0 +1,49 @@
+{
+  "_form": "The claim about ONE DRESSING'S TILE CENTRES AND LATTICE INDICES. Same discipline as the pins beside it: the file is DATA, this is the CLAIM about it, and the check needs no JSON parser to run. A separate pin from the dressing's, deliberately -- these are the RENDERER's emission about where the dressing's tiles are, and a reference able to travel with the thing it positions is a control that cannot fail.",
+  "artefact": "The tile centres and lattice indices for ga-1504000507",
+  "ruled_by": [
+    "§25 backlog 794",
+    "§25 backlog 732",
+    "decision 973",
+    "owner ruling 2130",
+    "decision 972",
+    "decision 948"
+  ],
+  "_why_this_file_is_what_crosses_AND_NOT_THE_LATTICE": "Owner ruling 973's answer, recorded at `src/dressing/dressing_centres.gd`: a dressing's tile is `[patch, i, j]`, an INDEX and not a position, while routes' geometry and pins' polygons are EPSG:5070 METRES. The mapping lived in the simulation's 2 km patch lattice -- over twenty megabytes carrying the whole basin's hydrology, of which a city touches a few dozen patches -- and crossing that to obtain a few kilobytes of centres was put to the owner, who ruled that THE RENDERER EMITS THE CENTRES instead. So the lattice does not cross, this client implements no geometry rule, and the lattice's digest is carried inside the file where it can still be checked.",
+  "_what_794_ADDED_AND_WHY_IT_MATTERS_HERE": "Before §25 backlog 794 these files carried CENTRES IN METRES ONLY, and the massing slice's input needs `gx` and `gy` -- LATTICE INDICES -- which no published source gave. This client had them for the 544 check tiles, from the oracle's own states, and for nothing else: 95 of the city's 151 patches had no position at all, and `cols[patch]` inverts out of a check tile as `(gx - j) / 20`, which would have made the fold read its positions OUT OF THE ORACLE IT IS CHECKED AGAINST. 794 adds an `indices` map and, at this lane's request, STATES THE RELATION between a centre and its indices, so the two can be cross-checked rather than either trusted.",
+  "_the_relation_IS_CHECKED_AT_LOAD_AND_NOT_ASSUMED": "The file states `x = origin_m[0] + (gx + 0.5) * tile_m` and the same for y, exactly as IEEE doubles. VERIFIED over all 415 tiles of this file with zero violations, and the reader re-checks it at load and REFUSES rather than draws if a re-emission ever breaks it. Checking a stated relation is the whole value of having asked for it to be stated.",
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing_renders/ga-1504000507"
+  },
+  "artefact_committed_at": "924330fc8c7555a593cf72ef30ee5451e58b4a89",
+  "_artefact_committed_at_note": "The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
+  "files": {
+    "centres.json": "63c1d5e4292d6b976d3e9981d71aa97149ee826a8accf9ea22e93247d06ab8d0"
+  },
+  "n_centres": 415,
+  "_n_centres_is_a_COUNT_and_not_a_threshold": "Recorded so a reader can assert it parsed every entry rather than some of them: a truncated file otherwise yields a smaller city with every remaining tile in the right place, which looks correct. `dressing_centres.gd` already compares this against the number it actually parsed.",
+  "_what_this_pin_deliberately_does_not_carry": "⚠ NO DRESSING FOR THIS CITY IS PINNED ANYWHERE IN THIS TREE, so this file's `dressing_sha256` is RECORDED AND NOT CHECKED -- the one declaration of the three that nothing on this side can confirm. It is still worth fetching: its massing check tiles are self-contained and the slice is exercised against all 125 of them, so these centres are what let a whole-city question about this city be asked at all later. Said plainly so that a later window does not read a green slice check as covering it.",
+  "fetched": {
+    "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone; the GATE is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
+    "_why_fetched_is_NOT_decision_948": "At 33881 bytes the size argument reaches this barely or not at all. The reason is decision 973's question, which the owner answered \"Fetched by PIN\": this is a simulation artefact's content, and a committed copy would be a second source of the positions this client draws from.",
+    "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1504000507-renders-v1/",
+    "total_bytes": 33881,
+    "files": {
+      "centres.json": {
+        "bytes": 33881
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how the file above is checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between.",
+    "files": {
+      "centres.json": {
+        "upstream": "data/dressing_renders/ga-1504000507/centres.json",
+        "how": "bytes"
+      }
+    },
+    "_maintained": "HAND-WRITTEN. Nothing is derived, because staging is a copy of committed bytes."
+  }
+}

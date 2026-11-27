@@ -315,6 +315,10 @@ func _initialize() -> void:
     _run(test_the_era_in_force_resolves_the_manifests_tied_start, "test_the_era_in_force_resolves_the_manifests_tied_start")
     _run(test_the_slices_streets_agree_with_the_check_tiles, "test_the_slices_streets_agree_with_the_check_tiles")
     _run(test_the_slice_refuses_a_route_class_with_no_catalogue_width, "test_the_slice_refuses_a_route_class_with_no_catalogue_width")
+    # GA-4 ITEM 3b's THREE.
+    _run(test_the_centres_bind_and_their_indices_match_the_oracle, "test_the_centres_bind_and_their_indices_match_the_oracle")
+    _run(test_a_centres_file_that_contradicts_its_own_relation_is_refused, "test_a_centres_file_that_contradicts_its_own_relation_is_refused")
+    _run(test_the_seat_agrees_with_the_check_tiles_feature_rects, "test_the_seat_agrees_with_the_check_tiles_feature_rects")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -446,6 +450,16 @@ func _artefacts_seen() -> Dictionary:
                 _pin_first_file_present("res://assets/dressing_massing/ga-1504000507/"),
         "massing_check_da6":
                 _pin_first_file_present("res://assets/dressing_massing/da6-compact/"),
+        # ---- 794's TWO, ADDED AT ITEM 3b ----
+        #
+        # Each its own row, as every pin here is: "the city is fetched but its
+        # positions are not" has to be a state this dictionary can express, and
+        # at item 3b it is the state in which the fold can read a tile's rows and
+        # not place it.
+        "centres_ground_city":
+                _pin_first_file_present("res://assets/dressing_renders/ga-1503010406/"),
+        "centres_second_city":
+                _pin_first_file_present("res://assets/dressing_renders/ga-1504000507/"),
     }
 
 
@@ -19112,6 +19126,27 @@ func _same_numbers(mine, theirs) -> bool:
     return mine == theirs
 
 
+const GROUND_RENDERS := "res://assets/dressing_renders/ga-1503010406/"
+
+
+## The ground city's centres, bound to its own manifest and its own bytes.
+##
+## ⚠ BOUND, NOT MERELY LOADED. `DressingCentres` refuses a file whose
+## `lattice_sha256` is not the manifest's or whose `dressing_sha256` is not the
+## dressing's recomputed identity, and since §25 backlog 794 it also refuses one
+## that contradicts its OWN stated relation between a centre and its indices.
+## Passing the manifest's lattice and the dressing's computed identity is what
+## makes those refusals reachable; passing the file's own values back to it would
+## be a binding against itself.
+func _ground_centres() -> DressingCentres:
+    var man := _doc_at(GROUND_CITY + "manifest.json")
+    var load := DressingLoad.load_from(GROUND_CITY + "PIN", GROUND_CITY)
+    if man.is_empty() or not load.is_present():
+        return null
+    return DressingCentres.load_from(str(man.get("lattice", "")),
+            load.computed_dressing_sha256, GROUND_RENDERS)
+
+
 func test_the_massing_partition_accounts_for_every_contract_input_field() -> void:
     """GA-4 item 2's honesty check: the five lists ARE the contract's `input`.
 
@@ -19310,6 +19345,15 @@ func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
         return
     var routes := DressingFold.read_rows(GROUND_CITY + "routes.jsonl")
     check(routes.size() > 0, "no route rows were read from the ground city")
+    # §25 BACKLOG 794's POSITIONS, WITHOUT WHICH 85 STATES ARE UNDETERMINABLE.
+    var centres := _ground_centres()
+    if centres == null or not centres.is_bound():
+        print("massing route facts: SKIPPED -- the centres are absent or unbound: %s"
+                % ("null" if centres == null else str(centres.problems)))
+        return
+    check(centres.has_indices(),
+            "the ground city's centres carry no `indices`, so route_corners cannot cross a "
+                    + "patch boundary and 85 states would be excluded (§25 backlog 794)")
     var states := _oracle_states(check_doc)
     var by_year := {}
     var bad_classes := 0
@@ -19324,7 +19368,7 @@ func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
         if not by_year.has(year):
             by_year[year] = MassingFold.routes_to(routes, year)
         var facts := MassingFold.route_facts(by_year[year],
-                MassingFold.tile_key(st["tile"]), ground_kind)
+                MassingFold.tile_key(st["tile"]), ground_kind, centres)
         var want_classes: Array = (st["route_classes"] as Array).duplicate()
         want_classes.sort()
         if facts["route_classes"] != want_classes:
@@ -19358,10 +19402,24 @@ func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
             % [bad_corners, compared, first])
     check(compared > 2000, "only %d states were comparable for route_corners, too few for this "
             % compared + "test to mean anything")
-    check(undeterminable > 0,
-            "NO state was undeterminable for route_corners. THIS IS NOT A DEFECT: positions have "
-                    + "arrived (§25 backlog 794), so move `route_corners` from "
-                    + "DERIVED_PARTLY_VERIFIED into DERIVED_AND_VERIFIED and delete this check")
+    # ⚠ THIS ASSERTION USED TO REQUIRE `undeterminable > 0`, AND IT FIRED EXACTLY
+    # AS DESIGNED. Its failure message said that a zero means positions have
+    # arrived and `route_corners` should move into the verified list — and §25
+    # backlog 794 published them, so it did. THAT RED WAS THE INSTRUMENT WORKING:
+    # without it, 794's landing would have silently widened what this suite
+    # claimed, because a field that had been excluded on 85 states would simply
+    # have started being compared with nothing saying so.
+    #
+    # NOW THE ASSERTION IS THE OTHER WAY AND IT IS NOT A WEAKER ONE: with the
+    # lattice published, EVERY state must be determinable, so a non-zero
+    # exclusion means the centres have gone missing or lost a tile and the fold
+    # is quietly comparing fewer states than it reports.
+    check(undeterminable == 0,
+            "%d of %d states were undeterminable for route_corners. The lattice indices are "
+                    % [undeterminable, states.size()]
+                    + "published (§25 backlog 794), so every state should be determinable; a "
+                    + "non-zero count means a tile has no index and the comparison is silently "
+                    + "narrower than it reports")
     # ⚠ THE MEASURED COUNTS AND NOT A VERDICT. This line used to read "agree on
     # all N oracle states" unconditionally, and in the run that caught the
     # int-vs-float defect it printed exactly that while the checks above it had
@@ -19372,7 +19430,7 @@ func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
                     % [states.size(), bad_classes]
             + "street_through on %d; route_corners differs on %d of %d determinable, with %d "
                     % [bad_through, bad_corners, compared, undeterminable]
-            + "excluded at patch boundaries for want of positions (§25 backlog 794)")
+            + "excluded at patch boundaries, which should now be 0 (§25 backlog 794 landed)")
 
 
 func test_the_massing_folds_born_agrees_with_the_check_tiles() -> void:
@@ -20099,3 +20157,219 @@ func test_the_slice_refuses_a_route_class_with_no_catalogue_width() -> void:
     check(not out3.is_empty(),
             "a drawable route tile produced no band at all, so the two refusals above would "
                     + "pass for a function that refuses everything")
+
+
+func test_the_centres_bind_and_their_indices_match_the_oracle() -> void:
+    """§25 backlog 794's positions, bound and CROSS-CHECKED against a second source.
+
+    THIS IS THE TEST THAT LETS `gx` AND `gy` MOVE FROM CARRIED TO VERIFIED. They
+    were the one pair this fold could not derive: the slice's input needs lattice
+    INDICES and the centres gave metres only, so item 2 took them from a check
+    entry's own state and NEVER COMPARED THEM, because comparing a value against
+    itself is the control-that-cannot-fail defect.
+
+    ⚠ AND THE SHORTCUT WAS REFUSED RATHER THAN TAKEN. `cols[patch]` inverts out
+    of any check tile as `(gx - j) / k`, recovering 56 of the ground city's 151
+    patches — and it would have meant the fold reading its positions OUT OF THE
+    ORACLE IT IS CHECKED AGAINST, which would have looked green forever. §25
+    backlog 794 exists because that was refused.
+
+    TWO INDEPENDENT SOURCES NOW AGREE, which is what makes this a measurement
+    rather than a promotion: the published `indices` against the oracle's own
+    `gx`/`gy`, on every state. And the file's own stated relation — a centre is
+    `origin_m + (index + 0.5) * tile_m`, exactly as IEEE doubles — is checked at
+    load over every entry, so a re-emission that contradicted itself would refuse
+    rather than place every tile plausibly and wrongly. THIS LANE ASKED FOR THAT
+    SENTENCE TO BE WRITTEN; checking it is the whole return on asking.
+    """
+    var centres := _ground_centres()
+    if centres == null:
+        print("centres: SKIPPED -- the ground city or its manifest is not fetched")
+        return
+    if not centres.is_present():
+        print("centres: SKIPPED -- %s" % centres.why_absent)
+        return
+    check(centres.is_bound(),
+            "the ground city's centres failed their bindings: %s" % str(centres.problems))
+    check(centres.has_indices(),
+            "the ground city's centres carry no `indices`, so §25 backlog 794's half of this "
+                    + "is absent and `gx`/`gy` cannot be derived at all")
+    check(centres.k_tiles > 0, "the centres declare no positive `k`, so a patch has no size")
+    check(centres.indices.size() == centres.centres.size(),
+            "%d centres and %d indices: every positioned tile must have an index"
+                    % [centres.centres.size(), centres.indices.size()])
+    var check_doc := _doc_at(GROUND_CHECK)
+    if check_doc.is_empty():
+        print("centres: the oracle cross-check was SKIPPED -- the check tiles are not fetched")
+        return
+    var states := _oracle_states(check_doc)
+    var compared := 0
+    var absent := 0
+    var disagreed := 0
+    var first := ""
+    for s in states:
+        var st: Dictionary = s["state"]
+        var k := MassingFold.tile_key(st["tile"])
+        var gi := centres.index_of(k)
+        if gi.x < 0:
+            absent += 1
+            continue
+        compared += 1
+        if gi.x != int(st["gx"]) or gi.y != int(st["gy"]):
+            disagreed += 1
+            if first == "":
+                first = "tile %s: published (%d, %d), oracle (%d, %d)" % [
+                        k, gi.x, gi.y, int(st["gx"]), int(st["gy"])]
+    check(absent == 0, "%d of %d oracle states have no published index" % [absent, states.size()])
+    check(disagreed == 0,
+            "the published indices disagree with the oracle's own gx/gy on %d of %d states. "
+                    % [disagreed, compared] + "First: %s" % first)
+    check(compared > 2000,
+            "only %d states were compared, too few for this to be the cross-check it claims"
+                    % compared)
+    print("centres: %d tiles positioned, indices agree with the oracle on all %d states, "
+                    % [centres.centres.size(), compared]
+            + "and the stated centre-to-index relation holds at load")
+
+
+func test_a_centres_file_that_contradicts_its_own_relation_is_refused() -> void:
+    """THE CONTROL FOR THAT RELATION CHECK, on a synthetic file.
+
+    ⚠ WITHOUT THIS, THE RELATION CHECK IS A DEAD BRANCH. The real centres satisfy
+    their own relation — that is the point of them — so nothing in the 47,963
+    tiles exercises the refusal, and a check that never fires is
+    indistinguishable from one that does not work. Same shape as the
+    width-refusal control: the gap is real, unexercised, and would be a SILENT
+    wrong answer, because a centres file whose indices did not match its metres
+    would place every tile plausibly and in the wrong place.
+
+    PLANTED ON A SYNTHETIC FILE, so this runs on a clone that has fetched
+    nothing, and the control on the control is the first case: a file that
+    SATISFIES the relation must be accepted, or the refusal below would pass for
+    a loader that refuses everything.
+    """
+    var dir := "user://t_centres_rel/"
+    DirAccess.make_dir_recursive_absolute(dir)
+    var lat := "sha256:" + "a".repeat(64)
+    var dress := "sha256:" + "b".repeat(64)
+    # ORIGIN 0, TILE 100: a tile at index (3, 4) has its centre at (350, 450).
+    var good := {"what": "synthetic", "crs": "EPSG:5070", "tile_m": 100.0,
+            "tile_m_row": "dressing.tile_m", "n_centres": 2,
+            "lattice_sha256": lat, "dressing_sha256": dress,
+            "generated_by": "this test", "k": 20, "origin_m": [0.0, 0.0],
+            "relation": "x = origin_m[0] + (gx + 0.5) * tile_m",
+            "centres": {"1,0,0": [350.0, 450.0], "1,0,1": [450.0, 450.0]},
+            "indices": {"1,0,0": [3, 4], "1,0,1": [4, 4]}}
+    var f := FileAccess.open(dir + "centres.json", FileAccess.WRITE)
+    check(f != null, "the synthetic centres could not be written")
+    if f == null:
+        return
+    f.store_string(JSON.stringify(good))
+    f.close()
+    var ok := DressingCentres.load_from(lat, dress, dir)
+    check(ok.is_bound(),
+            "a synthetic file that SATISFIES its own relation was refused, so the refusal below "
+                    + "would prove nothing: %s" % str(ok.problems))
+    check(ok.has_indices(), "the synthetic indices did not load")
+    check(ok.index_of("1,0,0") == Vector2i(3, 4),
+            "index_of read %s, not the (3, 4) the file carries" % str(ok.index_of("1,0,0")))
+    check(ok.key_at(Vector2i(4, 4)) == "1,0,1",
+            "key_at did not find the tile at (4, 4): got %s" % ok.key_at(Vector2i(4, 4)))
+    check(ok.key_at(Vector2i(99, 99)) == "",
+            "key_at invented a tile at a position no tile occupies")
+
+    # ---- NOW ONE METRE WRONG, WHICH IS THE WHOLE TEST ----
+    var bad := good.duplicate(true)
+    (bad["centres"] as Dictionary)["1,0,1"] = [451.0, 450.0]
+    var g2 := FileAccess.open(dir + "centres.json", FileAccess.WRITE)
+    check(g2 != null, "the doctored centres could not be written")
+    if g2 == null:
+        return
+    g2.store_string(JSON.stringify(bad))
+    g2.close()
+    var broken := DressingCentres.load_from(lat, dress, dir)
+    check(not broken.is_bound(),
+            "A CENTRES FILE THAT CONTRADICTS ITS OWN STATED RELATION BY ONE METRE WAS ACCEPTED. "
+                    + "Every tile would then be placed from indices the file's own metres deny, "
+                    + "and nothing would say so")
+    var said := false
+    for p in broken.problems:
+        if str(p).contains("stated relation"):
+            said = true
+    check(said, "the refusal does not name the relation as the cause: %s" % str(broken.problems))
+
+
+func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
+    """`feature_rect` derived, against all 58 of the ground city's feature rects.
+
+    BOTH OF THE DEFERRAL'S REASONS ARE GONE: `band()` is built and shared between
+    this layer and the slice, as the reference shares it, and §25 backlog 794
+    publishes the positions the box and the bands are measured in. So the seat is
+    DERIVED here rather than read, and nothing is taken from the oracle.
+
+    IT AGREED ON ALL 58 AT THE FIRST ATTEMPT, which is worth stating because it
+    was not luck: every piece it stands on had already been verified on its own —
+    `seat_in_box` against the contract's own `seat_cases` (rect, `seated_pm` and
+    `counted`), `band()` against `out.streets` on 1,088 entries across three
+    cities, and decision 2217's two clauses against `street_through` on 2,650
+    states. A rule assembled from verified parts is the only kind that passes
+    first time for a reason.
+
+    DECISION 2217 IS WHAT MAKES THE STATION SEAT WHOLE: on a transport-class
+    feature a corridor is not cut, because the corridor is the feature's own
+    track, and a street is cut only where it PASSES THROUGH. The class comes from
+    the catalogue contract and the comparison with `transport` lives in the
+    seating code, so there is exactly one place that knows which class is
+    special.
+    """
+    var check_doc := _doc_at(GROUND_CHECK)
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    var centres := _ground_centres()
+    if check_doc.is_empty() or contract.is_empty() or not cat.present \
+            or centres == null or not centres.is_bound() \
+            or not FileAccess.file_exists(GROUND_CITY + "features.jsonl"):
+        print("seat vs oracle: SKIPPED -- check tiles: %s, contract: %s, catalogue: %s, "
+                % [not check_doc.is_empty(), not contract.is_empty(), cat.present]
+                + "centres bound: %s" % (centres != null and centres.is_bound()))
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var seed := int(check_doc.get("master_seed", 0))
+    var routes := DressingFold.read_rows(GROUND_CITY + "routes.jsonl")
+    var features := {}
+    for f: Dictionary in DressingFold.read_rows(GROUND_CITY + "features.jsonl"):
+        features[str(f["feature_id"])] = f
+    var seen := 0
+    var agreed := 0
+    var first := ""
+    for e in (check_doc.get("tiles", []) as Array):
+        var entry: Dictionary = e
+        var st: Dictionary = entry["state"]
+        if st.get("feature_rect") == null:
+            continue
+        seen += 1
+        var fid := str(st["feature"])
+        if not features.has(fid):
+            if first == "":
+                first = "feature %s is in the oracle and not in features.jsonl" % fid
+            continue
+        var f: Dictionary = features[fid]
+        var got := MassingFold.seat_for_feature(f["tiles"], str(st["feature_type"]),
+                int(entry["year"]), centres, cat, routes, ground_kind, widths, seed, tile_m)
+        if _same_numbers(got, st["feature_rect"]):
+            agreed += 1
+        elif first == "":
+            first = "%s at %d: seated %s, oracle %s" % [str(st["feature_type"]),
+                    int(entry["year"]), str(got), str(st["feature_rect"])]
+    check(seen > 50,
+            "only %d feature check tiles were found, too few to be the ground city's 58" % seen)
+    check(agreed == seen,
+            "the seat differs from the oracle on %d of %d feature check tiles. First: %s"
+                    % [seen - agreed, seen, first])
+    print("seat vs oracle: the derived rectangle differs on %d of %d feature check tiles"
+            % [seen - agreed, seen])

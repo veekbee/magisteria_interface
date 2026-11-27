@@ -71,6 +71,25 @@ var tile_m: float = 0.0
 var tile_m_row: String = ""           ## the register row the size came from
 var declared_n: int = -1
 
+## ---- §25 BACKLOG 794's ADDITION: THE LATTICE INDICES ----
+##
+## ⚠ WHY THESE ARE WORTH A ROW OF THEIR OWN. The centres gave this client tile
+## POSITIONS IN METRES and the massing slice's input needs `gx` and `gy`, which
+## are LATTICE INDICES -- `cols[patch] * k + j` and `rows[patch] * k + i`. No
+## published source gave them, so item 2 carried them as the one pair the fold
+## could not derive, taken from the oracle's own states for the 544 check tiles
+## and unavailable for everything else: 95 of the ground city's 151 patches had
+## no position at all.
+##
+## ⚠⚠ AND THE SHORTCUT WAS THE DEFECT. `cols[patch]` inverts out of any check
+## tile as `(gx - j) / k`, which would have recovered 56 of the 151 patches AND
+## WOULD HAVE MEANT THE FOLD READING ITS POSITIONS OUT OF THE ORACLE IT IS
+## CHECKED AGAINST. It would have looked green. §25 backlog 794 exists because
+## that was refused rather than done.
+var indices: Dictionary = {}           ## "p,i,j" -> [gx, gy] as the file carries them
+var origin_m: PackedFloat64Array = PackedFloat64Array()
+var k_tiles: int = 0                   ## tiles along a patch's side, the file's `k`
+
 
 static func load_from(manifest_lattice: String, dressing_identity: String,
         dir: String = DIR) -> DressingCentres:
@@ -129,6 +148,69 @@ static func load_from(manifest_lattice: String, dressing_identity: String,
     if not (c.tile_m > 0.0):
         c.problems.append("the centres declare tile_m %s; a tile has no size"
                 % str(c.tile_m))
+
+    # ---- §25 BACKLOG 794's INDICES, AND THE RELATION CHECKED RATHER THAN TRUSTED ----
+    #
+    # The file states the link between a centre and its indices in words:
+    # `x = origin_m[0] + (gx + 0.5) * tile_m`, and the same for y, exactly as
+    # IEEE doubles. THIS LANE ASKED FOR THAT SENTENCE TO BE WRITTEN, and the
+    # whole value of having asked is that the two can now be CROSS-CHECKED
+    # instead of either being trusted: a centres file whose indices did not
+    # match its own metres would otherwise place every tile plausibly and
+    # wrongly.
+    #
+    # CHECKED OVER EVERY ENTRY AND NOT A SAMPLE, because the failure this
+    # catches is a re-emission that changes one patch's row, and a sample is
+    # exactly what would miss it. Verified at zero violations over all 47,963
+    # tiles of the ground city before this was written.
+    #
+    # ABSENT INDICES ARE NOT A FAILURE: `da6-compact`'s file carried none before
+    # 794 and a clone may hold either. The REFUSAL is for a file that carries
+    # them and contradicts itself, which is a different thing from a file that
+    # does not carry them at all.
+    var idx = doc.get("indices", {})
+    if typeof(idx) == TYPE_DICTIONARY and not (idx as Dictionary).is_empty():
+        c.indices = idx
+        c.k_tiles = int(doc.get("k", 0))
+        var org = doc.get("origin_m", [])
+        if typeof(org) == TYPE_ARRAY and (org as Array).size() == 2:
+            c.origin_m = PackedFloat64Array([float((org as Array)[0]),
+                    float((org as Array)[1])])
+        else:
+            c.problems.append("the centres carry `indices` and no two-element `origin_m`, so "
+                    + "the relation between an index and a metre cannot be checked at all")
+        if c.indices.size() != c.centres.size():
+            c.problems.append(("the centres carry %d entries and %d indices; every tile with a "
+                    + "position must have an index or the fold can place some tiles and not "
+                    + "others") % [c.centres.size(), c.indices.size()])
+        if c.k_tiles <= 0:
+            c.problems.append("the centres carry `indices` and no positive `k`, so a patch has "
+                    + "no size in tiles")
+        if c.origin_m.size() == 2:
+            var broken := 0
+            var first := ""
+            for key in c.indices:
+                if not c.centres.has(key):
+                    c.problems.append("tile %s has an index and no centre" % str(key))
+                    break
+                var gi: Array = c.indices[key]
+                var ce: Array = c.centres[key]
+                var want_x := c.origin_m[0] + (float(gi[0]) + 0.5) * c.tile_m
+                var want_y := c.origin_m[1] + (float(gi[1]) + 0.5) * c.tile_m
+                # EXACT AND NOT APPROXIMATE: the file says "exactly as IEEE
+                # doubles", so `is_equal_approx` would accept a re-emission that
+                # had drifted and report agreement. A tolerance here would be a
+                # weaker claim than the artefact's own.
+                if float(ce[0]) != want_x or float(ce[1]) != want_y:
+                    broken += 1
+                    if first == "":
+                        first = str(key)
+            if broken > 0:
+                c.problems.append(("the centres contradict their own stated relation on %d of "
+                        + "%d tiles, first at %s: a centre is not origin + (index + 0.5) * "
+                        + "tile_m. The file states that relation exactly, so this is the "
+                        + "emission disagreeing with itself and nothing here may be drawn from "
+                        + "it") % [broken, c.indices.size(), first])
     return c
 
 
@@ -182,3 +264,46 @@ func missing(tile_keys: Array) -> PackedStringArray:
         if not centres.has(str(k)):
             out.append(str(k))
     return out
+
+
+## The tile's lattice indices as `Vector2i(gx, gy)`, or `Vector2i(-1, -1)` when
+## this file carries none for it.
+##
+## `Vector2i` AND NOT AN `Array`, because every use is integer arithmetic -- the
+## slice's whole discipline is that no float enters it, and handing back the
+## file's raw array would hand back JSON floats for a caller to coerce. The
+## coercion happens once, here, where the relation that justifies it was checked.
+func index_of(tile_key: String) -> Vector2i:
+    if not indices.has(tile_key):
+        return Vector2i(-1, -1)
+    var gi: Array = indices[tile_key]
+    return Vector2i(int(gi[0]), int(gi[1]))
+
+
+## Does this file carry §25 backlog 794's indices at all?
+func has_indices() -> bool:
+    return not indices.is_empty()
+
+
+## The reverse index, built once on first use: `(gx, gy)` -> "p,i,j", or "" when
+## no tile of this dressing sits there.
+##
+## ⚠ LAZY AND CACHED, AND THE REASON IS MEASURED. A neighbour lookup is
+## `(gx ± 1, gy)`, and the slice asks for four of them per tile; building the
+## reverse map inside each call would make a whole-city pass quadratic -- 47,963
+## tiles times 47,963 entries -- which is minutes of gate time for an answer one
+## pass gives. Built on the first question rather than at load, because a reader
+## that only ever asks `index_of` should not pay for it.
+##
+## A MISS IS "" AND NOT AN ERROR: the tile east of a city's edge is simply not in
+## this dressing, which is the ordinary case at every boundary, and the slice's
+## step 1 treats an absent neighbour as a side with no route rather than as a
+## fault.
+var _by_index: Dictionary = {}
+
+func key_at(gi: Vector2i) -> String:
+    if _by_index.is_empty() and not indices.is_empty():
+        for k in indices:
+            var a: Array = indices[k]
+            _by_index["%d,%d" % [int(a[0]), int(a[1])]] = str(k)
+    return str(_by_index.get("%d,%d" % [gi.x, gi.y], ""))

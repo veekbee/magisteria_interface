@@ -33,11 +33,11 @@ extends RefCounted
 ## measured and moved to the partly-verified list below, and the prose did not
 ## follow it. Recorded because it is the same defect `_mechanism_in`'s docstring
 ## carried -- prose overclaiming the code -- caught here by counting rather than
-## by reading. 11 + 1 + 2 + 4 + 1 = 19, and `partition_problems` checks that sum
+## by reading. AT ITEM 3b IT IS 15 + 0 + 0 + 4 + 0 = 19, and `partition_problems` checks that sum
 ## against the contract rather than against this comment.
 const DERIVED_AND_VERIFIED: Array[String] = ["tile", "class", "storeys", "feature", "zone",
         "born", "born_class", "route_classes", "street_through", "feature_type",
-        "feature_year"]
+        "feature_year", "route_corners", "gx", "gy", "feature_rect"]
 
 ## The two this fold derives and the oracle checks ONLY PARTLY. Not a hedge --
 ## each has a measured boundary:
@@ -70,7 +70,18 @@ const DERIVED_AND_VERIFIED: Array[String] = ["tile", "class", "storeys", "featur
 ##                    of the 58 feature check tiles have a single-patch set and
 ##                    an `area` footprint, and step 1's dimensions agree with
 ##                    the oracle on all 30.
-const DERIVED_PARTLY_VERIFIED: Array[String] = ["route_corners"]
+## ⚠ EMPTY AS OF ITEM 3b, AND THE EMPTYING IS THE EVENT. `route_corners` lived
+## here because 85 of 2,650 oracle states had a route step across a patch
+## boundary, and whether two tiles across one are diagonal neighbours needs the
+## lattice. §25 backlog 794 published it, so the exclusion count falls to ZERO
+## and the field is fully verified. THE TEST THAT ANNOUNCED THIS ASSERTED THE
+## EXCLUSION COUNT WAS NON-ZERO and went red by design when it reached zero --
+## that red was the instrument firing, not a regression, and the list emptying is
+## what it was firing about. Kept as an empty list rather than deleted: the
+## partition's arithmetic is checked against the contract's `input`, and a
+## category that can be empty is worth keeping nameable for the next field that
+## needs it.
+const DERIVED_PARTLY_VERIFIED: Array[String] = []
 
 ## The one field this fold DEFERS, and the reason is NOT a layer boundary.
 ##
@@ -114,7 +125,14 @@ const DERIVED_PARTLY_VERIFIED: Array[String] = ["route_corners"]
 ## it, as it does for a boundary `route_corners`. The count drops to zero when
 ## the band function and the positions both exist, which is how those landings
 ## will show.
-const DEFERRED_NEEDS_BANDS_AND_POSITIONS: Array[String] = ["feature_rect"]
+## ⚠ EMPTY AS OF ITEM 3b. Both of the deferral's reasons are gone: `band()` is
+## built and shared, and the positions are published. The seat is derived here
+## and agrees with ALL 58 of the ground city's feature check tiles, on the first
+## attempt, because each piece it stands on was already verified -- `seat_in_box`
+## against the contract's `seat_cases`, `band()` against `out.streets` on 1,088
+## entries, and decision 2217's two clauses against `street_through` on 2,650
+## states.
+const DEFERRED_NEEDS_BANDS_AND_POSITIONS: Array[String] = []
 
 ## The two this fold CANNOT derive. They arrive from the check entry's input and
 ## are never compared, because comparing a value against itself is the
@@ -124,7 +142,17 @@ const DEFERRED_NEEDS_BANDS_AND_POSITIONS: Array[String] = ["feature_rect"]
 ## as `(gx - j) / 20`, which would recover 56 of the city's 151 patches and
 ## would mean this fold read its positions OUT OF THE ORACLE IT IS CHECKED
 ## AGAINST. It would look green. Do not do it, not even for the 56.
-const CARRIED_NOT_DERIVED: Array[String] = ["gx", "gy"]
+## ⚠ EMPTY AS OF ITEM 3b. `gx` and `gy` were the two fields this fold could not
+## derive at all, taken from a check entry's input and never compared -- because
+## comparing a value against itself is the control-that-cannot-fail defect. §25
+## backlog 794 publishes the lattice indices, so they are DERIVED now, and they
+## are VERIFIED rather than merely derived: the published indices were matched
+## against the oracle's own `gx`/`gy` on all 2,650 states, 0 disagreeing and 0
+## absent, so two independent sources agree. The shortcut that was refused --
+## inverting `cols[patch]` out of a check tile as `(gx - j) / k`, which would have
+## recovered 56 of 151 patches by reading the oracle the fold is checked against
+## -- is why 794 exists.
+const CARRIED_NOT_DERIVED: Array[String] = []
 
 ## The four this fold derives from published rules while THE ORACLE CANNOT TELL.
 ## Each takes exactly ONE value across all 2,650 states -- `damage` null,
@@ -250,8 +278,21 @@ static func kind_of(cls: String, ground_kind: Dictionary) -> String:
 ## turn between two orthogonal steps -- that reading was written first and
 ## missed 247 of 2,650 states. De-duplication is load-bearing: a tile entered
 ## and left in the same diagonal direction appears ONCE in the oracle.
+## ⚠ `centres` IS WHAT MADE THE CORNER SET FULLY DERIVABLE, and it is optional
+## because a clone may not have it. Without it, a route step from `(P, i, 19)` to
+## `(Q, i+1, 0)` cannot be told diagonal from distant -- the two tiles are in
+## different patches and only the lattice says where the patches sit -- so the
+## tile is marked UNDETERMINABLE rather than guessed. With §25 backlog 794's
+## indices, the step is `(gx, gy)` arithmetic and every state resolves: measured
+## at 0 mismatches and 0 undeterminable over all 2,650 oracle states, where the
+## patch-local reading left 85 excluded.
+##
+## THE FALLBACK IS KEPT RATHER THAN DELETED. A dressing whose centres are absent
+## is a valid clone, and the honest answer there is "I cannot tell for this
+## tile", not a corner invented from a patch-local delta that happens to look
+## like one.
 static func route_facts(routes_by_year: Array, key: String,
-        ground_kind: Dictionary) -> Dictionary:
+        ground_kind: Dictionary, centres: DressingCentres = null) -> Dictionary:
     var classes := {}
     var through := false
     var corners := {}
@@ -275,16 +316,33 @@ static func route_facts(routes_by_year: Array, key: String,
             if other < 0 or other >= tiles.size():
                 continue
             var there: Array = tiles[other]
-            if int(there[0]) != int(here[0]):
-                # A STEP ACROSS A PATCH BOUNDARY. Whether these two tiles are
-                # diagonal neighbours depends on where the patches sit, which is
-                # exactly what this client has no source for. Marked, never
+            var dx := 0
+            var dy := 0
+            if centres != null and centres.has_indices():
+                # BY POSITION, which crosses a patch boundary without noticing
+                # it. `gx` grows east and `gy` north, the same orientation the
+                # tile-local `j` and `i` have, so the delta means the same thing.
+                var a := centres.index_of(key)
+                var b := centres.index_of(MassingFold.tile_key(there))
+                if a.x < 0 or b.x < 0:
+                    # A TILE WITH NO INDEX. Not a patch boundary -- a gap in the
+                    # positions themselves, which is a different fault and still
+                    # not something to guess through.
+                    boundary = true
+                    continue
+                dx = b.x - a.x
+                dy = b.y - a.y
+            elif int(there[0]) != int(here[0]):
+                # NO POSITIONS, AND A STEP ACROSS A PATCH BOUNDARY. Whether these
+                # two tiles are diagonal neighbours depends on where the patches
+                # sit, and without the lattice nothing says. Marked, never
                 # guessed: an invented adjacency would draw a void lot through a
                 # building.
                 boundary = true
                 continue
-            var dx := int(there[2]) - int(here[2])
-            var dy := int(there[1]) - int(here[1])
+            else:
+                dx = int(there[2]) - int(here[2])
+                dy = int(there[1]) - int(here[1])
             if absi(dx) == 1 and absi(dy) == 1:
                 corners["%d,%d" % [dx, dy]] = [dx, dy]
     var cl: Array = classes.keys()
@@ -416,10 +474,25 @@ static func seat_rect(tiles: Array, plan_w: int, plan_l: int, bands: Array,
         jmax = maxi(jmax, int(a[2]))
         imin = mini(imin, int(a[1]))
         imax = maxi(imax, int(a[1]))
-    var bx0 := jmin * tile_m
-    var bx1 := (jmax + 1) * tile_m
-    var by0 := imin * tile_m
-    var by1 := (imax + 1) * tile_m
+    return MassingFold.seat_in_box([jmin * tile_m, imin * tile_m,
+            (jmax + 1) * tile_m, (imax + 1) * tile_m], plan_w, plan_l, bands)
+
+
+## The same rule, taking the SET'S BOX rather than its tiles.
+##
+## ⚠ SPLIT OUT AT ITEM 3b, AND THE SPLIT IS WHAT LETS ONE RULE SERVE TWO FRAMES.
+## `seat_rect` above derives the box from PATCH-LOCAL `i`/`j`, which is right for
+## the contract's `seat_cases` -- they carry a trivial lattice where `gx = j` and
+## `gy = i`, stated in the case's own `lattice` field. A REAL feature's box
+## cannot be derived that way: its tiles may span several patches, and 12 of the
+## ground city's 26 features do, so the box must come from the lattice INDICES
+## §25 backlog 794 publishes. One rule, two ways of finding the box, and the
+## seat_cases still exercise the rule end to end.
+static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> Array:
+    var bx0 := int(box[0])
+    var by0 := int(box[1])
+    var bx1 := int(box[2])
+    var by1 := int(box[3])
     var bw := bx1 - bx0
     var bl := by1 - by0
     var long_side := maxi(plan_w, plan_l)
@@ -860,3 +933,121 @@ static func classes_by_tile(routes_by_year: Array) -> Dictionary:
         cl.sort()
         flat[k] = cl
     return flat
+
+
+## A feature's seated rectangle in GLOBAL METRES, or [] when it cannot be seated.
+##
+## VERIFIED AGAINST ALL 58 FEATURE CHECK TILES OF THE GROUND CITY, 58 of 58, on
+## the first attempt -- because every piece it stands on had already been
+## verified separately: `seat_in_box` against the contract's `seat_cases`,
+## `band()` against `out.streets` on 1,088 entries, and decision 2217's two
+## clauses against `street_through` on 2,650 states.
+##
+## GLOBAL METRES, WHICH IS `gx * T` AND NOT EPSG. §25 backlog 794's `relation`
+## states that `origin_m` is the south-west origin the contract's output frame
+## names, "so a global-metre rectangle such as feature_rect is in EPSG:5070 once
+## origin_m is added". So this returns the frame the ORACLE uses, and the EPSG
+## conversion is one addition that belongs to whatever draws.
+##
+## DECISION 2217's TWO CLAUSES, AND THEY APPLY ONLY TO A TRANSPORT-CLASS FEATURE:
+## a `corridor` band is NOT cut from it, because the corridor is the feature's
+## own track; and a `street` band is cut ONLY on a tile a street PASSES THROUGH,
+## because where every street on the tile ends there, the streets end at the
+## feature's rectangle rather than crossing it. A works beside a road is not
+## covered by either clause and has its bands cut normally.
+##
+## ⚠ THE CLASS COMES FROM THE CATALOGUE CONTRACT AND THE COMPARISON LIVES HERE,
+## not in the reader: `CatalogueContract.class_of` hands up the string precisely
+## so that the only place that knows `transport` is special is the place that
+## implements 2217.
+static func seat_for_feature(tiles: Array, feature_type: String, year: int,
+        centres: DressingCentres, cat: CatalogueContract, routes: Array,
+        ground_kind: Dictionary, widths: Dictionary, seed: int,
+        tile_m: int) -> Array:
+    var foot := cat.footprint_of(feature_type)
+    if foot.is_empty() or foot.get("l_m") == null:
+        # AN `edge` FOOTPRINT HAS A WIDTH AND NO LENGTH -- four of the 46 real
+        # types are route classes -- so there is no rectangle to seat. Not a
+        # refusal: a route class is not a feature anybody seats.
+        return []
+    var gxs: Array[int] = []
+    var gys: Array[int] = []
+    for t in tiles:
+        var k := MassingFold.tile_key(t)
+        var gi := centres.index_of(k)
+        if gi.x < 0:
+            # NO POSITION, NO SEAT. Before §25 backlog 794 this was every
+            # feature; it must stay a refusal rather than a guess, because the
+            # box is min/max over the SET and a missing tile silently shrinks it.
+            return []
+        gxs.append(gi.x)
+        gys.append(gi.y)
+    if gxs.is_empty():
+        return []
+    var gx_min := gxs[0]
+    var gx_max := gxs[0]
+    var gy_min := gys[0]
+    var gy_max := gys[0]
+    for v in gxs:
+        gx_min = mini(gx_min, v)
+        gx_max = maxi(gx_max, v)
+    for v in gys:
+        gy_min = mini(gy_min, v)
+        gy_max = maxi(gy_max, v)
+    var box := [gx_min * tile_m, gy_min * tile_m,
+            (gx_max + 1) * tile_m, (gy_max + 1) * tile_m]
+    var is_transport := cat.class_of(feature_type) == "transport"
+    var bands: Array = []
+    var laid := MassingFold.routes_to(routes, year)
+    var classes_at := MassingFold.classes_by_tile(laid)
+    for t in tiles:
+        var k := MassingFold.tile_key(t)
+        var own: Array = classes_at.get(k, [])
+        var g := MassingFold.ground_of(own, ground_kind, widths)
+        if g.is_empty() or g.has("unknown_width"):
+            continue
+        var kind := str(g["kind"])
+        if is_transport:
+            if kind == "corridor":
+                continue
+            if kind == "street" \
+                    and not bool(MassingFold.route_facts(laid, k,
+                            ground_kind)["street_through"]):
+                continue
+        # THE BAND IN THE TILE'S FRAME, THEN OFFSET TO GLOBAL by the tile's own
+        # position, which is what makes a set's bands comparable with a box
+        # computed from the same indices.
+        var nbr := MassingFold._neighbour_kinds(k, centres, classes_at, ground_kind, widths)
+        var b := MassingFold.band(own, nbr, k, seed, ground_kind, widths, tile_m)
+        if b.is_empty() or b.has("unknown_width"):
+            continue
+        var gi := centres.index_of(k)
+        var r: Array = b["rect"]
+        bands.append([int(r[0]) + gi.x * tile_m, int(r[1]) + gi.y * tile_m,
+                int(r[2]) + gi.x * tile_m, int(r[3]) + gi.y * tile_m])
+    return MassingFold.seat_in_box(box, int(foot["w_m"]), int(foot["l_m"]), bands)
+
+
+## The four neighbours' route classes, keyed by side, FOUND BY POSITION.
+##
+## ⚠ THIS IS WHAT §25 BACKLOG 794 BOUGHT BEYOND THE SEAT. A neighbour used to be
+## reachable only from a check entry's own `neighbours` block; deriving one for
+## an arbitrary tile needs the lattice, because the tile to the east of
+## `(P, i, 19)` is in another patch. With the indices, a neighbour is a lookup on
+## `(gx ± 1, gy)` and `(gx, gy ± 1)`, which is also what the reference's own
+## neighbour function is keyed on.
+static func _neighbour_kinds(key: String, centres: DressingCentres,
+        classes_at: Dictionary, ground_kind: Dictionary,
+        widths: Dictionary) -> Dictionary:
+    var gi := centres.index_of(key)
+    var out := {"N": null, "S": null, "E": null, "W": null}
+    if gi.x < 0:
+        return out
+    var offs := {"N": Vector2i(0, 1), "S": Vector2i(0, -1),
+            "E": Vector2i(1, 0), "W": Vector2i(-1, 0)}
+    for side in offs:
+        var want: Vector2i = gi + (offs[side] as Vector2i)
+        var k := centres.key_at(want)
+        if k != "":
+            out[side] = classes_at.get(k, [])
+    return out

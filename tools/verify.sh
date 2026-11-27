@@ -95,6 +95,13 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_massing/PIN |
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing_massing/ga-1503010406/PIN || fail=1
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing_massing/ga-1504000507/PIN || fail=1
 python3 tools/fetch_artefacts.py --quiet --require assets/dressing_massing/da6-compact/PIN || fail=1
+# 794's CENTRES, REQUIRED. The positions the slice's `gx`/`gy` are derived from
+# live here, and without them item 3b's fold cannot place a tile at all -- its
+# tests would skip and the gate would go green having derived nothing. The ga
+# city's are required for that reason; the second city's because its check tiles
+# are exercised too and a pin nobody fetches is a pin nobody checks.
+python3 tools/fetch_artefacts.py --quiet --require assets/dressing_renders/ga-1503010406/PIN || fail=1
+python3 tools/fetch_artefacts.py --quiet --require assets/dressing_renders/ga-1504000507/PIN || fail=1
 # THE BYTES MUST NOT BE COMMITTABLE BY ACCIDENT. 141 MB of tile pyramid and
 # 437 MB of derived layers sit under assets/terrain/ once fetched, against a
 # ~10 MB threshold. The .gitignore keeps them out; this is the check that the
@@ -125,14 +132,14 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_massing/da6-c
 # second pattern, and the three names are spelled out rather than globbed: a
 # `[^/]+` there would permit any directory anyone created under those two
 # parents, which is an allow-list that grows by itself.
-allow='^assets/(terrain/(tiles|layers)|dressing(/(da6-compact|ga-1503010406))?|dressing_massing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_renders/da6-compact|dressing_pins)/(PIN|README\.md|\.gdignore)$'
+allow='^assets/(terrain/(tiles|layers)|dressing(/(da6-compact|ga-1503010406))?|dressing_massing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_renders/(da6-compact|ga-1503010406|ga-1504000507)|dressing_pins)/(PIN|README\.md|\.gdignore)$'
 tracked=$(git ls-files assets/terrain/tiles assets/terrain/layers assets/dressing \
   assets/dressing_massing assets/dressing_renders assets/dressing_pins | grep -vE "$allow" || true)
 # A FILTER THAT CANNOT FIRE IS NOT A FILTER -- the lesson the engine-error awk
 # below already learned. If the allow-list ever widens to swallow a data file,
 # this guard goes silent and reports the swallowing as a pass, so the pattern is
 # asserted against a path it MUST report and one it must NOT.
-ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\nassets/dressing/ga-1503010406/tiles.jsonl\nassets/dressing_massing/massing_contract.json\nassets/dressing_massing/ga-1503010406/massing_check.json\n' \
+ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\nassets/dressing/ga-1503010406/tiles.jsonl\nassets/dressing_massing/massing_contract.json\nassets/dressing_massing/ga-1503010406/massing_check.json\nassets/dressing_renders/ga-1503010406/centres.json\n' \
   | grep -vE "$allow" | tr '\n' ' ')
 ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\nassets/dressing/PIN\nassets/dressing/ga-1503010406/PIN\nassets/dressing/ga-1503010406/.gdignore\nassets/dressing_massing/PIN\nassets/dressing_massing/ga-1503010406/PIN\nassets/dressing_massing/ga-1504000507/PIN\nassets/dressing_massing/da6-compact/PIN\n' \
   | grep -vE "$allow" || true)
@@ -148,7 +155,7 @@ ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-co
 # again, which is the one a directory-level alternation hides most easily -- and
 # a check file one level down. All three are listed, because the comment above
 # is only true if the control grew with the list.
-want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json assets/dressing/ga-1503010406/tiles.jsonl assets/dressing_massing/massing_contract.json assets/dressing_massing/ga-1503010406/massing_check.json '
+want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json assets/dressing/ga-1503010406/tiles.jsonl assets/dressing_massing/massing_contract.json assets/dressing_massing/ga-1503010406/massing_check.json assets/dressing_renders/ga-1503010406/centres.json '
 if [ "$ctl_bad" != "$want_bad" ] || [ -n "$ctl_ok" ]; then
   echo "-- the tracked-bytes allow-list does not discriminate: a fetched data file"
   echo "   was reported as [$ctl_bad] and the pin as [$ctl_ok]"; fail=1
