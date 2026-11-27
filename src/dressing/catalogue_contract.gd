@@ -343,13 +343,24 @@ func unnamed_among(observed: Array) -> Array:
 ##
 ## ⚠ AN ABSENT CONTRACT IS NOT AN UNNAMED TYPE, AND IT IS SAID ON SCREEN RATHER
 ## THAN ACTED ON. The dispatch refuses a type the contract does not name; it does
-## not say what to do before the contract exists at all, and at this row's base
-## the file is not emitted in the private repo either. Refusing every feature
+## not say what to do before the contract exists at all. Refusing every feature
 ## placement until a file the humans lane has not written appears would stop the
 ## owner's play for a reason that is not the owner's doing, so the offer stays as
 ## it was — unfiltered — and the view says so in words. **That is a construal
 ## too, and the one thing it must never be is quiet**: a filter that is not
 ## running must not look like a filter that found nothing to remove.
+##
+## ⚠ CORRECTED 2026-11-27: THIS BRANCH'S REASON CHANGED AND THE BRANCH DID NOT.
+## The sentence above used to end *"and at this row's base the file is not
+## emitted in the private repo either"*. That is false now — the contract is
+## emitted, staged on decision 972's host and fetched (GA-4 item 1), so the
+## absent case is no longer the normal case. **The branch stays, and is still
+## load-bearing, for a different reason: A CLONE THAT CANNOT REACH THE HOST IS A
+## VALID CLONE.** The artefact is fetched and never committed (decision 2177 (c)),
+## so a fresh checkout has no contract until the transport runs, and that reader
+## must still be able to open the city and place a feature. What changed is only
+## which situation this code is for: it was *before the file existed anywhere*
+## and it is now *before the file reached this machine*.
 func no_filter_reason() -> String:
     if present:
         return ""

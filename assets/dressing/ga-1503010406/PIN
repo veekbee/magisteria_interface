@@ -1,0 +1,76 @@
+{
+  "_form": "The claim about THE GROUND ARC'S CITY. Same discipline as `assets/dressing/da6-compact/PIN`, whose shape this follows field for field: the four files are DATA, this is the CLAIM about them, and the check needs no JSON parser to run. The shape is `assets/terrain/tiles/PIN`'s -- `files` plus a `fetched` block -- because that is the shape tools/fetch_artefacts.py reads.",
+  "artefact": "The ground arc's city: the dressing GA-4's view draws and the slice's input is folded from",
+  "ruled_by": [
+    "decision 2129",
+    "owner ruling 2130",
+    "decision 972",
+    "decision 973",
+    "decision 2174",
+    "owner ruling 2191",
+    "§22.8.9",
+    "§23.1745"
+  ],
+  "_why_THIS_city_and_not_da6_compact": "The owner's look is on this dressing and not on `da6-compact` (owner ruling 2180, and owner ruling 2191 after the re-siting): it is the city regrown under the floor rule, so what the owner first sees is not an accounting artefact. `da6-compact` stays pinned beside it and is NOT superseded -- §25 backlog 730's fold-equality reference is its reference, and the massing check tiles cover it too, so both cities are checked.",
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing/ga-1503010406"
+  },
+  "artefact_committed_at": "06c92d252bfefc78f650f5d34b3c68b956f694ab",
+  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch that path, which is contract/PIN's definition of this field, measured here with `git log -1` for EACH of the four separately rather than for the directory: all four name `06c92d25`. ⚠ THIS IS NOT THE COMMIT THE ROADMAP'S GA-4 ENTRY NAMES FOR THIS CITY. That entry stops at `20be2440`, the regrowth under decision 2187's re-siting; these bytes are a LATER regrowth, §25 backlog 788 (1)-(3), under R-a, R-b and R-c. The manifest's own `generator_commit` is `d7a89097`, which agrees with that commit's subject, so the two readings are consistent and the newer bytes are the ones `main` carries at the dispatch base. Recorded rather than silently taken, because a pin that names the commit a reader expects instead of the commit it measured is a pin that will survive one regrowth too many.",
+  "files": {
+    "manifest.json": "80915b62f833acf163acd4db8abaf79172bd219ab345e4e51ee506aa2d6731a5",
+    "tiles.jsonl": "c8a638ef2208a5f515851bede9edcd61f6722ea5af60bb8cfde76a0a7092b4fa",
+    "features.jsonl": "eb285294254f38ecfef7b402c484144c672d7797176897a7c403198fdb073308",
+    "routes.jsonl": "90af8efdf672a19d9ece7cff8ee252bf1c84b2eb701273945d3abe185777c4b9"
+  },
+  "manifest_sha256": "sha256:80915b62f833acf163acd4db8abaf79172bd219ab345e4e51ee506aa2d6731a5",
+  "_manifest_sha256_note": "sha256 of manifest.json's BYTES, in the recorder's prefixed form -- the value §22.8.9 calls `base_dressing`, the digest a pin file names as the dressing its author looked at. It is the SAME NUMBER as the `manifest.json` row in `files` above, carried twice deliberately: `files` answers *did the transport deliver these bytes*, and this answers *which dressing does an authored pin file claim*. The duplication is `assets/dressing/da6-compact/PIN`'s and the reason is its reason.",
+  "dressing_sha256": "sha256:789e4ec379b6e36082463430ffff4c65e3f672371f026369832f56697e6b2178",
+  "_dressing_sha256_note": "THE DRESSING'S IDENTITY, AND A DIFFERENT DOMAIN FROM THE FIELD ABOVE -- which is why §23.1745 exists and why both are carried under their own names. sha256 over the four files in a FIXED ORDER -- manifest.json, tiles.jsonl, features.jsonl, routes.jsonl -- each contributing `name` + NUL + `len(bytes)` as decimal + NUL + `bytes`. COMPUTED HERE FROM THE STAGED BYTES, not copied from any simulation-repo field, and then found to equal the `dressing_sha256` that `data/dressing_massing/ga-1503010406/massing_check.json` declares. Agreeing with the recorded value afterwards is the check; it was not the source. That agreement is also what makes the massing check tiles' declaration about THIS dressing rather than some other.",
+  "_what_this_pin_deliberately_does_not_carry": "ANY STRING FROM THE MANIFEST. The manifest's free text and tokens are the simulation's to hold and not this tree's to republish (decision 973, with the manifest's prose read and reported before these bytes were staged, per 2130 Q1): so no `generated_by`, no `record.path`, no `readings`, no `generator_commit` as a field of its own, no seed, no settlement, district or plant identifiers -- this pin carries digests, byte counts and a commit, and nothing else. The 2130 Q1 read for THIS manifest found its three free-text fields BYTE-IDENTICAL to `da6-compact`'s, already reported under the same rider, so nothing new crossed. `source.path` is not an exception: it is where this pin read the bytes, which every pin in this repo declares, and not a field copied out of the artefact.",
+  "_the_manifest_cannot_cross_edited": "Stated because it bounds what 973's rider can ask for. The manifest's identity IS its bytes, so excluding a field to keep a string out of the host would produce a manifest that fails its own digest -- and the digest is the whole of the transport's check. If a field must not cross, the answer is that the dressing does not cross, not that it crosses edited.",
+  "fetched": {
+    "_what": "All four files. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive, and a clone with none of them is a working clone -- the gate is where their absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
+    "_why_fetched_is_NOT_decision_948": "MEASURED HERE: the largest is tiles.jsonl at 9,141,080 bytes, UNDER the 10,485,760-byte threshold, while the four total 11,427,070, over it. So the per-file and per-artefact readings disagree, exactly as they do for `da6-compact`, AND THIS PIN TAKES NO POSITION ON WHICH 948 MEANS -- that is not ruled and it changes nothing here. The reason these are fetched is decision 2129 on decision 973's question, which the owner answered *\"Fetched by PIN\"*, and that answer holds whatever the size.",
+    "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1503010406-v1/",
+    "total_bytes": 11427070,
+    "files": {
+      "manifest.json": {
+        "bytes": 2198612
+      },
+      "tiles.jsonl": {
+        "bytes": 9141080
+      },
+      "features.jsonl": {
+        "bytes": 11550
+      },
+      "routes.jsonl": {
+        "bytes": 75828
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how each file above is checkable against `artefact_committed_at` in a simulation checkout. `bytes` for all four, and that is a real answer rather than a default: these are the committed bytes staged unchanged, with no vendor tool, no projection and no re-encoding between the repository and the host, so byte equality is exactly the right test for every one of them.",
+    "files": {
+      "manifest.json": {
+        "upstream": "data/dressing/ga-1503010406/manifest.json",
+        "how": "bytes"
+      },
+      "tiles.jsonl": {
+        "upstream": "data/dressing/ga-1503010406/tiles.jsonl",
+        "how": "bytes"
+      },
+      "features.jsonl": {
+        "upstream": "data/dressing/ga-1503010406/features.jsonl",
+        "how": "bytes"
+      },
+      "routes.jsonl": {
+        "upstream": "data/dressing/ga-1503010406/routes.jsonl",
+        "how": "bytes"
+      }
+    },
+    "_maintained": "HAND-WRITTEN, as `assets/dressing/da6-compact/PIN`'s is. No vendor tool produced this pin, because nothing is derived: the staging step is a copy of committed bytes. If a vendor_dressing.py is ever written it takes this over, and the lesson from assets/terrain/PIN applies -- a hand-added block did not survive the first re-vendor of the contours."
+  }
+}

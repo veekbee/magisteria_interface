@@ -298,8 +298,19 @@ func _initialize() -> void:
     _run(test_a_null_available_to_never_retires_and_a_backwards_one_is_refused, "test_a_null_available_to_never_retires_and_a_backwards_one_is_refused")
     _run(test_the_offer_drops_an_unnamed_type_rather_than_naming_it, "test_the_offer_drops_an_unnamed_type_rather_than_naming_it")
     _run(test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required, "test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required")
-    # LAST ON PURPOSE: it reads what every `_run` above recorded.
     _run(test_a_forbidden_key_inside_an_era_variant_is_found, "test_a_forbidden_key_inside_an_era_variant_is_found")
+    _run(test_the_manifest_binds_the_fetched_catalogue_contract, "test_the_manifest_binds_the_fetched_catalogue_contract")
+    _run(test_the_massing_check_files_declare_the_staged_contracts_digest, "test_the_massing_check_files_declare_the_staged_contracts_digest")
+    # LAST ON PURPOSE: it reads what every `_run` above recorded.
+    #
+    # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
+    # backlog 765's array-leak test was inserted directly beneath it last
+    # window, so the note that explains why the REGISTRY CONTROL is last read
+    # as though it explained that test instead. Nothing behaved differently --
+    # the control was still registered last, which is the only thing that
+    # matters -- but a comment pointing at the wrong line is how the next
+    # person inserts a test BELOW the control and takes the control's reach
+    # away without a red gate. Moved back to the line it describes.
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -18219,11 +18230,24 @@ func test_every_test_function_is_registered_with_the_runner() -> void:
 ## Decision 2168 rules the contract: per type an `available_from` year and the
 ## admitted `damage_states`, values and never their sources. These five tests
 ## run against `tests/catalogue_contract_fixture/`, a SYNTHETIC contract, and
-## against controls authored under `user://`. **No real type name or year is in
-## this repository**, because the real contract is not emitted yet: it is the
-## humans lane's row 10, held until R-FR's launch tag. So the green here bounds
-## to "this reader agrees with `contract/catalogue_contract_schema.json`" and
-## says nothing about the emitter. See the fixture's README.
+## against controls authored under `user://`. **No real type name or year is
+## COMMITTED in this repository.** So the green here bounds to "this reader
+## agrees with `contract/catalogue_contract_schema.json`" and says nothing about
+## the emitter. See the fixture's README.
+##
+## ⚠ CORRECTED 2026-11-27: THE CLAIM STANDS AND ITS REASON DOES NOT, which is
+## why the word COMMITTED is now carrying the sentence. It used to read *"No real
+## type name or year is in this repository, because the real contract is not
+## emitted yet: it is the humans lane's row 10, held until R-FR's launch tag."*
+## The reason is false — the contract is emitted, staged and fetched (GA-4
+## item 1) — and the claim is still true, but only under the reading that
+## matters: **the real contract is in the WORKING TREE and not in the
+## REPOSITORY**, because decision 2177 (c) rules it fetched and never committed.
+## `tools/verify.sh`'s tracked-bytes guard is what holds that, and it asked git
+## rather than the filesystem. These five tests are still synthetic-only; what
+## meets the real bytes is
+## `test_the_manifest_binds_the_fetched_catalogue_contract`, which is a different
+## test with a different bound.
 const CONTRACT_FIXTURE := "res://tests/catalogue_contract_fixture/catalogue_contract.json"
 
 
@@ -18392,15 +18416,29 @@ func test_the_catalogue_itself_is_refused_in_place_of_the_contract() -> void:
 
 
 func test_an_absent_contract_filters_nothing_and_says_so() -> void:
-    """AN ABSENT CONTRACT IS NOT AN UNNAMED TYPE, AND IT IS THE STATE AT THIS
-    ROW'S BASE.
+    """AN ABSENT CONTRACT IS NOT AN UNNAMED TYPE, AND THE ABSENT CASE IS A VALID
+    CLONE RATHER THAN THE STATE OF THE WORLD.
 
-    `data/dressing/catalogue_contract.json` does not exist in the private repo
-    at `473a8c3d`: emitting it is the humans lane's row 10, held until R-FR's
-    launch tag because the file sits under `data/dressing/`, which R-FR's
-    before-dry read freezes, and its digest moves every manifest.
+    ⚠ CORRECTED 2026-11-27. This docstring used to open *"...AND IT IS THE STATE
+    AT THIS ROW'S BASE"* and then say that
+    `data/dressing/catalogue_contract.json` *"does not exist in the private repo
+    at 473a8c3d: emitting it is the humans lane's row 10, held until R-FR's
+    launch tag"*. **All of that is now false**: the contract is emitted, staged
+    on decision 972's host and fetched (GA-4 item 1). THE TEST ITSELF NEVER
+    DEPENDED ON IT — it builds absence from a synthetic `no-such-file.json` path
+    and not from the fetch path, so it tested the same thing before and after and
+    passed in the run that caught the stale prose next door. That is the
+    distinction worth keeping: a test that CONSTRUCTS the condition it is about
+    survives the world changing, and one that RELIES on the world being in that
+    condition does not. The assertion that did rely on it — presence standing in
+    for committedness, a few tests below — went red in the same run.
 
-    ⚠ SO THE BEHAVIOUR WITH NO CONTRACT IS LOAD-BEARING TODAY, AND IT IS A
+    So the reason to keep this branch has changed and the branch has not: **a
+    clone that cannot reach the host is a valid clone**, and the artefact is
+    fetched and never committed (decision 2177 (c)), so a fresh checkout has no
+    contract until the transport runs.
+
+    ⚠ THE BEHAVIOUR WITH NO CONTRACT IS THEREFORE STILL LOAD-BEARING, AND IT IS A
     CONSTRUAL. The dispatch says what to do with a type the contract does not
     name; it does not say what to do before the contract exists. Refusing every
     feature placement until a file the humans lane has not written appears would
@@ -18632,13 +18670,54 @@ func test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_req
     check(p_absent != "", "an absent file was accepted as matching a digest")
     check(p_absent.contains("not fetched"),
             "an absent file was refused as a mismatch rather than as not fetched: %s" % p_absent)
-    # THE CONTRACT IS NOT COMMITTED AT ITS FETCH PATH, which is 2177 (c)'s
-    # requirement stated as a check rather than as a promise in a comment.
-    var m_committed := "a catalogue contract is committed at %s. " % CatalogueContract.PATH
-    m_committed += "Decision 2177 (c) rules it fetched and NOT committed, because a "
-    m_committed += "second copy has no digest binding it to a dressing and is the "
-    m_committed += "copy this suite would pass against"
-    check(not FileAccess.file_exists(CatalogueContract.PATH), m_committed)
+    # ⚠ THIS BLOCK USED TO ASSERT THE CONTRACT WAS *ABSENT* FROM ITS FETCH PATH,
+    # AND THAT ASSERTION WENT RED THE FIRST TIME THE ARTEFACT WAS CORRECTLY
+    # STAGED. It read:
+    #
+    #     check(not FileAccess.file_exists(CatalogueContract.PATH), m_committed)
+    #
+    # with a message saying the contract "is committed at" that path and that
+    # decision 2177 (c) rules it fetched and not committed. THE CHECK TESTED
+    # PRESENCE AND CALLED IT COMMITTEDNESS. That proxy was safe for exactly as
+    # long as the file could never exist -- which was true when it was written
+    # in §25 backlog 765's window and stopped being true at GA-4 item 1, when
+    # the contract was staged on decision 972's host. The file is now present
+    # BECAUSE IT WAS FETCHED, which is what 2177 (c) REQUIRES, so the assertion
+    # had come to demand that the transport never ran.
+    #
+    # THE COMMENT ABOVE IT WAS WRONG IN THE SAME BREATH AS THE CHECK: it claimed
+    # to state 2177 (c)'s requirement "as a check rather than as a promise in a
+    # comment", and what it actually stated was a different proposition that
+    # happened to agree while the artefact was missing. A proxy that agrees with
+    # the thing it stands for only in the absent case is not a check of it.
+    #
+    # AND THE RUN THAT CAUGHT IT ALSO SHOWED WHERE THE REAL ANSWER LIVES: in the
+    # same gate, `tools/verify.sh`'s tracked-bytes guard printed `ok -- only the
+    # pins, READMEs and .gdignores are tracked`. The two checks disagreed, and
+    # the one that asks GIT was right. The suite cannot ask git, so it must not
+    # claim to.
+    #
+    # WHAT THIS TEST CAN HONESTLY SAY, and it is the mechanism the old assertion
+    # never actually checked: that the fixture is not sitting AT the fetch path.
+    # "A second copy that the suite would pass against" arises precisely when
+    # the synthetic fixture and the fetched artefact are the same file -- then
+    # every assertion here would be made against the real contract and the
+    # fixture's independence would be gone, silently.
+    var m_same := "the synthetic fixture IS the fetch path (%s), so every " % CONTRACT_FIXTURE
+    m_same += "assertion in this test is being made against the fetched artefact "
+    m_same += "and the fixture's independence is gone. Decision 2177 (c)'s concern "
+    m_same += "is a second copy with no digest binding it to a dressing, and this "
+    m_same += "is how one would arise"
+    check(CONTRACT_FIXTURE != CatalogueContract.PATH, m_same)
+    # THE TWO HALVES OF THE OLD CLAIM, EACH AT THE LAYER THAT CAN MAKE IT, named
+    # so that moving the statement does not lose it:
+    #   NOT COMMITTED -> `tools/verify.sh`'s tracked-bytes guard, which runs
+    #       `git ls-files` over assets/dressing and friends against an allow-list
+    #       of PIN, README.md and .gdignore, and whose control asserts that
+    #       `assets/dressing/catalogue_contract.json` is REPORTED.
+    #   DIGEST-BOUND  -> `test_the_manifest_binds_the_fetched_catalogue_contract`,
+    #       which compares the real manifest's `catalogue_contract` with the real
+    #       fetched file's bytes, with a one-byte negative control.
 
 
 func test_a_forbidden_key_inside_an_era_variant_is_found() -> void:
@@ -18684,3 +18763,228 @@ func test_a_forbidden_key_inside_an_era_variant_is_found() -> void:
             "era_variants": [{"era": "not-an-era", "from": 1100}]}
     check(CatalogueContract._mechanism_in(clean) == "",
             "a clean row of the emitted contract's shape was reported as leaking")
+
+
+func test_the_manifest_binds_the_fetched_catalogue_contract() -> void:
+    """§25 backlog 765's LAST OPEN HALF: the digest binding, against a real manifest.
+
+    WHAT WAS MISSING UNTIL NOW, stated because the gate went green without it
+    three times. `CatalogueContract.digest_problem` has existed since 765's
+    first window and was exercised only against a SYNTHETIC manifest value,
+    because no manifest in this tree carried the key: `da6-compact` is a v1
+    dressing and has no `catalogue_contract` field at all. So the binding's
+    shape was tested and the binding itself was not. GA-4 item 1 pins a v2
+    `ga-*` dressing, and this is the first test in the repository to compare a
+    REAL manifest's digest with the REAL fetched contract's bytes.
+
+    THE CONTROL COMES FIRST, AND IT CHANGES ONE BYTE OF THE FILE -- not one
+    character of the expectation. Those are different claims and only the first
+    is the one that matters: a check that notices a doctored EXPECTATION might
+    still be blind to doctored BYTES, which is the direction an artefact
+    actually goes wrong in. So a copy of the contract is written with a single
+    byte altered in the middle, its LENGTH asserted unchanged so that a size
+    check could not have caught it, and the binding is required to report it.
+    Only then is the real file asserted to bind. If the control ever stops
+    reporting, this test is worthless and says so in its own message.
+
+    THE KEY IS STILL LOOKED UP BY THE CALLER AND NEVER BY THE READER. The
+    reader takes a VALUE, for the reason its own docstring gives, and this test
+    is the one call site that knows the spelling `catalogue_contract` -- which
+    is where that knowledge was always going to land.
+    """
+    var man_path := "res://assets/dressing/ga-1503010406/manifest.json"
+    var contract_path := CatalogueContract.PATH
+    if not FileAccess.file_exists(man_path) or not FileAccess.file_exists(contract_path):
+        # SKIP, AND SAY SO. A clone that cannot reach decision 972's host is a
+        # valid clone; the REFUSAL lives in `tools/verify.sh`, which `--require`s
+        # both of these, so a gate cannot take this branch.
+        print("catalogue contract binding: SKIPPED -- manifest present: %s, contract present: %s"
+                % [FileAccess.file_exists(man_path), FileAccess.file_exists(contract_path)])
+        return
+    var parser := JSON.new()
+    var code := parser.parse(FileAccess.get_file_as_string(man_path))
+    check(code == OK, "the ground city's manifest did not parse: %s at line %d"
+            % [parser.get_error_message(), parser.get_error_line()])
+    # TYPED FROM A GUARD AND NOT STRAIGHT FROM `parser.data`. A failed parse
+    # leaves `data` null, and `var x: Dictionary = null` is a RUNTIME error the
+    # engine prints -- which `tools/verify.sh` fails on, because an engine error
+    # is never this client's own message. `check` above records the failure; it
+    # does not stop the function, so the guard has to be here. Same shape as the
+    # `JSON.parse_string` scar 765 already paid for, one layer out.
+    var man: Dictionary = parser.data if typeof(parser.data) == TYPE_DICTIONARY else {}
+    var want = man.get("catalogue_contract")
+    check(typeof(want) == TYPE_STRING,
+            "the manifest carries no `catalogue_contract` string, so this test is "
+                    + "binding nothing: typeof is %d" % typeof(want))
+
+    # ---- THE CONTROL, FIRST: one byte of the FILE, length unchanged ----
+    var bytes := FileAccess.get_file_as_bytes(contract_path)
+    check(bytes.size() > 1000,
+            "the fetched contract is %d bytes, too small to be the real one" % bytes.size())
+    var one_off := bytes.duplicate()
+    var at := int(one_off.size() / 2)
+    one_off[at] = (one_off[at] + 1) % 256
+    check(one_off.size() == bytes.size(),
+            "the control changed the file's LENGTH as well as a byte, so a size check "
+                    + "would also have caught it and the control proves less than it claims")
+    check(one_off != bytes, "the control did not actually change a byte")
+    var dir := "user://t_cc_oneoff"
+    DirAccess.make_dir_recursive_absolute(dir)
+    var tmp := dir + "/catalogue_contract.json"
+    var fh := FileAccess.open(tmp, FileAccess.WRITE)
+    check(fh != null, "the control's copy could not be written to %s" % tmp)
+    if fh == null:
+        # RETURN, because `check` records and does not halt: calling
+        # `store_buffer` on null raises an ENGINE error, and the gate fails on
+        # engine errors by design. The failure is already recorded above.
+        return
+    fh.store_buffer(one_off)
+    fh.close()
+    var control := CatalogueContract.digest_problem(tmp, want)
+    check(control != "",
+            "THE CONTROL CANNOT FAIL: one byte of the contract was changed and the "
+                    + "binding still reported no problem, so the assertion below proves nothing")
+    check(control.contains("does not match the manifest"),
+            "a one-byte change was reported, but not as a mismatch: %s" % control)
+    # PRINTED, because the dispatch asks for the control to be SHOWN and not
+    # merely asserted. One line, and it is the refusal's own words rather than a
+    # claim about them, so the gate's log carries the evidence that the binding
+    # is capable of saying no.
+    print("catalogue contract binding: the one-byte control was refused -- %s" % control)
+
+    # ---- AND THE REAL BINDING ----
+    check(CatalogueContract.digest_problem(contract_path, want) == "",
+            "the fetched catalogue contract does not bind to the ground city's manifest: %s"
+                    % CatalogueContract.digest_problem(contract_path, want))
+    check(CatalogueContract.file_digest(contract_path) == want,
+            "the file hashes to %s and the manifest names %s"
+                    % [CatalogueContract.file_digest(contract_path), str(want)])
+
+    # ---- AND THE THREE REFUSALS, so each branch is reached by something ----
+    check(CatalogueContract.digest_problem(contract_path, null).contains("carries no digest"),
+            "a missing manifest value was not refused as a missing digest")
+    check(CatalogueContract.digest_problem(contract_path, "fedef59d").contains("does not begin"),
+            "an unprefixed manifest value was not refused for its form")
+    check(CatalogueContract.digest_problem(dir + "/absent.json", want).contains("not fetched"),
+            "an absent file was not reported as unfetched")
+
+    # ---- AND THE OTHER DIGEST IN THAT MANIFEST IS A DIFFERENT NUMBER ----
+    # `catalogue` sits beside `catalogue_contract` and is the catalogue's
+    # CONTENT digest, not a file digest of anything fetched here. Asserted
+    # different because the cheapest wrong reading of heading 4.5 is that the
+    # two are the same kind of value, and a test that bound the wrong one would
+    # pass for as long as nobody looked.
+    check(str(man.get("catalogue", "")) != str(want),
+            "the manifest's `catalogue` and `catalogue_contract` are the same value, so "
+                    + "one is being read for the other")
+
+
+func test_the_massing_check_files_declare_the_staged_contracts_digest() -> void:
+    """GA-4 item 1's other half: the four massing pins are CHECKED, not just written.
+
+    A PIN NOBODY TESTS IS A CLAIM NOBODY CHECKS. Four pins landed this window
+    for artefacts no test reads yet -- the slice is item 3 -- and the transport
+    verifies a pin's digest against the bytes it fetched, which proves the pin
+    matches the HOST and says nothing about whether the four files agree with
+    each other. This is that second question: every `massing_check.json`
+    carries a `contract_sha256`, and all three must equal the digest of the
+    `massing_contract.json` actually sitting in this tree. A check file
+    re-staged without its contract, or a contract bumped to version 4 without
+    its check files, goes red here rather than looking like a defect in the
+    slice three windows from now.
+
+    IT READS THE VERSION AND DOES NOT PIN IT. `version` is asserted to be an
+    integer and at least 3; it is NOT asserted to equal 3, because §25 backlog
+    793 raises it to 4 and a test naming the number would then have to be
+    edited in the same breath as the artefact it checks -- which is how a
+    guard comes to be adjusted rather than consulted. The agreement between
+    the four files is the invariant; the version number is not.
+
+    NOTHING FROM THESE FILES IS QUOTED. 56% of the massing contract is design
+    prose naming simulation-repo paths, so this test reads digests, a count and
+    an integer, and no text at all.
+    """
+    var contract_path := "res://assets/dressing_massing/massing_contract.json"
+    var checks := {
+        "ga-1503010406": "res://assets/dressing_massing/ga-1503010406/massing_check.json",
+        "ga-1504000507": "res://assets/dressing_massing/ga-1504000507/massing_check.json",
+        "da6-compact": "res://assets/dressing_massing/da6-compact/massing_check.json",
+    }
+    # A PackedStringArray AND NOT AN Array[String], because `String.join` takes
+    # a PackedStringArray and relying on a coercion between the two is a thing
+    # to find out at gate time rather than here.
+    var absent := PackedStringArray()
+    if not FileAccess.file_exists(contract_path):
+        absent.append("the contract")
+    for id in checks:
+        if not FileAccess.file_exists(str(checks[id])):
+            absent.append(str(id))
+    if not absent.is_empty():
+        # SKIP, AND SAY SO -- the refusal is `tools/verify.sh`'s `--require`.
+        print("massing contract binding: SKIPPED -- absent: %s" % ", ".join(absent))
+        return
+    var contract_digest := CatalogueContract.file_digest(contract_path)
+    check(contract_digest.begins_with(CatalogueContract.DIGEST_PREFIX),
+            "the staged massing contract hashed to %s, which is not the prefixed form"
+                    % contract_digest)
+
+    var parser := JSON.new()
+    var code := parser.parse(FileAccess.get_file_as_string(contract_path))
+    check(code == OK, "the massing contract did not parse: %s at line %d"
+            % [parser.get_error_message(), parser.get_error_line()])
+    var contract: Dictionary = parser.data if typeof(parser.data) == TYPE_DICTIONARY else {}
+    check(typeof(contract.get("version")) == TYPE_FLOAT
+                    or typeof(contract.get("version")) == TYPE_INT,
+            "the massing contract's `version` is not a number")
+    check(int(contract.get("version", 0)) >= 3,
+            "the massing contract reads version %d, below the 3 this tree was pinned at"
+                    % int(contract.get("version", 0)))
+
+    var seen := 0
+    for id in checks:
+        var p := str(checks[id])
+        var cp := JSON.new()
+        var cc := cp.parse(FileAccess.get_file_as_string(p))
+        check(cc == OK, "%s's check file did not parse: %s at line %d"
+                % [str(id), cp.get_error_message(), cp.get_error_line()])
+        var doc: Dictionary = cp.data if typeof(cp.data) == TYPE_DICTIONARY else {}
+        check(str(doc.get("dressing_id", "")) == str(id),
+                "the check file under %s declares dressing_id %s, so the files are crossed"
+                        % [str(id), str(doc.get("dressing_id", ""))])
+        check(str(doc.get("contract_sha256", "")) == contract_digest,
+                "%s's check tiles were generated against %s, but the contract in this tree "
+                        % [str(id), str(doc.get("contract_sha256", ""))]
+                        + "hashes to %s" % contract_digest)
+        var tiles = doc.get("tiles")
+        check(typeof(tiles) == TYPE_ARRAY and (tiles as Array).size() > 0,
+                "%s's check file carries no tiles" % str(id))
+        seen += 1
+    check(seen == 3,
+            "the test bound %d check files, not the three this tree pins -- a loop that "
+                    % seen + "visited fewer would otherwise pass")
+
+    # AND THE da6 CHECK TILES ARE ABOUT THE da6 WHOSE BYTES ARE IN THIS TREE.
+    # The one of the three whose dressing is fetched here, so the only one where
+    # this is checkable at all. It compares against `computed_dressing_sha256`
+    # -- the identity recomputed from the four files on disk -- and NOT against
+    # the pin's `pinned_dressing_sha256`, deliberately: the pin is a claim and
+    # the bytes are the fact, and `DressingLoad` already asserts the two agree
+    # elsewhere. Comparing the oracle's declaration against the bytes means this
+    # check does not inherit a wrong pin.
+    #
+    # The other two are recorded in their pins and not asserted here:
+    # ga-1504000507 has no dressing in this tree at all, and ga-1503010406's
+    # loader is item 2's, because `DressingLoad.DIR` is still hard-coded to
+    # da6-compact at this commit.
+    var dres := DressingLoad.load_from()
+    if not dres.is_present():
+        print("massing/dressing cross-check: SKIPPED -- %s" % dres.why_absent)
+    else:
+        var dp := JSON.new()
+        check(dp.parse(FileAccess.get_file_as_string(str(checks["da6-compact"]))) == OK,
+                "the da6 check file did not parse on the second read")
+        var d6: Dictionary = dp.data if typeof(dp.data) == TYPE_DICTIONARY else {}
+        check(str(d6.get("dressing_sha256", "")) == dres.computed_dressing_sha256,
+                "the da6 check tiles declare dressing %s, and the four files in this tree "
+                        % str(d6.get("dressing_sha256", ""))
+                        + "compute to %s" % dres.computed_dressing_sha256)

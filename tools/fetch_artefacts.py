@@ -62,14 +62,36 @@ PINS = ("contract/PIN", "assets/fixture/PIN", "assets/terrain/PIN",
         "assets/contours/PIN", "assets/detail/PIN",
         "assets/dressing/PIN",
         "assets/dressing/da6-compact/PIN",
+        "assets/dressing/ga-1503010406/PIN",
+        "assets/dressing_massing/PIN",
+        "assets/dressing_massing/ga-1503010406/PIN",
+        "assets/dressing_massing/ga-1504000507/PIN",
+        "assets/dressing_massing/da6-compact/PIN",
         "assets/dressing_renders/da6-compact/PIN", "assets/dressing_pins/PIN")
 #: `assets/dressing/PIN` IS THE CATALOGUE CONTRACT'S, one level above the
 #: per-dressing directories because one contract serves every dressing (§25
-#: backlog 765, decision 2177). It is listed here while it still fetches
-#: NOTHING: the file is not emitted at this base, so the pin carries no `files`
-#: row and no `fetched` block, exactly as `assets/detail/PIN` does. Listing it
-#: before it can fetch is the whole lesson of the paragraph below -- a pin
-#: nobody listed is a pin whose first `fetched` block goes unnoticed.
+#: backlog 765, decision 2177).
+#:
+#: ⚠ IT FETCHES SOMETHING NOW, AND THE SENTENCE HERE USED TO SAY IT DID NOT.
+#: It read: *"It is listed here while it still fetches NOTHING: the file is not
+#: emitted at this base, so the pin carries no `files` row and no `fetched`
+#: block, exactly as `assets/detail/PIN` does."* That stopped being true at
+#: GA-4 item 1, when the contract was staged and the pin gained its row. The
+#: correction is left visible rather than deleted, because the paragraph below
+#: predicted exactly this moment -- *the day a `fetched` block is added to a
+#: pin nobody listed is the day an artefact goes missing in silence* -- and
+#: this is the day arriving without incident, in a pin that was listed early
+#: for that reason. That is the whole return on having listed it.
+#:
+#: `assets/dressing_massing/PIN` IS THE MASSING CONTRACT'S, on the same footing
+#: and one level above its own per-dressing directories, which hold the check
+#: tiles that judge the slice. The three check pins are SEPARATE from the three
+#: dressings' pins on purpose: a reference that can travel with the thing it
+#: checks is a control that cannot fail, which is why `dressing_renders` is a
+#: separate pin from `dressing` and why these are separate too. Note that
+#: `assets/dressing_massing/ga-1504000507/PIN` has NO dressing pinned beside it
+#: anywhere in this tree -- its check tiles are self-contained, so the slice can
+#: be exercised against them, and a whole-city derivation cannot.
 #: `assets/detail/PIN` WAS MISSING FROM THE TUPLE UNTIL `unlisted_pins` BELOW
 #: WENT LOOKING. It declares no `fetched` block -- its three files are
 #: committed -- so it yields no rows and its absence changed nothing that ran.

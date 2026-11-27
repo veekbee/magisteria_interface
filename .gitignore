@@ -141,3 +141,53 @@ assets/fixture/fixture_client.bin
 /assets/dressing_pins/**
 !/assets/dressing_pins/PIN
 !/assets/dressing_pins/.gdignore
+
+# ---- GA-4: the ground arc's city, and the massing slice's artefacts ----
+
+# THE GROUND ARC'S CITY: the dressing the owner's look is on (owner ruling 2180,
+# and owner ruling 2191 after the re-siting), fetched and never committed on
+# exactly the footing `da6-compact` is -- decision 973's question, answered
+# "Fetched by PIN", and not decision 948's size line. The sizes here happen to
+# straddle that line and it changes nothing: the largest is tiles.jsonl at
+# 9,141,080 bytes, UNDER the 10,485,760-byte threshold, while the four total
+# 11,427,070, over it. Both readings were measured; neither is the reason.
+#
+# SAME LEVEL RULE as every block above: the pattern ends at the directory that
+# HOLDS the files, because git cannot re-include a file whose parent directory
+# is excluded, and `/assets/dressing/**` would take this pin, `da6-compact`'s
+# and `assets/dressing/PIN` with it.
+/assets/dressing/ga-1503010406/**
+!/assets/dressing/ga-1503010406/PIN
+!/assets/dressing/ga-1503010406/.gdignore
+
+# THE MASSING SLICE'S CONTRACT: fetched, never committed, decision 973 again
+# and not 948 -- at 36,921 bytes it is 280 times under the threshold. A second
+# copy in this tree would be the copy the suite passed against while the real
+# contract moved, which is the control-that-cannot-fail defect, and here it
+# would carry something extra: 56% of this file is design-note prose naming
+# seven simulation-repo paths, so a committed copy would import that prose and
+# those paths in one step.
+#
+# THE PATTERN NAMES THE FILE AND NOT THE DIRECTORY, for `assets/dressing/`'s
+# reason exactly: `assets/dressing_massing/` is not a directory of fetched
+# bytes, it HOLDS the per-dressing check directories and their pins, so
+# `/assets/dressing_massing/**` would take all four pins with it. One file is
+# ignored here because one file is fetched here.
+/assets/dressing_massing/massing_contract.json
+
+# THE MASSING CHECK TILES, one directory per dressing: the reference's own
+# declaration of what the slice must produce. Fetched and never committed, and
+# for these the usual reason is sharper than usual -- THIS IS THE ORACLE. A
+# committed copy of an oracle is the copy the suite passes against while the
+# reference moves, and a reference able to travel with the thing it checks is a
+# control that cannot fail. That is why `assets/dressing_renders/` is a separate
+# pin from the dressing's, and it is why each of these is separate too.
+/assets/dressing_massing/ga-1503010406/**
+!/assets/dressing_massing/ga-1503010406/PIN
+!/assets/dressing_massing/ga-1503010406/.gdignore
+/assets/dressing_massing/ga-1504000507/**
+!/assets/dressing_massing/ga-1504000507/PIN
+!/assets/dressing_massing/ga-1504000507/.gdignore
+/assets/dressing_massing/da6-compact/**
+!/assets/dressing_massing/da6-compact/PIN
+!/assets/dressing_massing/da6-compact/.gdignore

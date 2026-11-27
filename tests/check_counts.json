@@ -179,6 +179,8 @@
     "test_the_inspector_builds_from_a_document": 1,
     "test_the_instrument_repeats_and_recovers_a_known_exponent": 20,
     "test_the_layers_ride_the_pyramids_own_grid": 32,
+    "test_the_manifest_binds_the_fetched_catalogue_contract": 14,
+    "test_the_massing_check_files_declare_the_staged_contracts_digest": 19,
     "test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing": 11,
     "test_the_mock_earns_a_rung_and_its_boundary_is_cell_shaped": 11,
     "test_the_motion_metrics_and_which_of_them_detects_popping": 11,

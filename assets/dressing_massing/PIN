@@ -1,0 +1,50 @@
+{
+  "_form": "The claim about THE MASSING SLICE'S CONTRACT -- one file serving every dressing, which is why it sits here and not under a dressing's own directory, exactly as `assets/dressing/PIN` does for the catalogue contract. The file is DATA, this is the CLAIM about it, and the check needs no JSON parser to run.",
+  "artefact": "The massing slice's contract: the integer function of one tile's input and its four neighbours' that this client reimplements",
+  "ruled_by": [
+    "decision 2165",
+    "decision 2166",
+    "decision 2176",
+    "decision 2217",
+    "decision 972",
+    "decision 973",
+    "§25 backlog 789",
+    "§25 backlog 792"
+  ],
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing_massing/massing_contract.json"
+  },
+  "artefact_committed_at": "e8b3cd5a9ca024193f78fe6e019c736c07b7e91b",
+  "_artefact_committed_at_note": "The last commit to touch that path, measured rather than assumed: it is the commit that landed §25 backlogs 789 and 792 (3)-(4) and raised the contract to version 3. The same commit touched all three `massing_check.json` files, which is why the three pins beside this one name it too -- the contract and its check tiles move together by construction, and `contract_sha256` inside each check file is what enforces that.",
+  "version": 3,
+  "_version_is_RECORDED_not_asserted": "The file's own `version` field reads 3, read here from the staged bytes. ⚠ IT IS GOING TO 4: §25 backlog 793 enters `ground.taper_m` and `ground.kerb_m` in the register and publishes them. Decision 2170 gave both numbers and owner ruling 2172 accepted them, but neither was ever registered or published, which is a magisteria defect and not a design question. When 793 lands, this pin is re-staged and re-pinned at version 4 and `host_base` moves to a `-v4` directory. THE VERSION IS IN THE HOST PATH FOR EXACTLY THAT REASON: the bump is then a staging step plus a one-field edit, which is the property decision 948 rules and decision 972 was written to keep. ⚠ THE TWO VALUES WERE WRITTEN OUT HERE AND HAVE BEEN REMOVED, and the removal is recorded rather than done quietly, because it is the mistake this lane had just refused to make. The first draft of this entry carried both numbers in parentheses. They had reached me in a manager's message, and a peer's message is not a published artefact any more than design prose is -- which is the exact ground on which this lane declined to hard-code the kerb bound for item 4 in the same hour. Naming the FIELDS is reporting what is owed; naming their VALUES would have put two unpublished numbers in the public tree and given the suite a second source to pass against. They arrive when the version 4 contract is staged and are measured from those bytes.",
+  "_version_4_BREAKS_AN_ASSUMPTION_THIS_TREE_HAS_NOT_WRITTEN_DOWN": "⚠ EVERY CONSTANT IN VERSION 3 IS AN INTEGER, AND VERSION 4's WILL NOT ALL BE. §25 backlog 793 publishes `ground.kerb_m` under decision 2170's name as a NON-INTEGER -- the contract's first. Recorded here, ahead of the artefact, because the slice's whole discipline is that no float enters it (decision 2165: `h48 % n` and integer comparisons only, which is what *bitwise* means in this contract), so a reader written against version 3 could reasonably coerce every constant to an integer and would then read the kerb bound as 0 without erroring. That is a silent wrong answer in the one direction this contract's own shape encourages. THE VALUE IS DELIBERATELY NOT WRITTEN HERE. It is not published at this base -- it exists in design prose and in a peer's message, and neither is an artefact this tree may read a number from. It arrives when the version 4 contract is staged, and it is measured from those bytes then. What is recorded now is the SHAPE of the trap and not its value. WHERE THE DISTINCTION LIVES IN THE ARTEFACT: version 4's construal line says which constants the slice reads and which are published for the surface and the gate instead. So the integer discipline is not abandoned -- it is scoped to the slice's own constants, and the surface's and the gate's are a separate set that may carry decimals. A reader that applies one rule to all of them is wrong whichever rule it picks.",
+  "files": {
+    "massing_contract.json": "f794bbfd02b99be795abe11b4feb2493a1f911992d7d42cb9d7687bacf4efed5"
+  },
+  "_the_digest_IS_CROSS_CHECKED_THREE_WAYS": "All three staged `massing_check.json` files declare a `contract_sha256`, and all three equal this row -- measured here from the staged bytes, not copied from any of them. So a contract and a check file that drifted apart cannot both be pinned here silently: the agreement is what makes each check file a declaration about THIS contract.",
+  "_what_this_pin_deliberately_does_not_carry": "ANY OF THE CONTRACT'S OWN TEXT, AND THIS ONE IS NOT A FORMALITY. ⚠ 20,561 OF THIS FILE'S 36,921 BYTES -- 56% -- ARE DESIGN-NOTE PROSE, carried verbatim under its `algorithm` key, and they name seven simulation-repo paths including three design notes. The file is fetched and never committed, so none of that reaches this tree; but it means a committed fixture cut from this contract would import the prose AND the paths in one step. So: no constants, no labels, no algorithm text, no seat-case values and no paths are copied out of it into this pin, into a committed fixture, or into any committed comment. §25 backlog 765's pattern is the one to follow -- a SYNTHETIC fixture is committed and the real artefact is fetched.",
+  "fetched": {
+    "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone; the GATE is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
+    "_why_fetched_is_NOT_decision_948": "AT 36,921 BYTES IT IS TWO HUNDRED AND EIGHTY TIMES UNDER 948's LINE. The reason is decision 973's question and not 948's threshold: this is a simulation artefact's content, and a committed second copy would be the copy this suite passed against while the real contract moved. That is the control-that-cannot-fail defect, and it is the same reason the catalogue contract beside it is fetched.",
+    "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-contract-v3/",
+    "total_bytes": 36921,
+    "files": {
+      "massing_contract.json": {
+        "bytes": 36921
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how the file above is checkable against `artefact_committed_at` in a simulation checkout: `bytes`, and that is a real answer rather than a default -- these are the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between.",
+    "files": {
+      "massing_contract.json": {
+        "upstream": "data/dressing_massing/massing_contract.json",
+        "how": "bytes"
+      }
+    },
+    "_maintained": "HAND-WRITTEN. Nothing is derived, because staging is a copy of committed bytes."
+  }
+}

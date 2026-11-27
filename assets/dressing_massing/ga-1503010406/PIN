@@ -1,0 +1,53 @@
+{
+  "_form": "The claim about ONE DRESSING'S MASSING CHECK TILES -- the reference's declaration of what the slice must produce, per dressing, which is why it sits under the dressing's own name while the contract's pin sits one level up. The file is DATA, this is the CLAIM about it, and the check needs no JSON parser to run.",
+  "artefact": "The massing check tiles for ga-1503010406: the reference's own output per chosen tile, which this client's slice is compared against",
+  "ruled_by": [
+    "decision 2165",
+    "decision 2166",
+    "decision 2176",
+    "decision 2217",
+    "decision 972",
+    "decision 973",
+    "§25 backlog 789",
+    "§25 backlog 792"
+  ],
+  "_what_a_check_FILE_is_for": "It is the oracle and it is deliberately not a digest comparison: each entry carries its input VERBATIM and its full output, so a client mismatch is a DIFF of the entry's `out` and not merely a red digest. The tiles are chosen by a rule and never by hand -- per year, per occupied cell, the tiles of least hash, plus one tile of every catalogue type placed -- so a cell the fold newly occupies is checked without anyone remembering to add it. This pin carries none of that rule's text.",
+  "source": {
+    "repo": "git@github.com:veekbee/magisteria.git",
+    "path": "data/dressing_massing/ga-1503010406/massing_check.json"
+  },
+  "artefact_committed_at": "e8b3cd5a9ca024193f78fe6e019c736c07b7e91b",
+  "_artefact_committed_at_note": "The last commit to touch that path, measured rather than assumed. It is the same commit that landed the contract these tiles were generated with, which is the property `contract_sha256` inside the file enforces: the check tiles and the contract move together.",
+  "files": {
+    "massing_check.json": "1a75a0e7d67475156327ada83290d939f82691d3e8d310e415b6055da9abdf12"
+  },
+  "n_tiles": 544,
+  "_n_tiles_is_a_COUNT_and_not_a_threshold": "Recorded so that a suite reading this file can assert it read every entry rather than some of them. A test that silently iterated a truncated list would otherwise pass, which is the absence-read-as-a-pass shape this repo keeps meeting. It is NOT a bound on anything: the rule picks the tiles and the count is whatever the rule produced.",
+  "declares_dressing_sha256": "sha256:789e4ec379b6e36082463430ffff4c65e3f672371f026369832f56697e6b2178",
+  "_declares_dressing_sha256_note": "`assets/dressing/ga-1503010406/PIN` pins that dressing in this tree, and its `dressing_sha256` -- computed there from the staged bytes rather than copied -- EQUALS the value this check file declares. So these check tiles are known to be about the city this repo actually fetches, and the whole-city derivation condition 3 needs can be run against it.",
+  "declares_contract_sha256": "sha256:f794bbfd02b99be795abe11b4feb2493a1f911992d7d42cb9d7687bacf4efed5",
+  "_declares_contract_sha256_note": "Read from this check file and found EQUAL to the `massing_contract.json` row in `assets/dressing_massing/PIN`, which was measured from the staged bytes. That equality is what makes this file a declaration about the contract this tree fetches rather than about some other version of it -- and when §25 backlog 793 raises the contract to version 4, this is the field that will go red first if a check file is re-staged without its contract or the other way round.",
+  "_what_this_pin_deliberately_does_not_carry": "NO TILE, NO INPUT AND NO OUTPUT VALUE from the file -- no coordinates, no lot rectangles, no heights, no type names, no years. Those are the reference's own values and they are the oracle; a pin that listed any of them would be a second source of the same numbers, and the one the client's tests would pass against. Digests, a count and a commit, and nothing else.",
+  "fetched": {
+    "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone; the GATE is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
+    "_why_fetched_is_NOT_decision_948": "AT 1486686 BYTES IT IS UNDER 948's LINE. The reason is decision 973's question and not 948's threshold: it is a simulation artefact's content, and -- more sharply than for most -- a committed copy of an ORACLE is the copy the suite would pass against while the reference moved. A reference able to travel with the thing it checks is a control that cannot fail, which is why `assets/dressing_renders/da6-compact/PIN` is a separate pin from the dressing's and why this one is separate too.",
+    "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-check-ga-1503010406-v3/",
+    "total_bytes": 1486686,
+    "files": {
+      "massing_check.json": {
+        "bytes": 1486686
+      }
+    }
+  },
+  "cross_repo": {
+    "_what": "how the file above is checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between.",
+    "files": {
+      "massing_check.json": {
+        "upstream": "data/dressing_massing/ga-1503010406/massing_check.json",
+        "how": "bytes"
+      }
+    },
+    "_maintained": "HAND-WRITTEN. Nothing is derived, because staging is a copy of committed bytes."
+  }
+}

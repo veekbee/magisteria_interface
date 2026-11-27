@@ -146,11 +146,57 @@ var _session_pins: Array = []
 ## ⚠ AN ABSENT CONTRACT IS NOT A REFUSAL, UNLIKE EVERY OTHER LOAD IN `_ready`.
 ## The dressing, the centres, the pin file and the palette are all refusals
 ## because a city drawn without them would be a wrong city. This file is
-## different: it narrows an offer. Not emitted yet, so refusing the view on it
-## would shut the explorer for a file the humans lane has not written (its row
-## 10, held until R-FR's launch tag). The offer therefore stays as §25 backlog
-## 755 left it -- unfiltered -- and the view SAYS SO IN WORDS. See
-## `CatalogueContract.no_filter_reason`.
+## different: it narrows an offer. Refusing the view on it would shut the
+## explorer for a reader whose clone has not fetched it. The offer therefore
+## stays as §25 backlog 755 left it -- unfiltered -- and the view SAYS SO IN
+## WORDS. See `CatalogueContract.no_filter_reason`.
+##
+## ⚠⚠ THIS FIELD'S BEHAVIOUR CHANGED AT GA-4 ITEM 1 AND NO CHECK COVERS THE
+## CHANGE. READ THIS BEFORE TRUSTING THE EXPLORER'S OFFER.
+##
+## The comment above used to say the contract was *"not emitted yet ... (its row
+## 10, held until R-FR's launch tag)"*, and the filter had therefore NEVER RUN in
+## a real session: every explorer run to date took the absent branch and offered
+## every observed type unfiltered. The contract is now emitted, staged and
+## fetched, so `CatalogueContract.load_from()` at `_ready` -- the ONLY call of
+## this class anywhere that uses the DEFAULT path, every test passing an explicit
+## fixture -- now returns a present contract of 46 real types, and the year
+## filter is live in the owner's play session for the first time.
+##
+## **AND `tools/verify.sh` CANNOT BUILD THIS VIEW, SO NOTHING IN THE GATE
+## EXERCISES THAT.**
+##
+## ⚠ THAT FACT HAS NO OPEN ROW, AND THIS COMMENT CITED ONE THAT DOES NOT EXIST.
+## It read *"(§25 backlog 766)"* as though 766 were the open row carrying the
+## gap. Checked in the register at the dispatch base: **§25 backlog 766 is
+## STRUCK — `~~766~~`, "BUILT and closed" at the 2026-11-20 merge — and its
+## subject is `SessionRead.open_dir` refusing an unstepped play session.** What
+## 766 really gives is two LESSONS, both still worth citing and neither an open
+## row: it moved the span rule out into `SessionRead.slider_span()` *"so the
+## client's gate can assert it"*, which is the precedent for putting a rule where
+## the gate can reach it; and its first green was VOID because three new tests
+## were never registered, which is why
+## `test_every_test_function_is_registered_with_the_runner` exists. **The claim
+## that the gate cannot build this view is THIS LANE'S OWN MEASUREMENT and is
+## filed nowhere.** The manager is filing a candidate row for it; when that
+## number lands, this comment and the other two citations in this tree
+## (`explorer_view.gd`'s header and `catalogue_contract.gd`'s) re-point to
+## "766's lesson" plus the new number.
+##
+## The rules themselves are covered: they live in
+## `CatalogueContract` precisely so the gate can reach them, and they are green
+## against the fixture, the synthetic controls and -- since item 1 -- the real
+## manifest's digest binding. What is NOT covered is this wiring: that the offer
+## the owner sees is the filtered one, that `no_filter_reason` stops being
+## printed when a contract arrives, and that `_types_unnamed` is populated from a
+## real 46-type contract rather than from an empty one.
+##
+## `tools/explorer.sh` runs straight from the working tree, so this is a LIVE
+## DELIVERY SURFACE and the change reaches the owner on the next launch without
+## passing a check. Stated here rather than discovered there. The owner's look is
+## not this window's to take (GA-4's `Retires`), so the first real exercise of
+## this path is a person's step, and it should be watched for: a type absent from
+## the offer that used to appear is the filter working, not a regression.
 var _contract: CatalogueContract = null
 
 ## The observed feature types the contract does not name, collected rather than
