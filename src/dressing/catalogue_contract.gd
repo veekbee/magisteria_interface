@@ -176,11 +176,37 @@ static func load_from(path: String = PATH) -> CatalogueContract:
                 mb += "available in %d." % int(row["available_from"])
                 c.problem = mb
                 return c
+        # `class` AND `footprint_m` ARE READ FROM GA-4 ITEM 2 ONWARDS, and the
+        # schema's "Declared, not yet read" for both is now out of date. The
+        # seat needs the footprint's `w_m`/`l_m` to size a feature's rectangle,
+        # and decision 2217's clause turns on whether the feature's CLASS is
+        # `transport`. Both are carried AS THEY ARRIVE and neither is
+        # interpreted here: this reader's job is to hand up values, and what a
+        # class or a shape MEANS belongs to `MassingFold`.
+        #
+        # OPTIONAL, AND THE TYPE IS CHECKED WHILE THE CONTENT IS NOT. A
+        # contract that omits either is read rather than refused, because this
+        # reader also serves the year filter, which needs neither; a `class`
+        # that is not a string or a `footprint_m` that is not an object is
+        # refused by name, for `available_to`'s reason -- a wrong-typed value
+        # compares as garbage instead of failing. No shape name and no class
+        # name is required to be anything in particular, which is what lets the
+        # synthetic fixture carry `not-a-class` and still exercise this path.
+        var cls = row.get("class", "")
+        if typeof(cls) != TYPE_STRING:
+            c.problem = "type %s carries a `class` that is not a string." % name
+            return c
+        var foot = row.get("footprint_m", {})
+        if typeof(foot) != TYPE_DICTIONARY:
+            c.problem = "type %s carries a `footprint_m` that is not an object." % name
+            return c
         c.types[name] = {
             "available_from": int(row["available_from"]),
             "available_to": to_i,
             "damage_states": (row["damage_states"] as Array).duplicate(),
             "era_variants": (variants as Array).duplicate(),
+            "class": str(cls),
+            "footprint_m": (foot as Dictionary).duplicate(),
         }
     if c.types.is_empty():
         c.problem = "catalogue_contract.json names no types at all."
@@ -233,6 +259,33 @@ static func _mechanism_in_value(v) -> String:
 
 
 ## Does the contract name this type at all?
+## The type's class as the contract spells it, or "" when unnamed or unread.
+##
+## NOT INTERPRETED HERE. Decision 2217's clause turns on `transport`, and that
+## comparison belongs where the clause is implemented -- a reader that knew
+## which class was special would be a second place for the clause to live, and
+## the two would drift. This hands up the string.
+func class_of(t: String) -> String:
+    if not types.has(t):
+        return ""
+    return str((types[t] as Dictionary).get("class", ""))
+
+
+## The type's footprint object as the contract gives it, or {} when unnamed.
+##
+## ⚠ FOUR OF THE 46 REAL TYPES CARRY `shape: "edge"` AND NO `l_m` AT ALL -- a
+## route class is a width with no length -- so a caller that reads `l_m`
+## unguarded gets a null and sizes a rectangle from it. Measured on the emitted
+## contract: 42 `area` with `w_m` and `l_m`, 4 `edge` with `w_m` only. The
+## caller's business, not this reader's, which is why the dictionary is handed
+## up whole rather than split into two typed accessors that would both have to
+## lie about the edge case.
+func footprint_of(t: String) -> Dictionary:
+    if not types.has(t):
+        return {}
+    return (types[t] as Dictionary).get("footprint_m", {})
+
+
 func names(t: String) -> bool:
     return types.has(t)
 
@@ -499,9 +552,18 @@ static func digest_problem(path: String, manifest_value) -> String:
 ## The types offerable for a pin dated `year`, out of those observed.
 ##
 ## ⚠ THE RULE LIVES HERE AND NOT IN THE VIEW, WHICH IS THE WHOLE REASON THIS
-## CLASS EXISTS. `tools/verify.sh` cannot build `ExplorerView` -- §25 backlog
-## 766's lesson -- so a filter written as a view method is a rule no gate can
-## reach. Decision 2177 (a) and (b) both land in the offer, so both come here and
+## CLASS EXISTS. `tools/verify.sh` cannot build `ExplorerView`, so a filter
+## written as a view method is a rule no gate can reach.
+##
+## TWO NUMBERS, AND THEY ARE NOT THE SAME NUMBER. **§25 backlog 766's LESSON**
+## is the precedent for moving a rule out to where the gate can assert it -- it
+## did exactly that with the slider's span -- and 766 itself is STRUCK, built and
+## closed, its subject an unstepped play session. **§25 backlog 795 is the gap**:
+## *the explorer's wiring is unreachable from the client's gate*, filed at the
+## §25 backlog 793 merge from this lane's own measurement, OPEN, and marked a
+## candidate that is NOT DISPATCHED -- so it is not work to start. This comment
+## cited 766 alone until 795 existed, which read as though the closed row carried
+## the gap. Decision 2177 (a) and (b) both land in the offer, so both come here and
 ## the view keeps only the wiring: which year to ask about, and what to draw.
 ##
 ## WITH NO CONTRACT, EVERYTHING OBSERVED IS OFFERED. That is this lane's

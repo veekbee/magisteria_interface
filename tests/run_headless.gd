@@ -301,6 +301,14 @@ func _initialize() -> void:
     _run(test_a_forbidden_key_inside_an_era_variant_is_found, "test_a_forbidden_key_inside_an_era_variant_is_found")
     _run(test_the_manifest_binds_the_fetched_catalogue_contract, "test_the_manifest_binds_the_fetched_catalogue_contract")
     _run(test_the_massing_check_files_declare_the_staged_contracts_digest, "test_the_massing_check_files_declare_the_staged_contracts_digest")
+    # GA-4 ITEM 2's SIX.
+    _run(test_the_massing_partition_accounts_for_every_contract_input_field, "test_the_massing_partition_accounts_for_every_contract_input_field")
+    _run(test_the_seat_reproduces_the_contracts_three_seat_cases, "test_the_seat_reproduces_the_contracts_three_seat_cases")
+    _run(test_the_four_unexercised_massing_fields_are_constant_in_the_oracle, "test_the_four_unexercised_massing_fields_are_constant_in_the_oracle")
+    _run(test_the_massing_folds_route_facts_agree_with_the_check_tiles, "test_the_massing_folds_route_facts_agree_with_the_check_tiles")
+    _run(test_the_massing_folds_born_agrees_with_the_check_tiles, "test_the_massing_folds_born_agrees_with_the_check_tiles")
+    _run(test_the_dressing_loader_is_not_hard_coded_to_one_city, "test_the_dressing_loader_is_not_hard_coded_to_one_city")
+    _run(test_the_numeric_comparator_refuses_a_real_difference, "test_the_numeric_comparator_refuses_a_real_difference")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -405,6 +413,33 @@ func _artefacts_seen() -> Dictionary:
         # same reason the reference has one: three pins, three artefacts, and
         # "the dressing is here but the pins are not" has to be sayable.
         "pins": _pin_first_file_present("res://assets/dressing_pins/"),
+        # ---- GA-4's SIX, ADDED AT ITEM 2 ----
+        #
+        # ⚠ THEY WERE MISSING FROM THIS DICTIONARY FOR THE WHOLE OF ITEM 1, and
+        # the gap was mine: item 1 landed five new pins and this guard still
+        # described six artefacts. Nothing went wrong, because a run without the
+        # new bytes makes the new tests SKIP and that shows as FALLEN counts --
+        # but a fall reads as a regression and an incomparable pin reads as what
+        # it is, and the whole purpose of this dictionary is to tell those two
+        # apart. Found while reading the counts file during item 1's gate and
+        # deliberately not fixed mid-run; the manager took it into item 2.
+        #
+        # ONE ROW PER PIN, not one row for "GA-4", for the reason `reference` and
+        # `pins` are separate from `dressing`: each is its own pin and its own
+        # artefact, and "the city is here but the massing check tiles are not"
+        # has to be a state this pin can express rather than one it averages
+        # away. Six rows because item 1 left six fetching pins -- the five new
+        # ones and `assets/dressing/PIN`, which had carried no `fetched` block
+        # at all until then.
+        "catalogue_contract": FileAccess.file_exists(CatalogueContract.PATH),
+        "ground_city": _pin_first_file_present("res://assets/dressing/ga-1503010406/"),
+        "massing_contract": _pin_first_file_present("res://assets/dressing_massing/"),
+        "massing_check_ground_city":
+                _pin_first_file_present("res://assets/dressing_massing/ga-1503010406/"),
+        "massing_check_second_city":
+                _pin_first_file_present("res://assets/dressing_massing/ga-1504000507/"),
+        "massing_check_da6":
+                _pin_first_file_present("res://assets/dressing_massing/da6-compact/"),
     }
 
 
@@ -18581,7 +18616,8 @@ func test_a_null_available_to_never_retires_and_a_backwards_one_is_refused() -> 
 ## ⚠ WHAT IS NOT COVERED HERE, STATED SO THE GREEN IS NOT READ AS MORE THAN IT
 ## IS. 2177 (a) also requires the feature to be DRAWN as its recorded tiles with
 ## the type's string on it. That is `ExplorerView._draw`, which
-## `tools/verify.sh` cannot build (§25 backlog 766), so **the label on the map is
+## `tools/verify.sh` cannot build (§25 backlog 795; 766 is struck and carries
+## only the lesson), so **the label on the map is
 ## covered by no check in this suite** and was verified by reading the draw path.
 ## The offer rule moved into `CatalogueContract.offerable_among` precisely so
 ## that at least this half is reachable.
@@ -18988,3 +19024,507 @@ func test_the_massing_check_files_declare_the_staged_contracts_digest() -> void:
                 "the da6 check tiles declare dressing %s, and the four files in this tree "
                         % str(d6.get("dressing_sha256", ""))
                         + "compute to %s" % dres.computed_dressing_sha256)
+
+
+const GROUND_CITY := "res://assets/dressing/ga-1503010406/"
+const MASSING_CONTRACT := "res://assets/dressing_massing/massing_contract.json"
+const GROUND_CHECK := "res://assets/dressing_massing/ga-1503010406/massing_check.json"
+
+
+## One JSON document, parsed quietly, or {} when it is absent or malformed.
+##
+## `JSON.new().parse()` AND NOT `JSON.parse_string`, for the reason §25 backlog
+## 765 paid for: the string form prints an ENGINE-level error on malformed input
+## and `tools/verify.sh` fails the gate on engine errors, because an engine
+## error is never this client's own message.
+func _doc_at(path: String) -> Dictionary:
+    if not FileAccess.file_exists(path):
+        return {}
+    var p := JSON.new()
+    if p.parse(FileAccess.get_file_as_string(path)) != OK:
+        return {}
+    if typeof(p.data) != TYPE_DICTIONARY:
+        return {}
+    return p.data
+
+
+## Every oracle state in the check file: each entry's own tile AND its present
+## neighbours, which is 2,650 states for the ground city.
+##
+## THE NEIGHBOURS ARE A DICTIONARY KEYED `N`/`S`/`E`/`W` AND AN ABSENT ONE IS
+## NULL. Read as a list it looks like four records; read as a dictionary without
+## the null guard it yields nulls that have no fields, which is how a first
+## reading of this file concluded the neighbours carried no `gx`.
+func _oracle_states(check: Dictionary) -> Array:
+    var out: Array = []
+    var tiles = check.get("tiles")
+    if typeof(tiles) != TYPE_ARRAY:
+        return out
+    for e in (tiles as Array):
+        var entry: Dictionary = e
+        out.append({"state": entry["state"], "year": int(entry["year"])})
+        var nb = entry.get("neighbours")
+        if typeof(nb) == TYPE_DICTIONARY:
+            for side in (nb as Dictionary):
+                var n = (nb as Dictionary)[side]
+                if typeof(n) == TYPE_DICTIONARY:
+                    out.append({"state": n, "year": int(entry["year"])})
+    return out
+
+
+## Do two values agree NUMERICALLY, through arrays, when one side came from JSON?
+##
+## ⚠ THE SCAR THIS EXISTS FOR, AND IT COST A GATE. `JSON` PARSES EVERY NUMBER AS
+## A FLOAT, so an oracle rectangle arrives as `[100.0, 100.0, 144.0, 300.0]`
+## while a fold computing in whole metres produces `[100, 100, 144, 300]`. In
+## GDScript a SCALAR comparison promotes -- `100 == 100.0` is true, which is why
+## the `born` comparison passed in the same run -- but ARRAY EQUALITY IS
+## TYPE-STRICT, so those two arrays are not equal and the check reported a
+## difference between two identical rectangles. It failed on all three seat cases
+## and on all 186 determinable states carrying a non-empty `route_corners`: one
+## cause, four reds, and not one of them a real disagreement.
+##
+## COMPARED AS FLOATS AND NOT THROUGH `int()`: truncation would make 100.5 equal
+## 100 and hide a real fractional difference, which matters because §25 backlog
+## 793 puts the first non-integer constant into the massing contract at version
+## 4. Exact for every magnitude here -- whole numbers well inside a double's
+## integer range -- so this is a type fix and not a tolerance.
+func _same_numbers(mine, theirs) -> bool:
+    if typeof(mine) == TYPE_ARRAY and typeof(theirs) == TYPE_ARRAY:
+        var a: Array = mine
+        var b: Array = theirs
+        if a.size() != b.size():
+            return false
+        for i in range(a.size()):
+            if not _same_numbers(a[i], b[i]):
+                return false
+        return true
+    var mine_num := typeof(mine) == TYPE_INT or typeof(mine) == TYPE_FLOAT
+    var theirs_num := typeof(theirs) == TYPE_INT or typeof(theirs) == TYPE_FLOAT
+    if mine_num and theirs_num:
+        return float(mine) == float(theirs)
+    return mine == theirs
+
+
+func test_the_massing_partition_accounts_for_every_contract_input_field() -> void:
+    """GA-4 item 2's honesty check: the five lists ARE the contract's `input`.
+
+    ⚠ THIS IS THE CHECK THAT STOPS THE NEXT FIELD BEING SILENTLY UNCOMPARED. The
+    partition is read against the FETCHED contract and not against a list copied
+    into this tree, so a twentieth field added upstream fails here by name. A
+    partition asserted against its own copy would be a control that cannot fail,
+    which is the defect class this repository keeps meeting.
+
+    IT ALSO PRINTS THE SPLIT, because the manager's condition on this item was
+    that the gate's output SAY what is verified and what is not. A green that
+    reads "the fold agrees with the check tiles" would overclaim by eight of
+    nineteen fields; the printed line is what makes the claim legible without
+    reading a field list.
+    """
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("massing partition: SKIPPED -- the massing contract is not fetched")
+        return
+    var problems := MassingFold.partition_problems(contract)
+    check(problems.is_empty(),
+            "the partition does not account for the contract's input: %s"
+                    % "; ".join(problems))
+    var declared = contract.get("input")
+    # THE COUNT COMPUTED BEFORE THE MESSAGE, not as a ternary inside `str()`: a
+    # ternary whose branches are an int and a String is a Variant, and building
+    # one inside a format argument is a parse risk for no gain.
+    var n_declared := -1
+    if typeof(declared) == TYPE_ARRAY:
+        n_declared = (declared as Array).size()
+    check(n_declared == 19,
+            "the contract declares %d input fields, not the 19 this partition was built "
+                    % n_declared + "against (-1 means it declares no `input` array at all)")
+    var total := MassingFold.DERIVED_AND_VERIFIED.size() \
+            + MassingFold.DERIVED_PARTLY_VERIFIED.size() \
+            + MassingFold.CARRIED_NOT_DERIVED.size() \
+            + MassingFold.DERIVED_NOT_EXERCISED.size() \
+            + MassingFold.DEFERRED_NEEDS_BANDS_AND_POSITIONS.size()
+    check(total == 19, "the five lists hold %d fields between them, not 19" % total)
+    print("massing partition: %d derived and verified, %d verified except at patch boundaries, "
+                    % [MassingFold.DERIVED_AND_VERIFIED.size(),
+                            MassingFold.DERIVED_PARTLY_VERIFIED.size()]
+            + "%d carried and not derived (%s), %d derived but constant on this oracle (%s), "
+                    % [MassingFold.CARRIED_NOT_DERIVED.size(),
+                            ", ".join(PackedStringArray(MassingFold.CARRIED_NOT_DERIVED)),
+                            MassingFold.DERIVED_NOT_EXERCISED.size(),
+                            ", ".join(PackedStringArray(MassingFold.DERIVED_NOT_EXERCISED))]
+            + "%d deferred for bands and positions (%s) -- 19 in all"
+                    % [MassingFold.DEFERRED_NEEDS_BANDS_AND_POSITIONS.size(),
+                            ", ".join(PackedStringArray(MassingFold.DEFERRED_NEEDS_BANDS_AND_POSITIONS))])
+
+
+func test_the_seat_reproduces_the_contracts_three_seat_cases() -> void:
+    """Storeys note 4.4's three steps, against the contract's own expected answers.
+
+    THE SEAT CASES ARE THE ONLY PLACE THE SLIDE AND THE BAND CLIP ARE EXERCISED.
+    On the real city every seated rectangle that differs from its catalogue plan
+    differs by the BOUNDING-BOX clip of step 1, so steps 2 and 3 have no witness
+    there -- which is exactly why the contract ships `seat_cases` and why they
+    are a test rather than documentation. They also carry a trivial lattice
+    (`gx = j`), so the expected rectangle is in a frame this client can compute
+    without the positions §25 backlog 794 is for.
+
+    EACH CASE IS CHECKED THREE WAYS -- the rectangle, the per mille seated, and
+    whether `street_through_footprint` counts it -- because a rectangle of the
+    right AREA in the wrong PLACE would pass a per-mille check alone, and s1 and
+    s3 both seat 440 per mille at different places.
+    """
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("seat cases: SKIPPED -- the massing contract is not fetched")
+        return
+    var sc = contract.get("seat_cases")
+    if typeof(sc) != TYPE_DICTIONARY:
+        check(false, "the massing contract carries no `seat_cases` object")
+        return
+    var cases = (sc as Dictionary).get("cases")
+    var n_cases := -1
+    if typeof(cases) == TYPE_ARRAY:
+        n_cases = (cases as Array).size()
+    check(n_cases == 3, "the contract carries %d seat cases, not the three s1-s3" % n_cases)
+    if n_cases != 3:
+        return
+    var consts = contract.get("constants")
+    var min_pm := 500
+    if typeof(consts) == TYPE_DICTIONARY:
+        min_pm = int((consts as Dictionary).get("massing.feature.min_area_pm", 500))
+    var tile_m := 100
+    if typeof(consts) == TYPE_DICTIONARY:
+        tile_m = int((consts as Dictionary).get("dressing.tile_m", 100))
+    var seen := 0
+    for c in (cases as Array):
+        var cd: Dictionary = c
+        var f: Dictionary = cd["feature"]
+        var plan: Array = f["plan_m"]
+        var got := MassingFold.seat_rect(f["tiles"], int(plan[0]), int(plan[1]),
+                cd["bands_cut"], tile_m)
+        var want: Array = cd["feature_rect"]
+        check(_same_numbers(got, want),
+                "seat case %s: the rectangle is %s and the contract expects %s"
+                        % [str(cd["case"]), str(got), str(want)])
+        var pm := MassingFold.seated_pm(got, int(plan[0]), int(plan[1]))
+        check(pm == int(cd["seated_pm"]),
+                "seat case %s: %d per mille seated, the contract expects %d"
+                        % [str(cd["case"]), pm, int(cd["seated_pm"])])
+        check((pm < min_pm) == bool(cd["counted"]),
+                "seat case %s: counted reads %s at %d per mille against a %d bound, and the "
+                        % [str(cd["case"]), str(pm < min_pm), pm, min_pm]
+                        + "contract says %s" % str(cd["counted"]))
+        seen += 1
+    check(seen == 3, "the test exercised %d seat cases, not three -- a loop that visited fewer "
+            % seen + "would otherwise pass")
+
+
+func test_the_four_unexercised_massing_fields_are_constant_in_the_oracle() -> void:
+    """THE INSTRUMENT THAT TURNS "unverifiable here" INTO A CHECK.
+
+    `damage`, `damage_year`, `decay` and `occupied` take ONE value each across
+    every oracle state -- null, null, 0, false -- so comparing a fold's values
+    against them discriminates nothing: a fold that hard-coded those four would
+    pass identically to one that implemented the rules. That is a limitation of
+    the DRESSING and not of the fold: the city's 70,586 rows carry six event
+    types and no `cleared`, `renewed`, `sink_designated`, `decayed` or
+    `occupied` row anywhere, because the war and the aftermath are GA-6 and GA-7.
+
+    ⚠ WITHOUT THIS TEST, "those four are unverifiable here" IS A SENTENCE IN A
+    HAND-BACK THAT COULD QUIETLY STOP BEING TRUE. With it, the day a dressing or
+    a check-tile set makes any of them vary, this goes RED and names the field --
+    and that red is the signal to MOVE the field into the verified list, not a
+    defect to repair. It is also what would catch the `decayed` row's `stage`
+    field being spelled differently upstream, which nothing else here can.
+    """
+    var check_doc := _doc_at(GROUND_CHECK)
+    if check_doc.is_empty():
+        print("massing constancy: SKIPPED -- the ground city's check tiles are not fetched")
+        return
+    var states := _oracle_states(check_doc)
+    check(states.size() > 2000,
+            "the oracle yielded %d states, too few to be the ground city's 2,650"
+                    % states.size())
+    var widest := 0
+    for field in MassingFold.DERIVED_NOT_EXERCISED:
+        var values := {}
+        for s in states:
+            values[JSON.stringify((s["state"] as Dictionary).get(field))] = true
+        check(values.size() == 1,
+                "`%s` now takes %d values across the oracle (%s). THIS IS NOT A DEFECT: "
+                        % [field, values.size(), ", ".join(PackedStringArray(values.keys()))]
+                        + "the oracle can now discriminate it, so move it from "
+                        + "DERIVED_NOT_EXERCISED into DERIVED_AND_VERIFIED and compare it")
+        widest = maxi(widest, values.size())
+    print("massing constancy: %d fields measured across %d oracle states; each took %s "
+                    % [MassingFold.DERIVED_NOT_EXERCISED.size(), states.size(),
+                            "one value" if widest == 1 else "up to %d values" % widest]
+            + "-- a comparison on them verifies nothing while that holds")
+
+
+func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
+    """`route_classes`, `street_through` and `route_corners` against the oracle.
+
+    ALL THREE WERE VERIFIED IN PYTHON AGAINST ALL 2,650 ORACLE STATES BEFORE A
+    LINE OF THIS WAS WRITTEN, which is why the reading in `MassingFold` is the
+    one the oracle agrees with rather than the one the prose first suggested.
+    The first reading of `route_corners` -- the turn between two orthogonal
+    steps -- missed 247 states; the right reading is the DE-DUPLICATED set of
+    DIAGONAL steps, and de-duplication is load-bearing because a tile entered
+    and left in the same diagonal direction appears ONCE in the oracle.
+
+    `street_through` IS DECISION 2217's WORDING: a street-kind route holding the
+    tile at an INTERIOR index. The ground kinds come from the contract's own
+    `ground_kind` map and are never decided here.
+
+    ⚠ `route_corners` IS EXCLUDED AND COUNTED ON PATCH-BOUNDARY STATES. A step
+    from `(P, i, 19)` to `(Q, i+1, 0)` is diagonal only if Q is the patch east of
+    P, and this client has no positions (§25 backlog 794). The count is asserted
+    NON-ZERO on purpose: the day it reaches zero, positions have arrived and this
+    field should move into the fully-verified list. That red is a signal, not a
+    defect -- the same instrument as the constancy test.
+    """
+    var check_doc := _doc_at(GROUND_CHECK)
+    var contract := _doc_at(MASSING_CONTRACT)
+    if check_doc.is_empty() or contract.is_empty() \
+            or not FileAccess.file_exists(GROUND_CITY + "routes.jsonl"):
+        print("massing route facts: SKIPPED -- check tiles present: %s, contract present: %s, "
+                % [not check_doc.is_empty(), not contract.is_empty()]
+                + "routes present: %s" % FileAccess.file_exists(GROUND_CITY + "routes.jsonl"))
+        return
+    var ground_kind = contract.get("ground_kind")
+    var n_kinds := -1
+    if typeof(ground_kind) == TYPE_DICTIONARY:
+        n_kinds = (ground_kind as Dictionary).size()
+    check(n_kinds >= 5,
+            "the contract's ground_kind map holds %d entries, not the five route classes"
+                    % n_kinds)
+    if n_kinds < 5:
+        return
+    var routes := DressingFold.read_rows(GROUND_CITY + "routes.jsonl")
+    check(routes.size() > 0, "no route rows were read from the ground city")
+    var states := _oracle_states(check_doc)
+    var by_year := {}
+    var bad_classes := 0
+    var bad_through := 0
+    var bad_corners := 0
+    var undeterminable := 0
+    var compared := 0
+    var first := ""
+    for s in states:
+        var st: Dictionary = s["state"]
+        var year := int(s["year"])
+        if not by_year.has(year):
+            by_year[year] = MassingFold.routes_to(routes, year)
+        var facts := MassingFold.route_facts(by_year[year],
+                MassingFold.tile_key(st["tile"]), ground_kind)
+        var want_classes: Array = (st["route_classes"] as Array).duplicate()
+        want_classes.sort()
+        if facts["route_classes"] != want_classes:
+            bad_classes += 1
+            if first == "":
+                first = "tile %s at %d: route_classes %s, oracle %s" % [
+                        str(st["tile"]), year, str(facts["route_classes"]), str(want_classes)]
+        if bool(facts["street_through"]) != bool(st["street_through"]):
+            bad_through += 1
+            if first == "":
+                first = "tile %s at %d: street_through %s, oracle %s" % [
+                        str(st["tile"]), year, str(facts["street_through"]),
+                        str(st["street_through"])]
+        if bool(facts["corners_undeterminable"]):
+            undeterminable += 1
+        else:
+            compared += 1
+            var want_corners: Array = ((st["route_corners"] as Array)
+                    if st["route_corners"] != null else [])
+            if not _same_numbers(facts["route_corners"], want_corners):
+                bad_corners += 1
+                if first == "":
+                    first = "tile %s at %d: route_corners %s, oracle %s" % [
+                            str(st["tile"]), year, str(facts["route_corners"]),
+                            str(want_corners)]
+    check(bad_classes == 0, "route_classes differs on %d of %d states. First: %s"
+            % [bad_classes, states.size(), first])
+    check(bad_through == 0, "street_through differs on %d of %d states. First: %s"
+            % [bad_through, states.size(), first])
+    check(bad_corners == 0, "route_corners differs on %d of the %d determinable states. First: %s"
+            % [bad_corners, compared, first])
+    check(compared > 2000, "only %d states were comparable for route_corners, too few for this "
+            % compared + "test to mean anything")
+    check(undeterminable > 0,
+            "NO state was undeterminable for route_corners. THIS IS NOT A DEFECT: positions have "
+                    + "arrived (§25 backlog 794), so move `route_corners` from "
+                    + "DERIVED_PARTLY_VERIFIED into DERIVED_AND_VERIFIED and delete this check")
+    # ⚠ THE MEASURED COUNTS AND NOT A VERDICT. This line used to read "agree on
+    # all N oracle states" unconditionally, and in the run that caught the
+    # int-vs-float defect it printed exactly that while the checks above it had
+    # reported 186 differences -- a log line claiming agreement over a red
+    # suite. A print that states its own conclusion is prose overclaiming the
+    # code, in the gate's own output, where a reader is most likely to trust it.
+    print("massing route facts: over %d oracle states -- route_classes differs on %d, "
+                    % [states.size(), bad_classes]
+            + "street_through on %d; route_corners differs on %d of %d determinable, with %d "
+                    % [bad_through, bad_corners, compared, undeterminable]
+            + "excluded at patch boundaries for want of positions (§25 backlog 794)")
+
+
+func test_the_massing_folds_born_agrees_with_the_check_tiles() -> void:
+    """`born` and `born_class` against the oracle, including 4.1's amendment.
+
+    STOREYS NOTE 4.1 IS NOT DEAD CODE ON THIS CITY: `born` advances on a
+    `densified` row whose `storeys` differs from the tile's standing storeys,
+    with `born_class` unchanged, and the city carries 21 `densified` rows. A
+    fold that implemented only `built` and `renewed` would pass on almost every
+    tile and be wrong on a downtown, which is the shape of defect this
+    comparison exists to catch.
+
+    `filtered` MOVES NEITHER, and that is the rule as written rather than an
+    oversight: housing passes down the ladder, it is not rebuilt, so the lots
+    must not move when the stratum does.
+    """
+    if not FileAccess.file_exists(GROUND_CITY + "tiles.jsonl"):
+        print("massing born: SKIPPED -- the ground city's rows are not fetched")
+        return
+    var check_doc := _doc_at(GROUND_CHECK)
+    if check_doc.is_empty():
+        print("massing born: SKIPPED -- the ground city's check tiles are not fetched")
+        return
+    var rows := DressingFold.read_rows(GROUND_CITY + "tiles.jsonl")
+    check(rows.size() > 50000, "only %d rows were read from the ground city, so this test is "
+            % rows.size() + "comparing against a truncated dressing")
+    # INDEXED ONCE. Scanning 70,586 rows per state would be 187 million row
+    # visits for one assertion, which is a test nobody runs twice.
+    var by_tile := {}
+    for r: Dictionary in rows:
+        var k := MassingFold.tile_key(r["tile"])
+        if not by_tile.has(k):
+            by_tile[k] = []
+        (by_tile[k] as Array).append(r)
+    var states := _oracle_states(check_doc)
+    var bad := 0
+    var first := ""
+    var with_born := 0
+    for s in states:
+        var st: Dictionary = s["state"]
+        var k := MassingFold.tile_key(st["tile"])
+        var got := MassingFold.born_for(by_tile.get(k, []), int(s["year"]))
+        if got["born"] != null:
+            with_born += 1
+        if got["born"] != st["born"] or got["born_class"] != st["born_class"]:
+            bad += 1
+            if first == "":
+                first = "tile %s at %d: born %s/%s, oracle %s/%s" % [
+                        str(st["tile"]), int(s["year"]), str(got["born"]),
+                        str(got["born_class"]), str(st["born"]), str(st["born_class"])]
+    check(bad == 0, "born or born_class differs on %d of %d states. First: %s"
+            % [bad, states.size(), first])
+    # A CONTROL ON THE COMPARISON ITSELF: if every oracle state had a null
+    # `born`, the agreement above would be the agreement of two empty answers.
+    check(with_born > 100, "only %d of %d states carry a born year, so the agreement above is "
+            % [with_born, states.size()] + "mostly null matching null")
+    print("massing born: over %d oracle states -- born or born_class differs on %d; %d states "
+            % [states.size(), bad, with_born] + "carry a born year")
+
+
+func test_the_dressing_loader_is_not_hard_coded_to_one_city() -> void:
+    """GA-4 item 2: the dressing directory is a parameter, proved on a second city.
+
+    `DressingLoad.load_from` HAS TAKEN A PIN PATH AND A DIRECTORY SINCE IT WAS
+    WRITTEN, and until item 1 there was only one dressing to pass it, so the
+    parameters were never exercised on a second artefact -- a signature that
+    looks general and has only ever been called one way. This loads the ground
+    city through them and checks its identity against ITS OWN pin.
+
+    THE DIGESTS ARE RECOMPUTED FROM THE BYTES, not read from the pin and
+    compared with themselves: `identity_holds()` is what fails when the pin and
+    the bytes disagree, and the two cities are asserted to have DIFFERENT
+    identities, because a loader that quietly returned the first dressing for
+    both would otherwise pass every check here.
+    """
+    var ground := DressingLoad.load_from(GROUND_CITY + "PIN", GROUND_CITY)
+    if not ground.is_present():
+        print("second-city loader: SKIPPED -- %s" % ground.why_absent)
+        return
+    check(ground.identity_holds(),
+            "the ground city failed its identity: %s" % str(ground.identity_problems))
+    check(int(ground.per_file.size()) == 4,
+            "the ground city's load accounted for %d files, not the four a dressing is"
+                    % ground.per_file.size())
+    check(ground.computed_manifest_sha256 != ground.computed_dressing_sha256,
+            "the ground city's two digests came out equal, so one is being copied from the "
+                    + "other; they are different domains (§23.1745)")
+    var da6 := DressingLoad.load_from()
+    if not da6.is_present():
+        print("second-city loader: the da6 comparison was SKIPPED -- %s" % da6.why_absent)
+        return
+    check(ground.computed_dressing_sha256 != da6.computed_dressing_sha256,
+            "the two cities computed the SAME dressing identity, so the directory parameter is "
+                    + "not reaching the bytes and both loads read one dressing")
+    # MEASURED, NOT A VERDICT, for the reason the route-facts print carries: a
+    # line that states its own conclusion is believed over the checks above it.
+    # The two identities are printed truncated so the reader can see they differ
+    # rather than take a sentence's word that they do.
+    print("second-city loader: the ground city loaded through the directory parameter; its "
+            + "identity %s, da6-compact's %s, identity problems %d"
+                    % [ground.computed_dressing_sha256.substr(7, 12),
+                            da6.computed_dressing_sha256.substr(7, 12),
+                            ground.identity_problems.size()])
+
+
+func test_the_numeric_comparator_refuses_a_real_difference() -> void:
+    """THE COMPARATOR'S OWN CONTROL, and without it every comparison above is void.
+
+    ⚠ `_same_numbers` EXISTS TO MAKE `100` EQUAL `100.0`, AND A FUNCTION THAT
+    RETURNED `true` UNCONDITIONALLY WOULD DO THAT PERFECTLY. It is the shared
+    comparator for the seat cases and for `route_corners` across 2,565 states,
+    so if it ever stopped discriminating, four tests would go green having
+    compared nothing and the log would print agreement. That is the
+    control-that-cannot-fail defect moved into the instrument itself, which is
+    the one place it would be hardest to notice.
+
+    SO THE NEGATIVE CASES ARE THE POINT OF THIS TEST and the positive ones are
+    the context. One element differing by ONE METRE must be refused -- that is
+    the smallest real disagreement a seated rectangle can have, and it is
+    exactly what the slide in storeys note 4.4 step 2 moves by. And `100.5`
+    against `100` must be refused, because comparing through `int()` would have
+    equated them: §25 backlog 793 puts the first non-integer constant into the
+    massing contract at version 4, so a comparator that truncated would be a
+    trap laid for item 4 rather than a convenience now.
+
+    NO ARTEFACT IS READ, so this test never skips and its count never moves for
+    a reason that is not a change in this file.
+    """
+    # ---- the positives, which are what the comparator is FOR ----
+    check(_same_numbers(100, 100.0), "an int did not equal the same value as a float")
+    check(_same_numbers([100, 100, 144, 300], [100.0, 100.0, 144.0, 300.0]),
+            "a whole-metre rectangle did not equal its JSON-parsed self, which is the exact "
+                    + "comparison this function was added for")
+    check(_same_numbers([[1, 1], [-1, 1]], [[1.0, 1.0], [-1.0, 1.0]]),
+            "a nested corner set did not equal its JSON-parsed self")
+    check(_same_numbers([], []), "two empty arrays did not compare equal")
+
+    # ---- THE NEGATIVES, AND THESE ARE THE POINT ----
+    check(not _same_numbers([100, 100, 144, 300], [100, 100, 144, 301]),
+            "A ONE-METRE DIFFERENCE WAS REPORTED AS EQUAL. The comparator is not "
+                    + "discriminating, so every seat case and every route_corners comparison "
+                    + "that uses it proves nothing")
+    check(not _same_numbers(100.5, 100),
+            "100.5 was reported as equal to 100, so the comparator is truncating rather than "
+                    + "comparing -- and the massing contract gains a non-integer constant at "
+                    + "version 4 (§25 backlog 793)")
+    check(not _same_numbers([100, 100], [100, 100, 100]),
+            "arrays of different length were reported as equal")
+    check(not _same_numbers([[1, 1]], [[1, -1]]),
+            "a corner in the opposite direction was reported as equal")
+    check(not _same_numbers([1, 2], [2, 1]),
+            "two arrays with the same elements in a different ORDER were reported as equal; "
+                    + "the oracle's lists are ordered and a re-ordering is a real difference")
+
+    # ---- AND THE NON-NUMERIC FALLTHROUGH, so the float branch cannot swallow it ----
+    check(_same_numbers("road", "road"), "two equal strings did not compare equal")
+    check(not _same_numbers("road", "rail"), "two different strings were reported as equal")
+    check(not _same_numbers(null, 0),
+            "null was reported as equal to 0. Nine of the contract's input fields are nullable "
+                    + "and a null read as a zero would be a wrong answer that looked right")
+    check(_same_numbers(null, null), "two nulls did not compare equal")

@@ -997,7 +997,8 @@ func _types_offered(observed: Array) -> Array:
     # session's year plus one, so a type arriving next year is offerable now.
     #
     # ⚠ THE DECISION ITSELF MOVED TO `CatalogueContract.offerable_among` AND THIS
-    # IS NOW WIRING ONLY. The gate cannot build this class (§25 backlog 766), so
+    # IS NOW WIRING ONLY. The gate cannot build this class (§25 backlog 795; 766
+    # is struck and carries only the lesson), so
     # a rule written here is a rule nothing tests; what is left here is the one
     # thing only the view knows, which year to ask about.
     var from_year := (_session.year + 1) if (_session != null and _session.is_present()) else _year
