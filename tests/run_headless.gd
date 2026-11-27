@@ -346,6 +346,11 @@ func _initialize() -> void:
     _run(test_condition_threes_two_counts_are_strict_at_their_boundaries, "test_condition_threes_two_counts_are_strict_at_their_boundaries")
     _run(test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field, "test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field")
     _run(test_the_whole_city_derives_condition_threes_counts, "test_the_whole_city_derives_condition_threes_counts")
+    # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
+    # the slice's integer discipline true after the contract stopped being
+    # all integers.
+    _run(test_the_contracts_only_non_integer_constant_is_the_kerb_bound, "test_the_contracts_only_non_integer_constant_is_the_kerb_bound")
+    _run(test_every_constant_the_slice_reads_is_a_whole_number, "test_every_constant_the_slice_reads_is_a_whole_number")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -19040,9 +19045,25 @@ func test_the_massing_check_files_declare_the_staged_contracts_digest() -> void:
     check(typeof(contract.get("version")) == TYPE_FLOAT
                     or typeof(contract.get("version")) == TYPE_INT,
             "the massing contract's `version` is not a number")
-    check(int(contract.get("version", 0)) >= 3,
-            "the massing contract reads version %d, below the 3 this tree was pinned at"
-                    % int(contract.get("version", 0)))
+    # ⚠⚠ EQUALITY AGAINST THE PIN, NOT A FLOOR. This read `>= 3` and was written
+    # with the v4 bump in mind, so it passed v4 the moment the bytes changed --
+    # WHICH MEANS IT WOULD ALSO HAVE PASSED v5, AND v6. A floor on a version is
+    # not a pin: it asserts that the artefact has not gone BACKWARDS and says
+    # nothing about whether this tree is reading the version it claims to.
+    #
+    # The pin's own `version` field is the claim, so the comparison is against
+    # that and the number appears in neither this test nor the message. A bump
+    # then fails HERE, by name, with the two figures side by side, instead of
+    # being absorbed by an inequality.
+    var pinned_version := int(_doc_at("res://assets/dressing_massing/PIN").get("version", 0))
+    check(pinned_version > 0,
+            "`assets/dressing_massing/PIN` carries no `version`, so there is nothing to "
+                    + "compare the contract's against and this check would pass on anything")
+    check(int(contract.get("version", 0)) == pinned_version,
+            "the massing contract reads version %d and its PIN claims %d. A re-staged "
+                    % [int(contract.get("version", 0)), pinned_version] + "artefact needs its "
+                    + "pin re-measured in the same commit, which is the whole of decision "
+                    + "972's one-field edit; a version floor would have absorbed this.")
 
     var seen := 0
     for id in checks:
@@ -21898,3 +21919,166 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
             % [total_derived, ran, total_lots, total_streets]
             + "examined, box_on_street %d; CONDITION 3 COMPARED AGAINST THE REFERENCE'S "
             % total_on_street + "READOUT %d times, all agreeing" % compared)
+
+
+## ⚠⚠ THE CONTRACT'S NON-INTEGER CONSTANTS, BY NAME AND BY COUNT — GA-4 item 4.
+##
+## Version 4 publishes `ground.kerb_m` as **0.3**, the contract's first constant
+## that is not a whole number, and `int(0.3)` is **0**. That is a silent wrong
+## answer in the one direction this contract's own discipline encourages: every
+## value the slice reads is an integer, every read in this client is
+## `int(consts.get(name))` at the point of use, and a reader that applied that
+## habit to the kerb bound would take the largest permitted step as ZERO and
+## shut the settlement gate on every surface while erroring on nothing.
+##
+## ⚠ `assets/dressing_massing/PIN` PREDICTED THIS BEFORE THE VALUE EXISTED HERE,
+## deliberately recording the SHAPE of the trap and refusing to record the value
+## on the ground that design prose and a peer's message are not artefacts this
+## tree may read a number from. The prediction came true; this is the instrument
+## that keeps it from mattering.
+##
+## BY NAME **AND** BY COUNT, because they fail on different things: the name
+## catches the kerb bound being coerced or lost, and the count catches a SECOND
+## non-integer arriving in some later version and being absorbed silently by a
+## test that only ever looked at the one it knew about.
+func test_the_contracts_only_non_integer_constant_is_the_kerb_bound() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("non-integer constants: SKIPPED -- the massing contract is not fetched")
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    check(consts.size() > 50,
+            "the contract carries only %d constants, too few to be the 60 this was written "
+                    % consts.size() + "against")
+    var fractional: Array = []
+    for k in consts:
+        var v = consts[k]
+        if typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_INT:
+            continue
+        # ⚠ GODOT'S JSON PARSES EVERY NUMBER AS A FLOAT, so TYPE is no guide at
+        # all here: every one of these sixty arrives as a float and only the
+        # VALUE says whether the contract wrote a whole number. Testing the type
+        # would pass sixty times and mean nothing -- the item-2 trap wearing its
+        # third hat this window.
+        if absf(float(v) - floor(float(v))) > 1e-12:
+            fractional.append(str(k))
+    fractional.sort()
+    check(fractional.size() == 1,
+            "the contract carries %d non-integer constants, %s, where exactly one is "
+                    % [fractional.size(), str(fractional)] + "expected. A SECOND one arriving "
+                    + "means some other value now carries a decimal, and every reader that "
+                    + "coerces to int takes it as its floor without erroring.")
+    check(fractional.size() == 1 and str(fractional[0]) == "ground.kerb_m",
+            "the contract's single non-integer constant is `%s` and not `ground.kerb_m`"
+                    % (str(fractional[0]) if fractional.size() > 0 else "<none>"))
+    # ⚠ AND THE VALUE IS READ AS WRITTEN AND NEVER COERCED. The assertion is on
+    # the DIFFERENCE between the two readings, so it states the trap rather than
+    # the value: a reader that coerced would get 0 and a reader that does not
+    # gets something strictly between 0 and 1.
+    var kerb = consts.get("ground.kerb_m")
+    check(float(kerb) > 0.0 and float(kerb) < 1.0,
+            "`ground.kerb_m` reads %s, outside (0, 1) where the published bound sits. If it "
+                    % str(kerb) + "reads exactly 0 this client has coerced it to an integer, "
+                    + "which is `int(0.3) == 0` -- the largest step a walked surface may show "
+                    + "taken as none, shutting the settlement gate on every surface while "
+                    + "erroring on nothing.")
+    check(int(float(kerb)) == 0,
+            "`int(ground.kerb_m)` is not 0, so the coercion this test exists to forbid would "
+                    + "no longer be silent -- which would be an improvement, and it means the "
+                    + "published value changed and this test's reasoning needs re-reading")
+    print("non-integer constants: 1 of %d is fractional (`%s` = %s); int() of it is %d"
+            % [consts.size(), str(fractional[0]), str(kerb), int(float(kerb))])
+
+
+## ⚠ EVERY CONSTANT THE **SLICE** READS IS A WHOLE NUMBER — `construals[10]`'s
+## own claim, asserted rather than assumed.
+##
+## The construal scopes the integer discipline: the slice reads every
+## `constant_names()` row **less** `ground_kind`, each a whole number, and
+## `ground.kerb_m` and `ground.taper_m` are read by **no step of the slice** —
+## one for the client's surface, one for the gate's condition 2, each the
+## register's value as written. So the discipline is not abandoned at v4; it is
+## SCOPED, and a reader applying one rule to all sixty is wrong whichever rule
+## it picks.
+##
+## This asserts the scoping from the other side: every constant this client's
+## slice actually reads by name is whole, so `int()` at the point of use is safe
+## for all of them — which is why the two that are not whole must be read by
+## something else, and are.
+func test_every_constant_the_slice_reads_is_a_whole_number() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("slice constants: SKIPPED -- the massing contract is not fetched")
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    # ⚠⚠ THE NAMES ARE BUILT FROM THE CONTRACT'S OWN `lot_classes` AND `eras`,
+    # NOT HARDCODED. My first version listed nine names by hand -- the ones the
+    # code reads as plain strings -- and MISSED FORTY-THREE, because the class
+    # and era constants are read through a format: `massing.class.%s.depth_m`
+    # over seven lot classes and `massing.era.%s.storey_dm` over five eras,
+    # 4 x 7 + 3 x 5 more rows. A hand list covering nine of fifty-two would have
+    # passed and asserted almost nothing, and the gap was invisible from the
+    # list itself. So the patterns are expanded here from the contract's own
+    # two lists, which also means a class or era added upstream is covered
+    # without anyone remembering to extend this.
+    var slice_reads: Array[String] = ["dressing.tile_m", "massing.lane.width_m",
+            "massing.lane.p_pm", "massing.lane.segment_tiles", "massing.box.slenderness",
+            "massing.box.depth_pm", "massing.cut.jitter_pm", "massing.height.amplitude_pm",
+            "massing.feature.min_area_pm"]
+    for cls in (contract.get("lot_classes", []) as Array):
+        for suffix in ["depth_m", "frontage_m", "setback_front_m", "setback_side_m"]:
+            slice_reads.append("massing.class.%s.%s" % [str(cls), suffix])
+    for era in (contract.get("eras", []) as Array):
+        for suffix in ["frontage_pm", "setback_pm", "storey_dm"]:
+            slice_reads.append("massing.era.%s.%s" % [str(era), suffix])
+    var checked := 0
+    var fractional: Array = []
+    var absent: Array = []
+    for name in slice_reads:
+        if not consts.has(name):
+            absent.append(name)
+            continue
+        checked += 1
+        var v = consts[name]
+        if absf(float(v) - floor(float(v))) > 1e-12:
+            fractional.append("%s = %s" % [name, str(v)])
+    # ⚠ AN ABSENT ROW IS REPORTED AND NEVER TREATED AS WHOLE: an absence is not a
+    # whole number, it is a DEFAULT this client substituted, and
+    # `int(consts.get(name, 0))` takes it as 0 without erroring.
+    #
+    # ⚠⚠ AND I WROTE AN ALLOWANCE HERE FOR ROWS THAT ARE NOT MISSING. The first
+    # version excused `massing.era.walking.*` on the reasoning that item 2
+    # measured the walking era as EMPTY -- which it did, and that is about which
+    # era a TILE resolves to, not about which constants the contract publishes.
+    # Measured: all 52 of these names are present, the walking era's three among
+    # them. So the allowance excused an absence that does not occur, and its
+    # comment asserted one that is not there. ⚠ ANOTHER FIGURE I CARRIED IN
+    # PROSE WITHOUT MEASURING IT, in the same window as four others, and this
+    # one would have let three real absences through if they ever appeared.
+    # The branch stays -- an absence must still be reported -- with no exemption.
+    check(absent.is_empty(),
+            "%d constants the slice reads are ABSENT from the contract: %s. An absent row is "
+                    % [absent.size(), str(absent)] + "not a whole number -- it is a default "
+                    + "this client substituted, and `int(consts.get(name, 0))` takes it as 0 "
+                    + "without erroring. All 52 were present when this was written.")
+    check(checked >= 45,
+            "only %d constants the slice reads were checked, where about 52 are expected "
+                    % checked + "(9 plain, 4 per lot class, 3 per era). A list that shrank is "
+                    + "a test that stopped covering what it claims to.")
+    check(fractional.is_empty(),
+            "the slice reads these constants and they are NOT whole numbers: %s. Every read "
+                    % str(fractional) + "in this client is `int(consts.get(name))` at the "
+                    + "point of use, so a fractional value here is taken as its floor and the "
+                    + "derivation is silently wrong -- which is exactly what `construals[10]` "
+                    + "rules out by saying the slice's rows are whole.")
+    # ⚠ AND THE TWO THAT ARE NOT THE SLICE'S MUST NOT BE IN THAT LIST. A
+    # limitation asserted from the other side: if a later item wires the kerb
+    # bound into the slice, this fails and says so rather than letting an
+    # `int()` at a point of use take it as 0.
+    for outside in ["ground.kerb_m", "ground.taper_m"]:
+        check(not slice_reads.has(outside),
+                "`%s` is listed as a constant the slice reads, and `construals[10]` says it "
+                        % outside + "is read by no step of the slice -- it serves the surface "
+                        + "and the gate, where it is read AS WRITTEN and not through `int()`")
+    print("slice constants: all %d the slice reads are present and whole (%d absent); the 2 "
+            % [checked, absent.size()] + "non-slice rows are outside that list by assertion")
