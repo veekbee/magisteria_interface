@@ -299,6 +299,7 @@ func _initialize() -> void:
     _run(test_the_offer_drops_an_unnamed_type_rather_than_naming_it, "test_the_offer_drops_an_unnamed_type_rather_than_naming_it")
     _run(test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required, "test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_required")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
+    _run(test_a_forbidden_key_inside_an_era_variant_is_found, "test_a_forbidden_key_inside_an_era_variant_is_found")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -18638,3 +18639,48 @@ func test_the_fixtures_digest_is_compared_with_a_manifests_and_the_prefix_is_req
     m_committed += "second copy has no digest binding it to a dressing and is the "
     m_committed += "copy this suite would pass against"
     check(not FileAccess.file_exists(CatalogueContract.PATH), m_committed)
+
+
+func test_a_forbidden_key_inside_an_era_variant_is_found() -> void:
+    """Decision 973's leak scan reaches ARRAY elements, not only dictionaries."""
+    # The shape of a real row, with ONE forbidden key buried inside an
+    # `era_variants` entry -- an array of dictionaries, which is the shape the
+    # emitted contract really carries and the likeliest place for a `read_from`.
+    var row := {
+        "type": "not-a-type-leaky",
+        "available_from": 1100,
+        "damage_states": ["intact"],
+        "era_variants": [
+            {"era": "not-an-era", "from": 1100},
+            {"era": "not-an-era-later", "from": 1200, "read_from": "a reasoning field"},
+        ],
+    }
+    var found := CatalogueContract._mechanism_in(row)
+    check(found == "`read_from`",
+            "a forbidden key inside an era variant was reported as %s" % found)
+    # THE EVIDENCE THAT THIS COULD NOT PASS BEFORE THE ARRAY BRANCH: the key is
+    # reachable ONLY through the array. Strip `era_variants` and the same row is
+    # clean, so the dictionary-only walk this function did until 2026-11-26
+    # finds nothing in it. Asserted rather than commented, because a control
+    # that would have passed against the old code proves nothing about the new.
+    var without := row.duplicate(true)
+    without.erase("era_variants")
+    check(CatalogueContract._mechanism_in(without) == "",
+            "the control is wrong: the forbidden key is reachable without the array, "
+            + "so this test would have passed before the array branch existed")
+    for k in row:
+        check(not CatalogueContract.FORBIDDEN_KEYS.has(str(k)),
+                "the control is wrong: `%s` sits at the row's top level" % str(k))
+    # NESTING, so the branch is a recursion and not one level of politeness.
+    var nested := {"type": "not-a-type-nested", "available_from": 1100,
+            "damage_states": ["intact"],
+            "era_variants": [[{"bracket": "a reasoning field"}]]}
+    check(CatalogueContract._mechanism_in(nested) == "`bracket`",
+            "a forbidden key nested two arrays deep was not found")
+    # AND NO FALSE POSITIVE on the shape the emitted contract really carries:
+    # all 46 of its types are era_variants arrays of {era, from} objects.
+    var clean := {"type": "not-a-type-clean", "available_from": 1100,
+            "damage_states": ["intact", "damaged"],
+            "era_variants": [{"era": "not-an-era", "from": 1100}]}
+    check(CatalogueContract._mechanism_in(clean) == "",
+            "a clean row of the emitted contract's shape was reported as leaking")

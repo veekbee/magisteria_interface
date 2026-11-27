@@ -189,14 +189,44 @@ static func load_from(path: String = PATH) -> CatalogueContract:
     return c
 
 
-## The first forbidden key found anywhere in a row, at any depth, or "".
+## The first forbidden key found anywhere in a row, or "".
+##
+## ⚠ "ANYWHERE" MEANS DICTIONARIES **AND ARRAYS**, AND IT DID NOT UNTIL
+## 2026-11-26. This function recursed into dictionaries only, while this very
+## docstring already claimed "at any depth" -- so a forbidden key inside an
+## ARRAY ELEMENT was never found, and `era_variants` is exactly that: an array
+## of dictionaries, the likeliest place in a row for a `read_from`. The real
+## contract on `main` carries no forbidden key by either reach (measured over
+## all 46 types, both the old reach and the claimed one, and they agree there),
+## so nothing was ever missed in practice. The defect was the PROSE
+## OVERCLAIMING THE CODE, which decision 973 makes the surface to inspect.
+## Fixed by making the code meet the claim rather than by narrowing the claim,
+## because the claim is the right one.
+##
+## `test_a_forbidden_key_inside_an_era_variant_is_found` is the control that
+## could not pass before this change. Do not "simplify" the array branch away:
+## it is the only thing that test exercises.
 static func _mechanism_in(row: Dictionary) -> String:
     for k in row:
         if FORBIDDEN_KEYS.has(str(k)):
             return "`%s`" % str(k)
-        var v = row[k]
-        if typeof(v) == TYPE_DICTIONARY:
-            var deeper := CatalogueContract._mechanism_in(v as Dictionary)
+        var deeper := CatalogueContract._mechanism_in_value(row[k])
+        if deeper != "":
+            return deeper
+    return ""
+
+
+## The first forbidden key inside a VALUE of any shape, or "". Split out so the
+## array case recurses through nesting without duplicating the dictionary walk:
+## an `era_variants` entry holding a list of objects is still reached, and so is
+## a list of lists. Takes an untyped value on purpose -- the whole point is that
+## it is called without knowing the shape.
+static func _mechanism_in_value(v) -> String:
+    if typeof(v) == TYPE_DICTIONARY:
+        return CatalogueContract._mechanism_in(v as Dictionary)
+    if typeof(v) == TYPE_ARRAY:
+        for e in (v as Array):
+            var deeper := CatalogueContract._mechanism_in_value(e)
             if deeper != "":
                 return deeper
     return ""

@@ -21,6 +21,7 @@
     "test_a_flight_trace_round_trips_and_a_pan_cannot_churn": 10,
     "test_a_float64_coordinate_survives_the_emission_bit_for_bit": 5,
     "test_a_footprint_outline_is_its_boundary_even_across_a_patch_edge": 4,
+    "test_a_forbidden_key_inside_an_era_variant_is_found": 8,
     "test_a_layer_decodes_into_the_range_its_pin_declares": 5,
     "test_a_level_switch_moves_no_plant": 12,
     "test_a_mesh_position_recovers_the_texel_it_was_sampled_from": 5,
