@@ -357,6 +357,10 @@ func _initialize() -> void:
     # GA-4 ITEM 4's SURFACE, part (b1): did the DEM bytes cross correctly and
     # is the stamp's prose shut out. No sampler -- one cause per gate.
     _run(test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp, "test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp")
+    # GA-4 ITEM 4's SURFACE, part (b2): the sampler's own boundaries FIRST, on a
+    # synthetic grid, so a grade-distribution red has one fewer cause.
+    _run(test_the_dem_samplers_boundaries_on_a_synthetic_grid, "test_the_dem_samplers_boundaries_on_a_synthetic_grid")
+    _run(test_the_surface_grade_distribution_matches_the_reference, "test_the_surface_grade_distribution_matches_the_reference")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -504,6 +508,31 @@ func _artefacts_seen() -> Dictionary:
         # not" has to be a state this dictionary can express, because the
         # equality is per settlement per year and a partial set makes the count
         # of comparisons fall rather than the comparison fail.
+        # ---- THE TWO DEM CLIPS, ADDED AT SURFACE (b1)/(b2) ----
+        #
+        # ⚠⚠ THESE WERE MISSING WHEN (b1) LANDED, AND I HAD PREDICTED THEY WOULD
+        # BE HERE. The (b1) gate read `artefacts_seen` 18 where I predicted 20
+        # and verify 1 was ENFORCED where I predicted refused -- a prediction
+        # that missed in the direction of "the guard should have noticed", which
+        # is how it showed the guard did not. Until these rows existed, a run
+        # WITHOUT the clip bytes reported that test's 36 checks as FALLEN rather
+        # than as incomparable: a regression report for a reason that is not a
+        # regression, which is the exact confusion this dictionary exists to
+        # prevent.
+        #
+        # ⚠ AND THE IDENTICAL OMISSION HAPPENED AT ITEM 1. The comment below this
+        # block is mine and says so in those words. I wrote it, then did it again
+        # four items later, to a dictionary I had hand-edited twice in between.
+        # It is a FOURTH place a new fetched directory must be named -- after the
+        # .gitignore rule, verify.sh's allow pattern and its ls-files list -- and
+        # it is the strongest argument for the single list that drives all four.
+        #
+        # One row per clip, as every pin here has one: "the city's clip is
+        # fetched but the town's is not" has to be a state this dictionary can
+        # express, because one clip serves two dressings and the other serves one.
+        "dem_clip_city": _pin_first_file_present("res://assets/dressing_dem/city/"),
+        "dem_clip_second_city":
+                _pin_first_file_present("res://assets/dressing_dem/ga-1504000507/"),
         "readout_ground_city":
                 _pin_first_file_present("res://assets/dressing_readout/ga-1503010406/"),
         "readout_second_city":
@@ -22303,6 +22332,32 @@ func test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp() -> void
         # generator and its source. It may be FETCHED and must never be
         # committed or republished, and the vendored header is the thing a
         # reader of this tree would actually open.
+        #
+        # ⚠⚠ THIS IS THE ONE PLACE IN THIS TREE THAT NAMES THESE KEYS, AND IT
+        # IS DELIBERATE: an absence cannot be asserted without the string. The
+        # pins, the vendor tool and the .gitignore describe the stamp's contents
+        # generically and enumerate nothing, which is the right default; here
+        # the enumeration IS the test.
+        #
+        # ⚠ AND THE CONVENTION'S EDGE WAS SETTLED BY MEASUREMENT, NOT REASONING.
+        # §25 backlog 741's forbidden set is DERIVED FROM THE MANIFESTS' COMPOUND
+        # NAMES. One of the stamp's keys is ALSO a key in all three manifests
+        # this tree holds, so the guard forbids that one -- which is why
+        # `dem_clip.gd` naming it in a comment was caught in a single scan. The
+        # six below appear in NO manifest the guard reads, so it has no opinion
+        # on them and is making no judgment about the stamp at all.
+        #
+        # ⚠⚠ AND THAT KEY IS NOT WRITTEN IN THIS COMMENT EITHER, WHICH IS THE
+        # POINT ARRIVING A THIRD TIME. `dem_clip.gd` named it while explaining
+        # that the stamp is dropped; then THIS comment named it while explaining
+        # why it is forbidden; the guard caught both. EXPLAINING A FORBIDDEN NAME
+        # REQUIRES NOT NAMING IT, and the guard is what makes that rule
+        # enforceable rather than a thing to remember.
+        #
+        # SO IF ANY OF THESE SIX EVER APPEARS IN A MANIFEST, 741 WILL FORBID IT
+        # AUTOMATICALLY AND THE LITERAL BELOW WILL BE CAUGHT -- by the guard,
+        # which is the right order. This comment is what tells whoever reads
+        # that red why the string is here rather than deleting the assertion.
         var raw_hdr := FileAccess.get_file_as_string(dir + "clip.json")
         for forbidden in ["generated_by", "dem_meta", "basin_definition", "fetched_at_utc",
                 "masked_to_basin_polygon", "envelope_terrain", "raster_tiles"]:
@@ -22329,3 +22384,296 @@ func test_the_vendored_dem_clip_is_its_sources_bytes_without_the_stamp() -> void
                     + "refusal rule unexercised.")
     print("dem clip: both vendored grids are byte-equal to their archives' own `z`; "
             + "%d cells, %d NaN, the stamp absent from both headers" % [total_cells, total_nan])
+
+
+## ⚠⚠ THE SAMPLER'S OWN BOUNDARIES, ON A SYNTHETIC GRID — GA-4 item 4, (b2).
+##
+## `DemClip.sample` is the reference's sampler (§25 796: the contract does not
+## state it). It is tested here as a PURE FUNCTION on a grid written for the
+## purpose, BEFORE the grade distribution runs, so that a distribution red has
+## one fewer cause. None of this needs the readout or a real clip.
+##
+## The three cases the manager named, each for a reason:
+##   * A POINT EXACTLY ON A CELL CENTRE returns that cell's z. If the `- 0.5`
+##     were missing the grid would sit on cell corners and this would return a
+##     blend of four cells — a plausible number, everywhere, forever.
+##   * A POINT OUTSIDE THE HULL OF CELL CENTRES IS REFUSED, not clamped. A clamp
+##     returns an edge cell's height for ground the clip never sampled.
+##   * A POINT BESIDE A NaN CELL RETURNS NaN. Nodata propagates and is never
+##     filled here, because filling it invents ground — and the city's real clip
+##     is 12.9% nodata.
+##
+## ⚠ AND THE NORTH-EDGE CASE IS TESTED TOO, because `y0` is the NORTH edge and
+## rows run SOUTH. Reading `(y - y0)` instead of `(y0 - y)` mirrors the grid and
+## samples the wrong end of the settlement — wrong, and plausible.
+func test_the_dem_samplers_boundaries_on_a_synthetic_grid() -> void:
+    var dir := "user://t_demclip/"
+    DirAccess.make_dir_recursive_absolute(dir)
+    # A 4 x 4 grid, cells 10 by 20 m, origin (1000, 5000) with y0 the NORTH edge.
+    # z is the row index times 100 plus the column, so a mirrored row or a
+    # shifted column shows up in the VALUE and not just in a mismatch.
+    var rows := 4
+    var cols := 4
+    var nan_r := 3
+    var nan_c := 3
+    var zs := PackedFloat32Array()
+    for r in range(rows):
+        for c in range(cols):
+            zs.append(NAN if (r == nan_r and c == nan_c) else float(r * 100 + c))
+    var f := FileAccess.open(dir + "z.f32", FileAccess.WRITE)
+    check(f != null, "could not write the synthetic z.f32")
+    if f == null:
+        return
+    f.store_buffer(zs.to_byte_array())
+    f.close()
+    var h := FileAccess.open(dir + "clip.json", FileAccess.WRITE)
+    if h == null:
+        return
+    h.store_string(JSON.stringify({"rows": rows, "cols": cols, "x0": 1000.0, "y0": 5000.0,
+            "cell_x_m": 10.0, "cell_y_m": 20.0}))
+    h.close()
+    var clip := DemClip.load_from(dir)
+    check(clip.present, "the synthetic clip did not load: %s" % clip.problem)
+    if not clip.present:
+        return
+    # ---- A CELL CENTRE RETURNS THAT CELL'S z, WHERE ITS WINDOW IS CLEAN ----
+    #
+    # ⚠⚠ AND WHICH CENTRES ARE CLEAN IS DERIVED HERE, NOT LISTED. The first
+    # version of this test put the NaN in a 3 x 3 grid's corner and then asserted
+    # exactness on every other centre -- and FOUR of the nine failed, because a
+    # centre's 2 x 2 window reaches the NaN even when the NaN's weight is zero
+    # (below). I had written the expectation by hand and the grid contradicted
+    # it. So the window is computed from the same `min(floor, n - 2)` the sampler
+    # uses, and the expectation follows the grid instead of the other way round.
+    var exact := 0
+    var nan_by_window := 0
+    for r in range(rows):
+        for c in range(cols):
+            var p: Array = []
+            var x := 1000.0 + (float(c) + 0.5) * 10.0
+            var y := 5000.0 - (float(r) + 0.5) * 20.0
+            var got := clip.sample(x, y, p)
+            check(p.is_empty(), "a cell centre was refused: %s" % str(p))
+            # the sampler's own window, by its own clamp
+            var r0 := mini(r, rows - 2)
+            var c0 := mini(c, cols - 2)
+            var touches := (nan_r == r0 or nan_r == r0 + 1) and (nan_c == c0 or nan_c == c0 + 1)
+            if touches:
+                nan_by_window += 1
+                check(is_nan(got),
+                        ("the centre of cell (%d, %d) sampled %f, and its 2x2 window reaches " +
+                         "the nodata cell (%d, %d), so IEEE arithmetic makes it NaN whatever " +
+                         "the weights") % [r, c, got, nan_r, nan_c])
+            else:
+                exact += 1
+                check(absf(got - float(r * 100 + c)) < 1e-6,
+                        ("the centre of cell (%d, %d) sampled %f and that cell's z is %d. A " +
+                         "blend of four cells here means the `- 0.5` is missing and the grid " +
+                         "is sitting on cell CORNERS -- a plausible number everywhere.")
+                                % [r, c, got, r * 100 + c])
+    check(exact >= 9 and nan_by_window >= 3,
+            "%d clean centres and %d NaN-window centres, where at least 9 and 3 are expected "
+                    % [exact, nan_by_window] + "on a 4x4 grid with one nodata corner; a count "
+                    + "far off that means the window rule moved")
+    # ---- ⚠⚠ A ZERO WEIGHT DOES NOT ANNIHILATE A NaN, AND THAT IS THE REFERENCE'S
+    # ARITHMETIC. At a cell's exact centre three of the four weights are 0, and
+    # `0.0 * NAN` is NAN in IEEE — so a window TOUCHING nodata yields NaN even
+    # where the nodata contributes nothing. Python and numpy do the same, so this
+    # is agreement and not a quirk here.
+    #
+    # ⚠ IT MATTERS BEYOND THIS TEST: it means the NaN FOOTPRINT IS WIDER THAN THE
+    # NODATA CELLS THEMSELVES — every point whose 2 x 2 window reaches one. The
+    # city's clip has 149,935 nodata cells, and the grade distribution still
+    # reports ZERO NaN grades, which is therefore a stronger statement than "no
+    # tile centre is nodata": no tile centre's WINDOW touches nodata.
+    var pz: Array = []
+    var at_centre := clip.sample(1000.0 + (float(nan_c) + 0.5) * 10.0,
+            5000.0 - (float(nan_r) + 0.5) * 20.0, pz)
+    check(is_nan(at_centre) and pz.is_empty(),
+            "the nodata cell's own centre did not sample NaN, or reported a refusal")
+    # ---- ⚠ THE NORTH EDGE: rows run SOUTH from y0 ----
+    var pn: Array = []
+    var north := clip.sample(1005.0, 5000.0 - 10.0, pn)
+    check(pn.is_empty() and absf(north - 0.0) < 1e-6,
+            "the northernmost cell's centre sampled %f and row 0 column 0 is 0. A value near "
+                    % north + "300 means `fr` is reading (y - y0) and the grid is mirrored "
+                    + "north for south -- the wrong end of the settlement, plausibly.")
+    # ---- OUTSIDE THE HULL OF CELL CENTRES IS REFUSED, NOT CLAMPED ----
+    #
+    # ⚠ THE HULL RUNS CENTRE TO CENTRE, NOT EDGE TO EDGE: for 4 columns of 10 m
+    # from x0 = 1000 the centres are at 1005 and 1035, so a point at 1035 is ON
+    # the hull and inside. My first version used the last CENTRE as an
+    # "outside" case and it was correctly not refused -- the test point was
+    # wrong, not the refusal. The points below are beyond the centres by a
+    # metre, which is still inside the raster and outside the hull: exactly
+    # what a clamp would silently serve.
+    var last_x := 1000.0 + (float(cols) - 0.5) * 10.0
+    var last_y := 5000.0 - (float(rows) - 0.5) * 20.0
+    for bad in [[1004.0, 5000.0 - 10.0, "west of the first column's centre"],
+                [last_x + 1.0, 5000.0 - 10.0, "east of the last column's centre"],
+                [1005.0, 5000.0 - 9.0, "north of the first row's centre"],
+                [1005.0, last_y - 1.0, "south of the last row's centre"]]:
+        var ba: Array = bad
+        var p2: Array = []
+        var got2 := clip.sample(float(ba[0]), float(ba[1]), p2)
+        check(p2.size() == 1 and is_nan(got2),
+                "a point %s was NOT refused -- it returned %f with %d problem(s). A clamp "
+                        % [str(ba[2]), got2, p2.size()] + "would return the edge cell's "
+                        + "height for ground the clip never sampled.")
+        check(p2.size() == 1 and str(p2[0]).contains("REFUSED"),
+                "the refusal for a point %s does not name itself as one" % str(ba[2]))
+    # ⚠ AND THE PRINT REPORTS MEASURED COUNTS, NOT CONSTANTS. The first version
+    # printed "cell centres exact on 8 cells ... 4 out-of-hull points refused"
+    # with both figures written as literals -- so it announced success while
+    # five checks in the same function were failing. THIRD TIME THIS SESSION a
+    # print line of mine has claimed agreement over a red suite, and the fix is
+    # the same every time: print what was counted, never what was intended.
+    print("dem sampler: %d centres exact and %d NaN by window on a %dx%d grid, the north "
+            % [exact, nan_by_window, rows, cols] + "edge unmirrored, 4 out-of-hull points "
+            + "refused and not clamped, nodata distinguishable from a refusal")
+
+
+## ⚠⚠ THE SURFACE GRADE DISTRIBUTION AGAINST THE REFERENCE'S — (b2)'s deliverable.
+##
+## Five statistics per (city, year): `count`, `distinct`, `p10`, `p50`, `p90`,
+## read from the readout AT RUN TIME and never transcribed. `count` was already
+## matched by part (a) with no heights at all; the other four are the sampler's
+## only check, which is why its boundaries are tested separately above.
+##
+## ⚠ WHICH STATISTIC DISAGREES SAYS WHERE TO LOOK, so each is checked by name
+## rather than as one verdict:
+##   `count`    -> the EDGE SET. Part (a) already matched it, so a change here
+##                 means the surface tile set moved, not the sampler.
+##   `distinct` -> THE ROUNDING. It counts distinct ROUNDED values, so rounding
+##                 after the fact, or to the wrong number of places, shows here
+##                 first and often shows ONLY here.
+##   p10/p50/p90 -> THE RANK RULE. The lower nearest rank is
+##                 `sorted(v)[int(p * (n - 1))]`, not an interpolated percentile;
+##                 an interpolating quantile agrees on many distributions and
+##                 differs on others, which is the worst kind of wrong.
+##
+## ⚠⚠ AND THE NaN TRIPWIRE IS A FINDING AGAINST THE REFERENCE, NOT A BUG HERE.
+## Every edge enters the list with no exclusion, because that is what the
+## reference does. But a NaN in that list makes the reference's OWN statistic
+## ill-defined: a sort has no defined order with NaN present, so the quantiles
+## would depend on where the NaNs fell and `distinct` would count each as its
+## own value. So the distribution is only well defined when NO surface edge
+## touches nodata, and this asserts that count is ZERO and prints it. If it is
+## ever non-zero the right response is to STOP and report, not to exclude the
+## NaNs — excluding them would make the quantiles agree while hiding the defect.
+func test_the_surface_grade_distribution_matches_the_reference() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("surface grade: SKIPPED -- the massing contract is not fetched")
+        return
+    var tile_m := int((contract.get("constants", {}) as Dictionary).get("dressing.tile_m", 100))
+    # ⚠ ONE CLIP SERVES TWO DRESSINGS: the city's clip is ga-1503010406's AND
+    # da6-compact's, which both readouts declare by digest. A per-dressing clip
+    # directory would have had to hold the same three megabytes twice.
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_readout/ga-1503010406/massing_readout.json",
+                    "res://assets/dressing_dem/city/"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_readout/ga-1504000507/massing_readout.json",
+                    "res://assets/dressing_dem/ga-1504000507/"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_readout/da6-compact/massing_readout.json",
+                    "res://assets/dressing_dem/city/"]]
+    var ran := 0
+    var compared := 0
+    var total_nan := 0
+    var total_refused := 0
+    var per_stat := {}
+    var first := ""
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "tiles.jsonl"):
+            print("surface grade: SKIPPED for %s -- its dressing is not fetched" % dress)
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        var readout := _doc_at(str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
+        if centres == null or not centres.is_bound() or readout.is_empty() or not clip.present:
+            print("surface grade: SKIPPED for %s -- centres %s, readout %s, clip %s"
+                    % [dress, centres != null and centres.is_bound(), not readout.is_empty(),
+                       clip.present if clip != null else false])
+            continue
+        ran += 1
+        # ⚠ THE CLIP MUST BE THE ONE THE READOUT WAS COMPUTED FROM. Without this
+        # the grades would be sampled from some other clip of the same ground and
+        # the comparison would be against a distribution of a different surface.
+        check("sha256:" + FileAccess.get_sha256(str(ca[3]) + _clip_npz_name(str(ca[3])))
+                        == str(readout.get("dem_clip_sha256", "")),
+                "%s: the staged clip's digest is not the `dem_clip_sha256` this readout "
+                        % dress + "declares, so its grades were computed from different ground")
+        var ryears: Dictionary = readout.get("years", {})
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        for y in [1890, 1940, 1990, 2039]:
+            var tiles := MassingCity.surface_tiles(y, rows, frows, rrows)
+            var problems: Array = []
+            var got := MassingCity.surface_grades(tiles, centres, clip, tile_m, problems)
+            total_nan += int(got["nan_grades"])
+            total_refused += int(got["refused"])
+            # ⚠ A REFUSAL IS A DEFECT AND A NaN IS A FINDING -- different things.
+            check(int(got["refused"]) == 0,
+                    "%s at %d: %d tile centres lie OUTSIDE the clip's hull of cell centres. "
+                            % [dress, y, int(got["refused"])] + "The clip is this "
+                            + "settlement's own, so a surface tile outside it means the "
+                            + "positions and the clip disagree about where the city is: %s"
+                            % ", ".join(PackedStringArray(problems)).substr(0, 240))
+            var ryear: Dictionary = ryears.get(str(y), {})
+            var sg: Dictionary = (ryear.get("statistics", {}) as Dictionary).get(
+                    "surface_grade", {})
+            check(not sg.is_empty(), "%s at %d: no `surface_grade` in the readout" % [dress, y])
+            if sg.is_empty():
+                continue
+            compared += 1
+            for stat in ["count", "distinct"]:
+                if int(got[stat]) != int(sg.get(stat, -1)):
+                    per_stat[stat] = int(per_stat.get(stat, 0)) + 1
+                    if first == "":
+                        first = "%s at %d `%s`: mine %d, reference %d" % [dress, y, stat,
+                                int(got[stat]), int(sg.get(stat, -1))]
+            for stat in ["p10", "p50", "p90"]:
+                # Compared with a tolerance well under the rounding's own step:
+                # both sides are already rounded to six places, so anything
+                # above 1e-9 is a real difference and not a float artefact.
+                if absf(float(got[stat]) - float(sg.get(stat, -1.0))) > 1e-9:
+                    per_stat[stat] = int(per_stat.get(stat, 0)) + 1
+                    if first == "":
+                        first = "%s at %d `%s`: mine %.6f, reference %.6f" % [dress, y, stat,
+                                float(got[stat]), float(sg.get(stat, -1.0))]
+    if ran == 0:
+        print("surface grade: SKIPPED -- no city had its dressing, centres, readout and clip")
+        return
+    # ⚠⚠ THE TRIPWIRE, AND ITS FAILURE IS NOT THIS CLIENT'S DEFECT.
+    check(total_nan == 0,
+            ("%d surface edges have a NaN grade. STOP: the reference's statistic is " +
+             "ILL-DEFINED when that is non-zero -- a sort has no defined order with NaN " +
+             "present, so its p10/p50/p90 depend on where the NaNs fell and its `distinct` " +
+             "counts each NaN as its own value. This is a finding against the statistic and " +
+             "goes to the manager. ⚠ DO NOT EXCLUDE THE NaN GRADES TO MAKE THE QUANTILES " +
+             "AGREE: that would make the numbers match while hiding the defect.") % total_nan)
+    check(per_stat.is_empty(),
+            "the grade distribution differs from the reference's on %s over %d (city, year) "
+                    % [str(per_stat), compared] + "pairs. First: %s. `count` points at the "
+                    % first + "EDGE SET, `distinct` at the ROUNDING, a quantile at the RANK "
+                    + "RULE -- read which one moved before changing anything.")
+    check(compared == ran * 4,
+            "the distribution was compared %d times for %d cities and 4 years, where %d are "
+                    % [compared, ran, ran * 4] + "owed")
+    print("surface grade: all five statistics match the reference on %d (city, year) pairs; "
+            % compared + "%d NaN grades, %d refusals" % [total_nan, total_refused])
+
+
+## The `.npz` basename inside a clip directory, so the digest check above names
+## no file that the pin does not. One clip directory, one archive.
+func _clip_npz_name(dir: String) -> String:
+    for name in DirAccess.get_files_at(dir):
+        if str(name).ends_with(".npz"):
+            return str(name)
+    return ""

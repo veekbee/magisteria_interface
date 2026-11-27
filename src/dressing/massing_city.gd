@@ -587,3 +587,86 @@ static func surface_edges(tiles: Dictionary, centres: DressingCentres) -> Dictio
             edges += 1
     return {"edges": edges, "tiles": tiles.size(), "positioned": pos.size(),
             "without_index": missing}
+
+
+## ⚠⚠ THE SURFACE GRADE DISTRIBUTION — the reference's statistic, §25 796.
+##
+## Per 4-neighbour surface edge, once each:
+##   `grade = round(|z_a - z_b| / T, 6)` with T the tile size and z sampled at
+##   each tile's CENTRE from the settlement's clip.
+## Then: `count`, `distinct` over the ROUNDED values, and p10/p50/p90 by the
+## LOWER NEAREST RANK, `sorted(v)[int(p * (n - 1))]`.
+##
+## ⚠ THE ROUNDING HAPPENS BEFORE BOTH THE QUANTILE AND `distinct`, and that is
+## not an ordering detail: `distinct` over unrounded doubles would count almost
+## every edge as its own value, and a quantile over unrounded values can land
+## between two rounded ones. Rounding last would reproduce neither figure.
+##
+## ⚠⚠ AND EVERY EDGE IS IN, WITH NO EXCLUSION. A NaN endpoint produces a NaN
+## grade and it ENTERS the list, because that is what the reference does and the
+## edge count this client already matched is the count of EVERY edge.
+##
+## BUT A NaN IN THAT LIST MAKES THE REFERENCE'S OWN STATISTIC ILL-DEFINED: a sort
+## has no defined order with NaN present, so the quantiles would depend on where
+## the NaNs fell and `distinct` would count each as its own value. So the
+## reference's distribution is only well defined when NO surface edge touches
+## nodata. `nan_grades` is returned for exactly that reason and the caller
+## asserts it is ZERO — a non-zero count is a finding against the statistic and
+## NOT something to resolve here. ⚠ Excluding NaN to make the quantiles agree is
+## the forbidden move: it would make the numbers match while hiding the defect.
+static func surface_grades(tiles: Dictionary, centres: DressingCentres, clip: DemClip,
+        tile_m: int, problems: Array) -> Dictionary:
+    # The positioned surface tiles, by lattice index, so a neighbour is a lookup.
+    var at := {}
+    for k in tiles:
+        var gi := centres.index_of(str(k))
+        if gi.x >= 0:
+            at["%d,%d" % [gi.x, gi.y]] = str(k)
+    var grades: Array[float] = []
+    var nan_grades := 0
+    var refused := 0
+    var heights := {}
+    for key in at:
+        var parts := str(key).split(",")
+        var gx := int(parts[0])
+        var gy := int(parts[1])
+        # EAST AND NORTH ONLY, so each unordered pair is visited once.
+        for step in [[1, 0], [0, 1]]:
+            var nk := "%d,%d" % [gx + int((step as Array)[0]), gy + int((step as Array)[1])]
+            if not at.has(nk):
+                continue
+            for side in [str(key), nk]:
+                if not heights.has(side):
+                    var tkey := str(at[side])
+                    var c := centres.centre_of(tkey)
+                    if c.size() < 2:
+                        problems.append("tile %s has no centre, so its edges cannot be graded"
+                                % tkey)
+                        heights[side] = NAN
+                    else:
+                        var before := problems.size()
+                        heights[side] = clip.sample(c[0], c[1], problems)
+                        if problems.size() > before:
+                            refused += 1
+            var za := float(heights[str(key)])
+            var zb := float(heights[nk])
+            var g := snappedf(absf(za - zb) / float(tile_m), 0.000001)
+            if is_nan(g):
+                nan_grades += 1
+            grades.append(g)
+    grades.sort()
+    var n := grades.size()
+    var out := {"count": n, "nan_grades": nan_grades, "refused": refused,
+            "distinct": 0, "p10": 0.0, "p50": 0.0, "p90": 0.0}
+    if n == 0:
+        return out
+    var seen := {}
+    for g in grades:
+        seen[g] = true
+    out["distinct"] = seen.size()
+    # THE LOWER NEAREST RANK, which is `sorted(v)[int(p * (n - 1))]` and not an
+    # interpolated percentile. At n = 1 every quantile is the single value.
+    out["p10"] = grades[int(0.1 * float(n - 1))]
+    out["p50"] = grades[int(0.5 * float(n - 1))]
+    out["p90"] = grades[int(0.9 * float(n - 1))]
+    return out

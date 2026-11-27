@@ -233,7 +233,7 @@ assets/fixture/fixture_client.bin
 #
 # ⚠ AND ONE OF THESE CARRIES PROSE THAT MUST NOT CROSS AT ALL. Each `.npz` holds
 # a `stamp` member: 1,429 bytes of JSON provenance naming a simulation-repo tool
-# path, `generated_by`, `source`, `dem_meta` and settlement identifiers. The
+# path and the generator, source and basin metadata that produced the clip. The
 # fetched `.npz` may hold it because it is never committed; THE VENDORED FORM
 # MUST NOT, and the vendor tool drops it rather than filtering it -- a filter can
 # be widened, an omission cannot.

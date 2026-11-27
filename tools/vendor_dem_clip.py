@@ -17,9 +17,10 @@ way and neither is a matter of taste:
 
 ⚠⚠ THE STAMP IS DROPPED, NOT FILTERED, AND THAT IS THE POINT OF THIS TOOL.
 Each clip carries a `stamp` member: 1,429 bytes of JSON provenance naming a
-simulation-repo tool path, `generated_by`, `source`, `dem_meta` and settlement
-identifiers -- decision 973 content, which may be FETCHED but must never be
-committed or republished. This tool copies the five numeric facts the sampler
+simulation-repo tool path and the generator, source and basin metadata that
+produced the clip -- decision 973 content, which may be FETCHED but must never
+be committed or republished. (Its keys are not enumerated here: §25 backlog 741
+holds at least one of them as a forbidden string.) This tool copies the five numeric facts the sampler
 needs and nothing else. A FILTER WOULD HAVE TO BE KEPT CORRECT AS THE STAMP
 GREW; AN OMISSION CANNOT GO WRONG. The same argument the manager made for one
 list over a shell parser, one layer down.
