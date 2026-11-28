@@ -75,6 +75,25 @@ func _init() -> void:
         quit(2)
         return
     var year := int(args[0])
+    # ⚠⚠ `measured_at_commit` IS MEASURED BY THE WRAPPER AND PASSED IN, NEVER
+    # TYPED AND NEVER DERIVED HERE. §25 backlog 803 step A adds it because this
+    # file published a `measured_at_utc` ONLY -- a timestamp names no bytes, and
+    # these figures were quoted in a design record. §23.1104 is the row where a
+    # wrong sha propagated consistently and passed the internal-consistency test;
+    # a timestamp cannot even be checked that far.
+    #
+    # ⚠ A MISSING SECOND ARGUMENT IS A REFUSAL, NOT A BLANK. Writing the file with
+    # an empty provenance field would publish a measurement that claims to name its
+    # bytes and does not, which is worse than the `measured_at_utc`-only file it
+    # replaces.
+    if args.size() < 2 or str(args[1]).strip_edges() == "":
+        print("measure_two_grounds: REFUSED -- no commit was passed. Run it through "
+                + "tools/measure_two_grounds.sh, which measures HEAD and refuses a dirty "
+                + "tree; a provenance field this tool filled in for itself would name "
+                + "whatever happened to be checked out.")
+        quit(2)
+        return
+    var at_commit := str(args[1]).strip_edges()
     var contract := _doc(CONTRACT)
     var cat := CatalogueContract.load_from()
     if contract.is_empty() or not cat.present:
@@ -226,7 +245,7 @@ func _init() -> void:
             print("  %-16s          vs the 1 km OVERVIEW (known baseline, not the ruling's "
                     % "" + "ground): |diff| max=%.3f p50=%.3f p90=%.3f"
                     % [float(oa[oa.size() - 1]), _q(oa, 0.50), _q(oa, 0.90)])
-    _write_artefact(year, kerb, tile_m, pyr.pixel_size_of(0), rows_out)
+    _write_artefact(year, kerb, tile_m, pyr.pixel_size_of(0), rows_out, at_commit)
     quit(0)
 
 
@@ -251,8 +270,12 @@ func _init() -> void:
 ## ⚠ SIX DECIMALS, which is a micrometre: far finer than any quantile or kerb
 ## comparison needs, and far coarser than the digit count that makes a decimal
 ## unsafe to read back.
+## ⚠ `at_commit` IS A PARAMETER AND NOT A SCRIPT-LEVEL VAR, DELIBERATELY. A
+## member would let this function emit the artefact with an empty provenance field
+## if `_init` ever stopped setting it, and the file would look complete. Passed
+## in, the signature makes that a parse error instead.
 func _write_artefact(year: int, kerb: float, tile_m: int, native_m: float,
-        rows_out: Dictionary) -> void:
+        rows_out: Dictionary, at_commit: String) -> void:
     var doc := {
         "_what": ("The clip's interpolant against the tile pyramid's native level, per surface "
                 + "tile centre, for one year. The difference is the client's own ground "
@@ -276,6 +299,15 @@ func _write_artefact(year: int, kerb: float, tile_m: int, native_m: float,
         # its own terms: both grounds are read as data and no view factor reaches either.
         "vertical_exaggeration": 1.0,
         "measured_at_utc": Time.get_datetime_string_from_system(true),
+        # ⚠ BOTH, AND THEY ANSWER DIFFERENT QUESTIONS. The timestamp says WHEN the
+        # run happened; the commit says WHICH BYTES ran. Only the second can be
+        # checked by anyone later, which is why it is the one that was missing.
+        "measured_at_commit": at_commit,
+        "_measured_at_commit_is": ("the short sha of HEAD when this was measured, taken by "
+                + "tools/measure_two_grounds.sh from the working tree and refused if the "
+                + "tree was dirty. It is where the MEASUREMENT was taken and is a different "
+                + "notion from a vendoring pin's `commit`, which is where the BYTES came to "
+                + "rest -- §23.1104 records conflating the two."),
         "year": year,
         "kerb_m": kerb,
         "tile_m": tile_m,
