@@ -9,16 +9,19 @@
     "decision 972",
     "decision 973",
     "decision 752",
-    "§25 backlog 770"
+    "decision 2227",
+    "decision 2228",
+    "§25 backlog 770",
+    "§25 backlog 802"
   ],
   "source": {
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_massing/ga-1503010406/massing_readout.json"
   },
-  "artefact_committed_at": "e8b3cd5a9ca024193f78fe6e019c736c07b7e91b",
-  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set. ⚠ IT IS NOT THE SAME COMMIT FOR ALL THREE READOUTS: two were last touched by the commit that raised the contract to version 3, and `ga-1504000507`'s by an earlier one. The massing contract and its check tiles move together by construction; the readouts do not, so each of these three pins names its own commit and none of them names the set's.",
+  "artefact_committed_at": "088d1d07b374466a75ecf482b70971396db81bff",
+  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set: `088d1d07`.\n\n⚠⚠ THE THREE READOUTS HAVE CONVERGED, AND THE NOTE THIS REPLACES SAID THEY WOULD NOT. At version 4 this field read `e8b3cd5a` here and the three pins named two different commits between them -- the note recorded that the contract and its check tiles move together by construction while the readouts do not, so each pin named its own. At version 5 all seven paths were last touched by ONE commit, measured per file. ⚠ The reasoning that produced the old note is still right: the readouts are not bound to move together, so this is measured at every landing and never carried over. An agreement is a result and not a property.\n\n⚠ IT IS NOT THE HAND-BACK COMMIT `5b7dcb65`, which does not touch this path.",
   "files": {
-    "massing_readout.json": "754030c9a44e5f793d5fd3437d8f866ae8c1b0ed7c4ee093e45eaec0eadd9d18"
+    "massing_readout.json": "c1ac8c46d14c4ad933216a751c7cb585f5c4877356440d578ed279ea3d6b0206"
   },
   "declares_dressing_sha256": "sha256:789e4ec379b6e36082463430ffff4c65e3f672371f026369832f56697e6b2178",
   "_declares_dressing_sha256_note": "`assets/dressing/ga-1503010406/PIN` pins that dressing in this tree, and its `dressing_sha256` -- computed there from the staged bytes rather than copied -- EQUALS the value this readout declares. So this readout is known to be about the city this repo actually fetches, which is what makes it usable as condition 3's comparison at all.",
@@ -36,13 +39,13 @@
   "_what_this_pin_deliberately_does_not_carry": "ANY FIGURE FROM `years`, AND ANY STRING FROM THE FILE'S FREE TEXT. No `generated_by` and no `what` (decision 973: the simulation's prose is not this tree's to republish), no `settlements_read` contents, no spread statistic, no gate count, and above all no tile count. Digests, byte counts, a commit, four binding fields and the year KEYS -- nothing else.",
   "fetched": {
     "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone.",
-    "_why_fetched_is_NOT_decision_948": "At 8297 bytes it is far under 948's line. The reason is decision 973's question: it is a simulation artefact's content, and -- as sharply as for the check tiles -- a committed copy of the thing the client is MEASURED AGAINST is the copy the suite would pass against while the reference moved.",
+    "_why_fetched_is_NOT_decision_948": "UNDER 948's LINE BY A RELATION AND NOT BY A TRANSCRIBED MULTIPLE: the size is in `fetched` beside the digest it describes, and 948's line is 10,485,760 bytes, so the margin is read by dividing them rather than copied into this sentence. ⚠ THE PREVIOUS TEXT TRANSCRIBED IT AND WENT STALE AT THE FIRST RE-VENDOR -- it said \"two hundred and seventy times under\" at 37,542 bytes, which at version 5's 32,456 is 323. A number in a document is a promise to update it, and this one was not kept. The reason is decision 973's question: it is a simulation artefact's content, and -- as sharply as for the check tiles -- a committed copy of the thing the client is MEASURED AGAINST is the copy the suite would pass against while the reference moved.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-readout-ga-1503010406-v3/",
-    "total_bytes": 8297,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-readout-ga-1503010406-v4/",
+    "total_bytes": 19704,
     "files": {
       "massing_readout.json": {
-        "bytes": 8297
+        "bytes": 19704
       }
     }
   },

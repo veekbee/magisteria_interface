@@ -378,6 +378,14 @@ func _initialize() -> void:
     # non-tautological property (exactness at centres) and one labelled tautology
     # (continuity, which 2170 says holds by construction). The taper is HELD.
     _run(test_the_surface_is_exact_at_every_tile_centre_inside_the_hull, "test_the_surface_is_exact_at_every_tile_centre_inside_the_hull")
+    # §25 BACKLOG 802 / DECISION 2227: the contract at version 5 and the
+    # denominator of `street_through_footprint`. The seat cases cannot
+    # discriminate the change -- all three fit their boxes whole -- so the
+    # readouts' per-feature block is the oracle that can, and it had never been
+    # read by any test before this one.
+    _run(test_the_seat_cases_boxed_rectangle_and_plan_fit_match_the_contract, "test_the_seat_cases_boxed_rectangle_and_plan_fit_match_the_contract")
+    _run(test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference, "test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference")
+    _run(test_the_exactly_on_threshold_features_are_measured_not_assumed, "test_the_exactly_on_threshold_features_are_measured_not_assumed")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -19386,10 +19394,19 @@ func test_the_seat_reproduces_the_contracts_three_seat_cases() -> void:
         check(pm == int(cd["seated_pm"]),
                 "seat case %s: %d per mille seated, the contract expects %d"
                         % [str(cd["case"]), pm, int(cd["seated_pm"])])
-        check((pm < min_pm) == bool(cd["counted"]),
-                "seat case %s: counted reads %s at %d per mille against a %d bound, and the "
-                        % [str(cd["case"]), str(pm < min_pm), pm, min_pm]
-                        + "contract says %s" % str(cd["counted"]))
+        # ⚠ THE SHARE THAT DECIDES IS `boxed_m`'s, NOT THE PLAN'S -- decision
+        # 2227. On these three cases it cannot matter: every one reads
+        # `plan_fit_pm` 1000, so boxed area EQUALS plan area and `pm` equals the
+        # boxed share. The expression is corrected anyway, because a check that
+        # asserts the old rule and passes by coincidence is the shape this lane
+        # shipped once already as `crossed_features == street_through_footprint`.
+        var cboxed := MassingFold.boxed_m(
+                MassingFold.seat_box_of_case(f["tiles"], tile_m), int(plan[0]), int(plan[1]))
+        var cpm := MassingFold.seated_pm(got, int(cboxed[0]), int(cboxed[1]))
+        check((cpm < min_pm) == bool(cd["counted"]),
+                "seat case %s: counted reads %s at %d per mille OF BOXED against a %d bound, "
+                        % [str(cd["case"]), str(cpm < min_pm), cpm, min_pm]
+                        + "and the contract says %s" % str(cd["counted"]))
         seen += 1
     check(seen == 3, "the test exercised %d seat cases, not three -- a loop that visited fewer "
             % seen + "would otherwise pass")
@@ -21238,8 +21255,9 @@ func test_the_features_era_is_era_at_and_the_catalogue_reading_cannot_be_disting
 ## VERSION join failure. It was neither: the two types have no catalogue row in
 ## ANY version, and the era never came from the catalogue at all.
 ##
-##   (a) NO CATALOGUE ROW -- `construals[3]`: "a type with no catalogue row has
-##       feature_rect null". Exactly two types, 4 entries each in da6-compact
+##   (a) NO CATALOGUE ROW -- contract `algorithm["6.3"]`: `rect` is null where
+##       the type has no catalogue area row, and `algorithm["6.5"]` lists such a
+##       feature APART and does not count it. Exactly two types, 4 entries each in da6-compact
 ##       and absent from the other two cities. A real fact about that dressing
 ##       and not this client's failure.
 ##       ⚠ THE TWO NAMES ARE NOT WRITTEN HERE OR ANYWHERE IN THIS TREE. They
@@ -21619,7 +21637,7 @@ func test_condition_threes_two_counts_are_strict_at_their_boundaries() -> void:
             "a feature seated at 250 per mille is not counted")
     check(not MassingCity.under_min_area([0, 0, 400, 400], 400, 400, 500),
             "a feature seated whole is counted")
-    # ⚠ NO SEAT AT ALL IS NOT A SMALL SEAT. `construals[3]`: a type with no
+    # ⚠ NO SEAT AT ALL IS NOT A SMALL SEAT. `algorithm["6.5"]`: a type with no
     # catalogue row has no rectangle, so there is no area to compare. Counting it
     # would report a GENERATOR defect for a CATALOGUE gap -- a different finding
     # with a different owner, and exactly the conflation item 3d separated.
@@ -22094,8 +22112,18 @@ func test_the_contracts_only_non_integer_constant_is_the_kerb_bound() -> void:
             % [consts.size(), str(fractional[0]), str(kerb), int(float(kerb))])
 
 
-## ⚠ EVERY CONSTANT THE **SLICE** READS IS A WHOLE NUMBER — `construals[10]`'s
-## own claim, asserted rather than assumed.
+## ⚠ EVERY CONSTANT THE **SLICE** READS IS A WHOLE NUMBER — decision 2170's
+## claim, entered by §25 backlog 793, asserted here rather than assumed.
+##
+## ⚠⚠ AND CONTRACT VERSION 5 NO LONGER STATES IT. Version 4 carried the rule as
+## `construals[10]`; version 5 replaced the construals with a pointer to a design
+## note, and its `algorithm` headings say only "all lengths are whole metres" in
+## 6.2 -- a claim about lengths in a tile's frame, not about which constants the
+## slice reads. `constant_names` appears nowhere in version 5. Measured, not
+## inferred. So this test now stands on the DECISION and not on the artefact's
+## own text, and that gap is reported to the manager as design's to close: if the
+## rule was dropped rather than moved, the finding is theirs and not a citation
+## problem here.
 ##
 ## The construal scopes the integer discipline: the slice reads every
 ## `constant_names()` row **less** `ground_kind`, each a whole number, and
@@ -22173,7 +22201,7 @@ func test_every_constant_the_slice_reads_is_a_whole_number() -> void:
             "the slice reads these constants and they are NOT whole numbers: %s. Every read "
                     % str(fractional) + "in this client is `int(consts.get(name))` at the "
                     + "point of use, so a fractional value here is taken as its floor and the "
-                    + "derivation is silently wrong -- which is exactly what `construals[10]` "
+                    + "derivation is silently wrong -- which is exactly what decision 2170 "
                     + "rules out by saying the slice's rows are whole.")
     # ⚠ AND THE TWO THAT ARE NOT THE SLICE'S MUST NOT BE IN THAT LIST. A
     # limitation asserted from the other side: if a later item wires the kerb
@@ -22181,7 +22209,7 @@ func test_every_constant_the_slice_reads_is_a_whole_number() -> void:
     # `int()` at a point of use take it as 0.
     for outside in ["ground.kerb_m", "ground.taper_m"]:
         check(not slice_reads.has(outside),
-                "`%s` is listed as a constant the slice reads, and `construals[10]` says it "
+                "`%s` is listed as a constant the slice reads, and decision 2170 says it "
                         % outside + "is read by no step of the slice -- it serves the surface "
                         + "and the gate, where it is read AS WRITTEN and not through `int()`")
     print("slice constants: all %d the slice reads are present and whole (%d absent); the 2 "
@@ -24153,3 +24181,221 @@ func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
             "the surface was built for %d (city, year) pairs and 8 are owed -- two cities at "
                     % ran + "four declared years, which is the whole of 802's pin -- so the "
                     + "figures above cover less than they read")
+
+
+## Decision 2227's two new contract fields, against the contract's own cases.
+##
+## ⚠⚠ AND THE THREE CASES CANNOT DISCRIMINATE THE DENOMINATORS. All three read
+## `plan_fit_pm` 1000 -- their plans fit their boxes whole -- so `boxed_m` area
+## EQUALS plan area on every one of them, and the old comparison (against the
+## catalogue plan) and the new one (against `boxed_m`) give the same answer on
+## all three. A test built only from these cases would pass identically before
+## and after 2227, which is the `crossed_features == street_through_footprint`
+## shape this lane already shipped once: an equality holding by coincidence.
+## The discriminating oracle is the readouts' per-feature block, and
+## `test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference`
+## is where 2227 is actually tested -- one of its features reads 333.
+func test_the_seat_cases_boxed_rectangle_and_plan_fit_match_the_contract() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("seat boxed: SKIPPED -- the massing contract is not fetched")
+        return
+    var sc = contract.get("seat_cases")
+    if typeof(sc) != TYPE_DICTIONARY:
+        check(false, "the massing contract carries no `seat_cases` object")
+        return
+    var cases = (sc as Dictionary).get("cases")
+    if typeof(cases) != TYPE_ARRAY:
+        check(false, "`seat_cases.cases` is not an array")
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var seen := 0
+    var all_whole := true
+    for c in (cases as Array):
+        var cd: Dictionary = c
+        var f: Dictionary = cd["feature"]
+        var plan: Array = f["plan_m"]
+        # THE CASES' LATTICE IS TRIVIAL (`gx = j`), so their box comes from
+        # `seat_box_of_case` -- ONE definition, shared with the corrected
+        # `counted` check in the older seat-case test. Writing the min/max out
+        # here would have been a third copy of a box, and 2227 made the box
+        # load-bearing for a published count.
+        var got := MassingFold.boxed_m(
+                MassingFold.seat_box_of_case(f["tiles"], tile_m), int(plan[0]), int(plan[1]))
+        var want: Array = cd["boxed_m"]
+        check(_same_numbers(got, want),
+                "seat case %s: `boxed_m` is %s and the contract expects %s"
+                        % [str(cd["case"]), str(got), str(want)])
+        var plan_area := int(plan[0]) * int(plan[1])
+        var fit := 0 if plan_area <= 0 else (int(got[0]) * int(got[1]) * 1000) / plan_area
+        check(fit == int(cd["plan_fit_pm"]),
+                "seat case %s: `plan_fit_pm` derives %d and the contract expects %d"
+                        % [str(cd["case"]), fit, int(cd["plan_fit_pm"])])
+        if int(cd["plan_fit_pm"]) != 1000:
+            all_whole = false
+        seen += 1
+    # REPORTED, NOT ASSERTED: whether the cases happen to be undiscriminating is
+    # a property of the contract's choice of cases, not a rule this client may
+    # pin. If a later contract adds a case whose plan overhangs its box, this
+    # line changes and nothing goes red -- which is the correct outcome.
+    print("seat boxed: %d case(s); every case plan_fit_pm == 1000: %s%s"
+            % [seen, str(all_whole),
+               " -- so these cases do NOT discriminate 2227's denominator" if all_whole else ""])
+    check(seen == 3, "the test exercised %d seat cases, not three" % seen)
+
+
+## Decision 2227's denominator against the reference's own per-feature block --
+## AND THIS IS THE ORACLE THAT DISCRIMINATES IT.
+##
+## The readouts gained `boxed_m` and `plan_fit_pm` per feature at contract
+## version 5: 161 features over the twelve (dressing, year) pairs, and they are
+## NOT all 1000. `da6-compact` at 1940 carries one at 333 -- a 400 x 300 plan in
+## a 400 x 100 box -- so a derivation that used the catalogue plan as the
+## denominator disagrees here and agrees on the seat cases.
+##
+## ⚠ THIS BLOCK HAD NEVER BEEN READ BY ANY TEST. The same shape as item 6's
+## `neighbours`: an oracle shipped in an artefact this suite already fetches,
+## consumed by nothing. 1,088 recorded states went unused there until a defect
+## needed localising; these 161 rows are used from their first landing instead.
+##
+## ⚠ `seated_pm` IS DELIBERATELY NOT COMPARED HERE. It needs the band clip, so
+## it needs the route rows threaded exactly as the derivation threads them, and
+## the oracle's `feature_rect` comparison already covers the seated rectangle.
+## This test asks only what 2227 introduced, and asks it of every feature.
+func test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("readout fit: SKIPPED -- the massing contract is not fetched")
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_readout/ga-1503010406/massing_readout.json"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_readout/ga-1504000507/massing_readout.json"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_readout/da6-compact/massing_readout.json"]]
+    var pairs := 0
+    var compared := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "features.jsonl"):
+            print("readout fit: SKIPPED for %s -- its dressing is not fetched" % dress)
+            continue
+        var readout := _doc_at(str(ca[2]))
+        var centres := _city_centres(dress, str(ca[1]))
+        if readout.is_empty() or centres == null or not centres.is_bound():
+            print("readout fit: SKIPPED for %s -- readout: %s, centres bound: %s"
+                    % [dress, not readout.is_empty(), centres != null and centres.is_bound()])
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var years: Dictionary = readout.get("years", {})
+        for ykey in years:
+            var y := int(str(ykey))
+            var yd: Dictionary = years[ykey]
+            var ref_feats = yd.get("features")
+            if typeof(ref_feats) != TYPE_ARRAY:
+                continue
+            # THE TILES COME FROM THE DRESSING AND THE EXPECTATION FROM THE
+            # READOUT, keyed by `feature_id`. The readout carries no tiles, so a
+            # feature it names and the dressing does not is a disagreement about
+            # population and is reported as a missing row rather than skipped.
+            var by_id := {}
+            for f: Dictionary in MassingCity.features_to(frows, y):
+                by_id[str(f["feature_id"])] = f
+            var n_here := 0
+            for rf in (ref_feats as Array):
+                var rd: Dictionary = rf
+                var fid := str(rd["feature"])
+                var plan: Array = rd["plan_m"]
+                var mine: Array = [0, 0]
+                if by_id.has(fid):
+                    var box := MassingFold.box_of_tiles(
+                            (by_id[fid] as Dictionary)["tiles"], centres, tile_m)
+                    if not box.is_empty():
+                        mine = MassingFold.boxed_m(box, int(plan[0]), int(plan[1]))
+                check(_same_numbers(mine, rd["boxed_m"]),
+                        "%s at %d, feature %s: `boxed_m` derives %s and the reference's "
+                                % [dress, y, fid, str(mine)]
+                                + "readout records %s" % str(rd["boxed_m"]))
+                var plan_area := int(plan[0]) * int(plan[1])
+                var fit := 0 if plan_area <= 0 else (int(mine[0]) * int(mine[1]) * 1000) / plan_area
+                check(fit == int(rd["plan_fit_pm"]),
+                        "%s at %d, feature %s: `plan_fit_pm` derives %d and the reference's "
+                                % [dress, y, fid, fit]
+                                + "readout records %d" % int(rd["plan_fit_pm"]))
+                n_here += 1
+                compared += 1
+            check(n_here == (ref_feats as Array).size(),
+                    "%s at %d: compared %d of the readout's %d features"
+                            % [dress, y, n_here, (ref_feats as Array).size()])
+            pairs += 1
+    # ⚠ THE TWO TOTALS ARE WHAT MAKE THE AGREEMENT ABOVE MEAN ANYTHING. A loop
+    # that visited nothing reports no disagreement, which is the shape this
+    # repository keeps meeting: an absence read as a pass.
+    check(pairs == 12, "the per-feature block was read for %d (dressing, year) pairs and twelve "
+            % pairs + "are owed -- three dressings at four declared years")
+    check(compared == 161, "compared %d features and 161 are owed over the twelve pairs" % compared)
+
+
+## The set of features sitting EXACTLY on the threshold, measured after 2227
+## moved the denominator -- and the strict comparison tested on both sides of it.
+##
+## ⚠⚠ THE SET IS MEASURED AND NOT INHERITED. Against the catalogue plan,
+## `tank_farm` and `sewage_works` sat at exactly 500 per mille and ANY feature
+## cut on its centre line landed there; read as `<=`, condition 3 would shut the
+## owner's walk gate on a correct derivation (§25 backlog 792). Against `boxed_m`
+## that arithmetic describes neither of them -- both read `plan_fit_pm` 500, so
+## their seat fills their box and reads 1000 per mille of it. Whether 2227
+## EMPTIES the boundary set or merely moves it is read here, and reported rather
+## than asserted, because the size of the set is a property of today's dressings.
+##
+## ⚠ WHAT IS ASSERTED IS THE RULE, on a synthetic rectangle at exactly the
+## threshold and one a single square metre below it. A set that is empty today is
+## not a rule, and the day a feature lands on the boundary again this test is
+## already standing where it will be needed.
+func test_the_exactly_on_threshold_features_are_measured_not_assumed() -> void:
+    # EXACTLY 500 PER MILLE OF ITS BOX: 100 x 200 boxed, a 100 x 100 seat.
+    # `area * 1000 < 500 * boxed` is 10,000,000 < 10,000,000 -- false, so STRICT
+    # does not count it. This is the case that decides a whole class.
+    check(not MassingCity.under_min_area([0, 0, 100, 100], 100, 200, 500),
+            "a seat at exactly 500 per mille of its boxed rectangle was COUNTED -- the "
+            + "comparison has gone from strict to `<=`, which shuts condition 3's gate on a "
+            + "correct derivation")
+    # ONE SQUARE METRE BELOW IT: a 99 x 100 seat in the same box, 9,900,000 <
+    # 10,000,000 -- true. Without this the check above would pass for a function
+    # that counted nothing at all.
+    check(MassingCity.under_min_area([0, 0, 99, 100], 100, 200, 500),
+            "a seat one square metre under 500 per mille of its boxed rectangle was NOT "
+            + "counted -- the comparison is not firing at all, and the control above would "
+            + "pass on a function that always returned false")
+    var readout := _doc_at("res://assets/dressing_readout/ga-1503010406/massing_readout.json")
+    if readout.is_empty():
+        print("threshold set: SKIPPED -- the ground city's readout is not fetched")
+        return
+    var on_edge := PackedStringArray()
+    var looked := 0
+    for ykey in (readout.get("years", {}) as Dictionary):
+        var yd: Dictionary = (readout.get("years", {}) as Dictionary)[ykey]
+        var feats = yd.get("features")
+        if typeof(feats) != TYPE_ARRAY:
+            continue
+        for rf in (feats as Array):
+            var rd: Dictionary = rf
+            var boxed: Array = rd["boxed_m"]
+            var boxed_area := int(boxed[0]) * int(boxed[1])
+            var plan: Array = rd["plan_m"]
+            var seated := int(rd["seated_pm"]) * int(plan[0]) * int(plan[1])
+            looked += 1
+            # `seated_pm` is floored, so this names candidates rather than
+            # deciding them: the exact test is the cross-multiplied form above.
+            if boxed_area > 0 and seated == 500 * boxed_area:
+                on_edge.append("%s@%s:%s" % [str(rd["type"]), str(ykey), str(boxed)])
+    print("threshold set: %d feature-year(s) read on the ground city; exactly on 500 per mille "
+            % looked + "of boxed: %d%s" % [on_edge.size(),
+                    "" if on_edge.is_empty() else " -- " + ", ".join(on_edge)])
+    check(looked > 0, "no feature-year was examined for the threshold, so the measurement above "
+            + "reports an empty set because nothing ran rather than because nothing is on the edge")

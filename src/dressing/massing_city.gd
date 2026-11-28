@@ -214,40 +214,61 @@ static func box_on_street(box: Array, streets: Array) -> bool:
     return false
 
 
-## Is this feature's seated rectangle under `min_area_pm` of its plan area?
+## Is this feature's seated rectangle under `min_area_pm` of its BOXED area?
+##
+## ⚠⚠ THE DENOMINATOR IS `boxed_m` AND NOT THE CATALOGUE PLAN -- decision 2227.
+## It was the plan until version 5 of the contract, which measured a feature's
+## share against area it could never have occupied: a plan overhanging its tile
+## set was counted short for being in a small box rather than for being badly
+## seated. The threshold is UNCHANGED at 500 per mille; only what it is 500 per
+## mille OF has moved. Measured consequence on `da6-compact`:
+## `street_through_footprint` 3 -> 2 at 1940, 1990 and 2039, and 0 at 1890 as
+## before, which is the reference's own readout and not a prediction of mine.
 ##
 ## ⚠⚠ STRICT, AND CROSS-MULTIPLIED RATHER THAN DIVIDED. The contract counts the
-## features left with LESS THAN `massing.feature.min_area_pm` of their catalogue
-## plan area, and the reference's own comparison is
+## features left with LESS THAN `massing.feature.min_area_pm` of their BOXED
+## area (`boxed_m`, decision 2227; it was the catalogue plan until contract
+## version 5), and the reference's own comparison is
 ## `area * 1000 < pm * long * short`. `MassingFold.seated_pm` floors a division,
 ## and `floor(area * 1000 / plan) < pm` happens to agree with the strict form
 ## for every input — but only because `pm` is an integer, which is a property of
 ## today's contract and not of the rule. The form below needs no such argument.
 ##
-## ⚠⚠ AND THE BOUNDARY DECIDES A WHOLE CLASS OF FEATURES, NOT AN EDGE CASE.
-## Measured on the ground city: `tank_farm` seats at exactly 500 per mille
-## (catalogue 400 x 400, seated 200 x 400) and `sewage_works` at exactly 500
-## (300 x 200, seated 100 x 300). Both are ONE AXIS HALVED — which is what a
-## centred band does to a centred rectangle when the clip keeps one side — so
-## ANY feature cut on its centre line lands exactly on the threshold. Read as
-## `<=` the count would be 2 at 1940 and 4 at 1990 and 2039, and condition 3
-## would shut the owner's walk gate on a correct derivation. The manager
-## confirmed the reference is strict and filed the generalisation as design's:
-## §25 backlog 792's line — a gate should not turn on an equality at an authored
-## threshold — applying generically rather than once.
-static func under_min_area(rect, plan_w: int, plan_l: int, min_area_pm: int) -> bool:
-    var plan := plan_w * plan_l
-    if plan <= 0:
+## ⚠⚠ AND THE BOUNDARY DECIDES A WHOLE CLASS OF FEATURES, NOT AN EDGE CASE —
+## WHICH IS WHY THE SET IS RE-MEASURED WHENEVER THE DENOMINATOR MOVES.
+## Against the CATALOGUE PLAN, which this test used until decision 2227:
+## `tank_farm` seated at exactly 500 per mille (catalogue 400 x 400, seated
+## 200 x 400) and `sewage_works` at exactly 500 (300 x 200, seated 100 x 300).
+## Both are ONE AXIS HALVED, so ANY feature cut on its centre line landed
+## exactly on the threshold. Read as `<=` the count would have been 2 at 1940
+## and 4 at 1990 and 2039, and condition 3 would shut the owner's walk gate on a
+## correct derivation. The reference is strict; §25 backlog 792 filed the
+## generalisation — a gate should not turn on an equality at an authored
+## threshold — as applying generically rather than once.
+##
+## ⚠ AGAINST `boxed_m` THAT ARITHMETIC NO LONGER DESCRIBES THESE TWO, AND THE
+## OLD SENTENCE WOULD HAVE READ AS THOUGH IT DID. The reference's own readouts
+## give both features `plan_fit_pm` 500 — half of each plan fits its box — so
+## their seated area is 1000 per mille OF BOXED, not 500, and they leave the
+## knife edge entirely. ⚠⚠ THAT IS DERIVED FROM THE REFERENCE AND NOT YET FROM
+## THIS CLIENT: `test_the_exactly_on_threshold_features_are_measured_not_assumed`
+## measures the set from this derivation and names it, so whether 2227 EMPTIES
+## the boundary set or merely moves it is read rather than argued. The strict
+## comparison stays either way — a set that is empty today is not a rule.
+static func under_min_area(rect, boxed_w: int, boxed_l: int, min_area_pm: int) -> bool:
+    var boxed := boxed_w * boxed_l
+    if boxed <= 0:
         return false
     # NO SEAT AT ALL IS NOT A SMALL SEAT. A type with no catalogue row has no
-    # rectangle to seat (`construals[3]`), so there is no area to compare and the
+    # rectangle to seat (contract `algorithm["6.3"]`: `rect` is null where the type
+    # has no catalogue area row), so there is no area to compare and the
     # feature is not counted here. Counting it would report a generator defect
     # for a catalogue gap, which is a different finding with a different owner.
     if rect == null or (rect as Array).size() != 4:
         return false
     var r: Array = rect
     var area := (int(r[2]) - int(r[0])) * (int(r[3]) - int(r[1]))
-    return area * 1000 < min_area_pm * plan
+    return area * 1000 < min_area_pm * boxed
 
 
 ## Condition 3's client half for one dressing at one year.
@@ -311,7 +332,13 @@ static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
         var foot := cat.footprint_of(ftype)
         var pw := int(foot.get("w_m", 0))
         var pl := int(foot.get("l_m", 0)) if foot.get("l_m") != null else 0
-        if under_min_area(seats.get(fid), pw, pl, min_area_pm):
+        # ⚠ THE BOX FROM THE ONE DEFINITION, and the denominator from the one
+        # clamp -- decision 2227. `box_of_tiles` returns [] for a tile set with
+        # a tile the lattice cannot place, and an empty box gives a zero
+        # denominator, which `under_min_area` refuses rather than divides by.
+        var fbox := MassingFold.box_of_tiles(f["tiles"], centres, tile_m)
+        var fboxed := [0, 0] if fbox.is_empty() else MassingFold.boxed_m(fbox, pw, pl)
+        if under_min_area(seats.get(fid), int(fboxed[0]), int(fboxed[1]), min_area_pm):
             through_footprint += 1
 
     # THE WHOLE-CITY FOLD, ONCE, BY THE VERIFIED FOLD — not re-derived here.
@@ -464,7 +491,18 @@ static func dump_seats(year: int, seed: int, feature_rows: Array, route_rows: Ar
         if seat.size() == 4:
             area = (int(seat[2]) - int(seat[0])) * (int(seat[3]) - int(seat[1]))
         var pm := 0 if plan <= 0 else (area * 1000) / plan
-        var counted := under_min_area(seat if seat.size() == 4 else null, pw, pl, min_area_pm)
+        # ⚠ BOTH SHARES ARE PRINTED, because 2227 changed which one decides.
+        # `pm` is the share of the CATALOGUE plan -- the contract's `seated_pm`,
+        # and what this count used to turn on. `boxed_pm` is the share of
+        # `boxed_m`, which is what it turns on now. A diagnostic that printed
+        # only the old one would describe a decision it no longer explains.
+        var dbox := MassingFold.box_of_tiles(f["tiles"], centres, tile_m)
+        var dboxed := [0, 0] if dbox.is_empty() else MassingFold.boxed_m(dbox, pw, pl)
+        var boxed_area := int(dboxed[0]) * int(dboxed[1])
+        var boxed_pm := 0 if boxed_area <= 0 else (area * 1000) / boxed_area
+        var fit_pm := 0 if plan <= 0 else (boxed_area * 1000) / plan
+        var counted := under_min_area(seat if seat.size() == 4 else null,
+                int(dboxed[0]), int(dboxed[1]), min_area_pm)
         # ⚠⚠ THE SEAT'S OWN CONTRACT, TESTED WITHOUT AN ORACLE: the rectangle is
         # seated "clear of every band". So a seated rectangle that MEETS a band
         # is wrong on its own terms, whatever any reference says — and that is a
@@ -498,27 +536,24 @@ static func dump_seats(year: int, seed: int, feature_rows: Array, route_rows: Ar
                        str(seat_box(f["tiles"], centres, tile_m)),
                        str(seat_bands(f["tiles"], ftype, year, centres, cat, routes,
                                ground_kind, widths, seed, tile_m))])
-        print("    seat %-14s %-22s tiles=%-3d plan=%-8d area=%-8d pm=%-5d rect=%s %s%s"
-                % [label, ftype, (f["tiles"] as Array).size(), plan, area, pm,
-                   str(seat), "COUNTED " if counted else "",
+        print("    seat %-14s %-22s tiles=%-3d plan=%-8d boxed=%-9s area=%-8d "
+                % [label, ftype, (f["tiles"] as Array).size(), plan, str(dboxed), area]
+                + "pm=%-5d boxed_pm=%-5d fit_pm=%-5d rect=%s %s%s"
+                % [pm, boxed_pm, fit_pm, str(seat),
+                   "COUNTED " if counted else "",
                    "⚠ MEETS A BAND" if meets else ""])
 
 
 ## The feature's bounding box in global metres -- the clip's first input.
+##
+## ⚠⚠ ONE DEFINITION, AND IT USED NOT TO BE. This function and the block inside
+## `MassingFold.seat_for_feature` were two copies of min/max-over-the-tile-set,
+## agreeing by inspection and by nothing else. That was cosmetic until decision
+## 2227: the box now sets `boxed_m`, which is the DENOMINATOR of a count the
+## settlement gate publishes, so a divergence between two copies would move a
+## published figure rather than a printed one. Both now call `box_of_tiles`.
 static func seat_box(tiles: Array, centres: DressingCentres, tile_m: int) -> Array:
-    var gx_min := 1 << 40
-    var gx_max := -(1 << 40)
-    var gy_min := 1 << 40
-    var gy_max := -(1 << 40)
-    for t in tiles:
-        var gi := centres.index_of(MassingFold.tile_key(t))
-        if gi.x < 0:
-            return []
-        gx_min = mini(gx_min, gi.x)
-        gx_max = maxi(gx_max, gi.x)
-        gy_min = mini(gy_min, gi.y)
-        gy_max = maxi(gy_max, gi.y)
-    return [gx_min * tile_m, gy_min * tile_m, (gx_max + 1) * tile_m, (gy_max + 1) * tile_m]
+    return MassingFold.box_of_tiles(tiles, centres, tile_m)
 
 
 ## The bands on the feature's tile set, in global metres -- the clip's second

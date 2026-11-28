@@ -488,13 +488,49 @@ static func seat_rect(tiles: Array, plan_w: int, plan_l: int, bands: Array,
 ## ground city's 26 features do, so the box must come from the lattice INDICES
 ## §25 backlog 794 publishes. One rule, two ways of finding the box, and the
 ## seat_cases still exercise the rule end to end.
-static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> Array:
-    var bx0 := int(box[0])
-    var by0 := int(box[1])
-    var bx1 := int(box[2])
-    var by1 := int(box[3])
-    var bw := bx1 - bx0
-    var bl := by1 - by0
+## The catalogue plan rectangle CLAMPED TO ITS BOX: `[w, l]`, the contract's
+## `boxed_m`.
+##
+## The long side lies along the box's longer extent (east-west on a tie), then
+## each side is cut to the box. That is all `boxed_m` is -- the plan as much of
+## it as the tile set can hold -- and the contract's `plan_fit_pm` is this
+## rectangle's area over the catalogue plan's, in per mille: 1000 when the whole
+## plan fits.
+##
+## ⚠⚠ THE BANDS DO NOT ENTER IT. This lane first read `plan_fit_pm` as the
+## seated rectangle over the free span between bands, which on seat case s1
+## gives 1000 as well -- the right value from the wrong quantity. The contract's
+## own `boxed_m` is [100, 200] there, 20,000 m², where the seat is 8,800; had
+## `plan_fit_pm` been seated-over-clipped it would read 440. Measured from the
+## artefact, not inferred from the number agreeing.
+##
+## ⚠ DECISION 2227 MAKES THIS THE DENOMINATOR of the under-minimum-area test,
+## where it used to be the catalogue plan. A feature whose plan overhangs its box
+## had its share measured against area it could never have occupied.
+## The box of a seat CASE's tile set, whose lattice is trivial (`gx = j`).
+##
+## ⚠ THE CASES CARRY NO `DressingCentres`, so `box_of_tiles` cannot place them:
+## their tiles are `[patch, j, i]` read directly. This exists so the seat-case
+## test and the per-feature test reach `boxed_m` through the SAME clamp, with
+## only the way the box is found differing -- which is the one thing that does
+## differ between a synthetic case and a real city.
+static func seat_box_of_case(tiles: Array, tile_m: int) -> Array:
+    var jmin := 1 << 30
+    var jmax := -(1 << 30)
+    var imin := 1 << 30
+    var imax := -(1 << 30)
+    for t in tiles:
+        var ta: Array = t
+        jmin = mini(jmin, int(ta[1]))
+        jmax = maxi(jmax, int(ta[1]))
+        imin = mini(imin, int(ta[2]))
+        imax = maxi(imax, int(ta[2]))
+    return [imin * tile_m, jmin * tile_m, (imax + 1) * tile_m, (jmax + 1) * tile_m]
+
+
+static func boxed_m(box: Array, plan_w: int, plan_l: int) -> Array:
+    var bw := int(box[2]) - int(box[0])
+    var bl := int(box[3]) - int(box[1])
     var long_side := maxi(plan_w, plan_l)
     var short_side := mini(plan_w, plan_l)
     var w := short_side
@@ -502,8 +538,24 @@ static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> A
     if bw >= bl:
         w = long_side
         l = short_side
-    w = mini(w, bw)
-    l = mini(l, bl)
+    return [mini(w, bw), mini(l, bl)]
+
+
+static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> Array:
+    var bx0 := int(box[0])
+    var by0 := int(box[1])
+    var bx1 := int(box[2])
+    var by1 := int(box[3])
+    var bw := bx1 - bx0
+    var bl := by1 - by0
+    # ⚠ THE CLAMP IS `boxed_m`, AND IT IS CALLED HERE RATHER THAN REPEATED.
+    # Decision 2227 makes this clamped rectangle the DENOMINATOR of
+    # `street_through_footprint`, so the same two numbers now decide a seat AND
+    # a published count. Two copies of one clamp is a place for them to drift,
+    # and a drift here moves a figure the settlement gate publishes.
+    var wl := MassingFold.boxed_m(box, plan_w, plan_l)
+    var w := int(wl[0])
+    var l := int(wl[1])
     # ⚠⚠ THE REFERENCE'S OWN FORM, LITERALLY -- "manager construal, §25 796 item
     # 9: centred in the bounding box by floor division; the text says centroid in
     # one place and box in another, and is silent on the odd metre."
@@ -519,7 +571,8 @@ static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> A
     # reference's, and the parity behaviour falls out of it.
     #
     # ⚠ THE TEXT SAYS "CENTRED ON ITS TILE SET'S CENTROID" IN THE FEATURE
-    # PARAGRAPH AND "centred in it" (the box) IN `construals[3]`. For any tile
+    # PARAGRAPH AND "centred in it" (the box) IN `algorithm["6.3"]` STEP 3, which
+    # reads "centred in the box, by floor division". For any tile
     # set that is not a full rectangle -- an L, or one with a gap -- THE CENTROID
     # AND THE BOX CENTRE DIFFER BY MORE THAN A METRE. The box form is what the
     # reference does; nothing reachable distinguishes them today, which is the
@@ -1013,25 +1066,19 @@ static func classes_by_tile(routes_by_year: Array) -> Dictionary:
 ## not in the reader: `CatalogueContract.class_of` hands up the string precisely
 ## so that the only place that knows `transport` is special is the place that
 ## implements 2217.
-static func seat_for_feature(tiles: Array, feature_type: String, year: int,
-        centres: DressingCentres, cat: CatalogueContract, routes: Array,
-        ground_kind: Dictionary, widths: Dictionary, seed: int,
-        tile_m: int) -> Array:
-    var foot := cat.footprint_of(feature_type)
-    if foot.is_empty() or foot.get("l_m") == null:
-        # AN `edge` FOOTPRINT HAS A WIDTH AND NO LENGTH -- four of the 46 real
-        # types are route classes -- so there is no rectangle to seat. Not a
-        # refusal: a route class is not a feature anybody seats.
-        return []
+## The bounding box of a feature's tile set in metres: `[x0, y0, x1, y1]`.
+##
+## ⚠ EMPTY IS A REFUSAL AND NOT AN EMPTY BOX. A tile with no position in the
+## lattice returns `[]` here, because the box is min/max over the SET and a
+## missing tile silently SHRINKS it -- a smaller box seats a smaller rectangle
+## and, since decision 2227, divides by a smaller denominator too. Before §25
+## backlog 794 this was every feature.
+static func box_of_tiles(tiles: Array, centres: DressingCentres, tile_m: int) -> Array:
     var gxs: Array[int] = []
     var gys: Array[int] = []
     for t in tiles:
-        var k := MassingFold.tile_key(t)
-        var gi := centres.index_of(k)
+        var gi := centres.index_of(MassingFold.tile_key(t))
         if gi.x < 0:
-            # NO POSITION, NO SEAT. Before §25 backlog 794 this was every
-            # feature; it must stay a refusal rather than a guess, because the
-            # box is min/max over the SET and a missing tile silently shrinks it.
             return []
         gxs.append(gi.x)
         gys.append(gi.y)
@@ -1047,8 +1094,27 @@ static func seat_for_feature(tiles: Array, feature_type: String, year: int,
     for v in gys:
         gy_min = mini(gy_min, v)
         gy_max = maxi(gy_max, v)
-    var box := [gx_min * tile_m, gy_min * tile_m,
+    return [gx_min * tile_m, gy_min * tile_m,
             (gx_max + 1) * tile_m, (gy_max + 1) * tile_m]
+
+
+static func seat_for_feature(tiles: Array, feature_type: String, year: int,
+        centres: DressingCentres, cat: CatalogueContract, routes: Array,
+        ground_kind: Dictionary, widths: Dictionary, seed: int,
+        tile_m: int) -> Array:
+    var foot := cat.footprint_of(feature_type)
+    if foot.is_empty() or foot.get("l_m") == null:
+        # AN `edge` FOOTPRINT HAS A WIDTH AND NO LENGTH -- four of the 46 real
+        # types are route classes -- so there is no rectangle to seat. Not a
+        # refusal: a route class is not a feature anybody seats.
+        return []
+    # THE BOX, FROM THE ONE DEFINITION. `MassingCity` needs the same box to
+    # reach `boxed_m` for decision 2227's denominator, and a second copy of
+    # min/max-over-the-set would be a second place for the refusal below to be
+    # forgotten.
+    var box := MassingFold.box_of_tiles(tiles, centres, tile_m)
+    if box.is_empty():
+        return []
     var is_transport := cat.class_of(feature_type) == "transport"
     var bands: Array = []
     var laid := MassingFold.routes_to(routes, year)

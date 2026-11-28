@@ -448,7 +448,8 @@ static func lots_for(state: Dictionary, nbrs: Dictionary, seed: int,
     return out
 
 
-## Is this box voided by a corner line? `construals[4]`, verbatim in effect:
+## Is this box voided by a corner line? Contract `algorithm["6.2"]` step 10,
+## "diagonal voids -- taken before the heights", verbatim in effect:
 ## a lot whose box, widened by half the band's width, holds a point
 ## `(T//2 + s·cx, T//2 + s·cy)` for `s = 0 .. T//2` of any corner line is void.
 ##
@@ -613,7 +614,7 @@ static func _step9(lots: Array, ell: int, roofless: bool, tile_k: String,
 ## `rect` is the SEATED rectangle clipped to this tile and put in the tile's
 ## frame. The seat itself is `MassingFold.seat_for_feature`'s, verified against
 ## the oracle's `feature_rect` on 58 of 58 at item 3b; this only clips it.
-## `construals[3]`: a type with no catalogue row has `feature_rect` null, so it
+## `algorithm["6.3"]`: a type with no catalogue row has `feature_rect` null, so it
 ## has no `rect` here either -- and it still has an era.
 ##
 ## ⚠ `era` IS `era_at(feature_year)` AND NOT THE CATALOGUE'S ERA VARIANT. This
