@@ -15,8 +15,8 @@
   "dressings": {
     "da6-compact": {
       "_role": "A DA-6 CHECK DRESSING AND NOT A GROUND-ARC SETTLEMENT, so the owner's walk does not turn on it (the manager's ruling at item 5's plan). Condition 3 reads false on it at three years; a reader who did not know the role would read a true negative as the gate shutting on the owner's city",
-      "check_sha256": "sha256:610fe9b0286b30aaac7b4fb3c273db2c84d51de4fabc47840497443496e36c2f",
-      "contract_sha256": "sha256:4b3867637036b4c5ac34daac921e56445b7b3baa2c74388bb34be8d4053ca3cb",
+      "check_sha256": "sha256:443186cec3490371101f55db96b6c60bc1d346ec0edebe7334468d90fab9f42c",
+      "contract_sha256": "sha256:d65fe1cb4cf5531125a8ba9f9e985361a9ec0406312a2f68edb32e8dd702a199",
       "declared_years": [
         1890,
         1940,
@@ -51,7 +51,7 @@
         },
         "1940": {
           "_conjunction_is_false_because": "condition 3 reads false, and false conjoined with anything is false whatever condition 2 turns out to be -- so this is determinable while condition 2 is HELD",
-          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 3 here and this client derives 3 -- they AGREE, and the readout lists 3 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
+          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 2 here and this client derives 2 -- they AGREE, and the readout lists 2 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
           "condition_1": {
             "holds": true,
             "n_equal": 90,
@@ -69,14 +69,14 @@
             "box_on_street": 0,
             "holds": false,
             "n_tiles_derived": 1560,
-            "street_through_footprint": 3,
+            "street_through_footprint": 2,
             "tile_count_agrees_with_reference": true
           },
           "conjunction": false
         },
         "1990": {
           "_conjunction_is_false_because": "condition 3 reads false, and false conjoined with anything is false whatever condition 2 turns out to be -- so this is determinable while condition 2 is HELD",
-          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 3 here and this client derives 3 -- they AGREE, and the readout lists 3 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
+          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 2 here and this client derives 2 -- they AGREE, and the readout lists 2 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
           "condition_1": {
             "holds": true,
             "n_equal": 141,
@@ -94,14 +94,14 @@
             "box_on_street": 0,
             "holds": false,
             "n_tiles_derived": 10075,
-            "street_through_footprint": 3,
+            "street_through_footprint": 2,
             "tile_count_agrees_with_reference": true
           },
           "conjunction": false
         },
         "2039": {
           "_conjunction_is_false_because": "condition 3 reads false, and false conjoined with anything is false whatever condition 2 turns out to be -- so this is determinable while condition 2 is HELD",
-          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 3 here and this client derives 3 -- they AGREE, and the readout lists 3 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
+          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 2 here and this client derives 2 -- they AGREE, and the readout lists 2 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
           "condition_1": {
             "holds": true,
             "n_equal": 173,
@@ -119,7 +119,7 @@
             "box_on_street": 0,
             "holds": false,
             "n_tiles_derived": 16901,
-            "street_through_footprint": 3,
+            "street_through_footprint": 2,
             "tile_count_agrees_with_reference": true
           },
           "conjunction": false
@@ -128,8 +128,8 @@
     },
     "ga-1503010406": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:fd9ffa22f6395fefbb3bbb58d0cedb2c509400a2b5f80dfbeab3e990284008f0",
-      "contract_sha256": "sha256:4b3867637036b4c5ac34daac921e56445b7b3baa2c74388bb34be8d4053ca3cb",
+      "check_sha256": "sha256:7f0225ec9fb32ce9837766af56c631d66bac0e89503ae57af3241206477f26a8",
+      "contract_sha256": "sha256:d65fe1cb4cf5531125a8ba9f9e985361a9ec0406312a2f68edb32e8dd702a199",
       "declared_years": [
         1890,
         1940,
@@ -238,8 +238,8 @@
     },
     "ga-1504000507": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:bcf9f83e0c9a62bb4513124eec1e33cfa66e0e4f37ce38a572d3a22c2c236492",
-      "contract_sha256": "sha256:4b3867637036b4c5ac34daac921e56445b7b3baa2c74388bb34be8d4053ca3cb",
+      "check_sha256": "sha256:749af7e1e2df0e8f3d9beb1e2f657166089db54e7384a68808f1d26610e026ca",
+      "contract_sha256": "sha256:d65fe1cb4cf5531125a8ba9f9e985361a9ec0406312a2f68edb32e8dd702a199",
       "declared_years": [
         1890,
         1940,
@@ -347,7 +347,7 @@
       }
     }
   },
-  "measured_at_commit": "bebbf71",
+  "measured_at_commit": "1cab8bb",
   "ruled_by": [
     "decision 2170",
     "decision 1040",
