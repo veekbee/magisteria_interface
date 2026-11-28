@@ -352,6 +352,8 @@ func _initialize() -> void:
     # stash holds twelve rows rather than trusting this ordering.
     _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
     _run(test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex, "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex")
+    _run(test_the_citys_boxes_account_for_every_lot_and_invent_none, "test_the_citys_boxes_account_for_every_lot_and_invent_none")
+    _run(test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones, "test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones")
     # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
     # the slice's integer discipline true after the contract stopped being
     # all integers.
@@ -21965,6 +21967,34 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
                         "%s at %d: CONDITION 3 DISAGREES on `%s` -- this client derives %d, "
                                 % [dress, y, field, int(out[field])]
                                 + "the reference's readout says %d" % int(c3.get(field, -1)))
+            # ⚠⚠ LEG C: THE LOT COUNT AGAINST THE REFERENCE, FABRIC-ONLY.
+            # `massing_readout.json`'s `lots` is taken over tiles whose input
+            # has NO feature; `lots_seen` counts every derived tile. Comparing
+            # `lots_seen` to it would be a SUPERSET against a SUBSET, and a
+            # population difference would read as a derivation one -- which is
+            # exactly how the -1/+7 was nearly misread, in both directions, by
+            # me and by the manager in turn.
+            #
+            # ⚠ FOUR NUMBERS PRINTED, not two: `lots_seen`, `lots_on_fabric`,
+            # the reference's own `lots`, and the difference as the feature-tile
+            # contribution. The fourth is what makes the comparison auditable
+            # without re-deriving the argument -- at 1890 `lots_on_fabric` is
+            # bounded above by `lots_seen = 448` while the reference read 449,
+            # which is how the divergence was shown to be real before any test
+            # ran.
+            var want_lots := int(ryear.get("lots", -1))
+            var mine_fabric := int(out["lots_on_fabric"])
+            check(mine_fabric == want_lots,
+                    "%s at %d: this client derives %d lots on feature-free tiles and the "
+                            % [dress, y, mine_fabric]
+                            + "reference's readout records %d. Same tile count, same output "
+                            % want_lots + "on every sampled tile, different totals -- so the "
+                            + "derivation parts from the reference on tiles the check sample "
+                            + "never reaches")
+            print("  lots %s %d: lots_seen %d, on fabric %d, reference %d, feature-tile "
+                    % [dress.get_slice("/", 4), y, int(out["lots_seen"]), mine_fabric,
+                       want_lots]
+                    + "contribution %d" % (int(out["lots_seen"]) - mine_fabric))
             var want_under := int((oracle_under.get(y, {}) as Dictionary).size())
             check(int(out["street_through_footprint"]) == want_under,
                     ("%s at %d: street_through_footprint is %d and the oracle's own " +
@@ -23488,3 +23518,363 @@ func test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex() -> vo
     check(checked_years == 2,
             "the city's ground was built for %d years and 2 are owed, so the agreement above "
                     % checked_years + "covers less than it reads")
+
+
+## ⚠⚠ GA-4 ITEM 6 STEP 2: THE CITY'S BOXES, AGAINST THE ORACLE AND AGAINST derive().
+##
+## ⚠ WHAT I PLANNED TO CHECK AND COULD NOT. The plan said each base equals the
+## maximum of the four corner heights "computed against the clip's own samples".
+## That is wrong, not merely circular: `CityMassing.build` samples a corner with
+## `surface_height_strict`, which is decision 2170's BILINEAR INTERPOLANT
+## BETWEEN CENTRES, and a box corner is almost never at a centre. `clip.sample`
+## at a corner is the cell's own value and the two legitimately differ. A test
+## written as planned would have failed for a correct build.
+##
+## And `base == max(corners)` is a DEFINITION, so there is nothing in it to
+## verify: any check of it recomputes the same call. Saying so is better than
+## dressing a tautology as a measurement -- which is the shape this suite has
+## now met four times.
+##
+## SO WHAT IS ACTUALLY CHECKED, and both legs leave this class's own arithmetic:
+##
+##   A. EVERY LOT IS ACCOUNTED FOR. `n_boxes + refused_nan + refused_state`
+##      equals `derive()`'s own `lots_seen`, which is built by a separate path.
+##      An equality rather than a bound, so a dropped class or a double count
+##      fails rather than reading as a smaller city.
+##   B. NO BOX IS INVENTED. For every tile the reference's check file carries at
+##      that year, each box this builds appears in the ORACLE's own `out.lots`
+##      for that tile, with the oracle's `height_dm`. That is the artefact leg:
+##      the boxes are the reference's, not this client's.
+##
+## STRUCTURAL AND SAID TO BE SO: `min_plinth == 0` and every spread >= 0 follow
+## from base = max(corners) by construction. They are asserted to catch a future
+## edit of the rule, not as evidence for it.
+##
+## ⚠ NOT CHECKED HERE, AND NAMED RATHER THAN QUIETLY SKIPPED: the spread
+## distribution against `MassingCity.plinth_spreads`. That would catch a
+## divergence which PRESERVES the lot count, and it is the one gap leg A leaves.
+## It costs a second full corner pass over 127,640 lots, and leg A already
+## catches a divergent lot set by accounting. Proposed for a later step rather
+## than dropped.
+func test_the_citys_boxes_account_for_every_lot_and_invent_none() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("city massing: SKIPPED -- contract %s, catalogue %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var tile_m := int((contract.get("constants", {}) as Dictionary).get("dressing.tile_m", 100))
+    var dress := "res://assets/dressing/ga-1503010406/"
+    var chk := _doc_at("res://assets/dressing_massing/ga-1503010406/massing_check.json")
+    var centres := _city_centres(dress, GROUND_RENDERS)
+    var clip := DemClip.load_from("res://assets/dressing_dem/city/")
+    var man := _doc_at(dress + "manifest.json")
+    if centres == null or not centres.is_bound() or not clip.present or chk.is_empty():
+        print("city massing: SKIPPED -- centres %s, clip %s, check %s"
+                % [centres != null and centres.is_bound(), clip.present, not chk.is_empty()])
+        return
+    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+    var frows := DressingFold.read_rows(dress + "features.jsonl")
+    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+    if rows.is_empty():
+        print("city massing: SKIPPED -- the dressing is not fetched")
+        return
+    var seed := int(man.get("master_seed", 0))
+    var starts: Dictionary = man.get("era_starts", {})
+    check(seed != 0 and not starts.is_empty(),
+            "the manifest carries seed %d and %d era starts; either would make every box "
+                    % [seed, starts.size()] + "wrong silently")
+    var ran := 0
+    for year in [1890, 2039]:
+        var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+        var built := CityMassing.build(year, seed, starts, rows, frows, rrows, centres,
+                clip, cat, contract, DemClip.Mode.BILINEAR, surface, 0.0, 0.0)
+        check(built.problems.is_empty(), "%d: CityMassing refused: %s"
+                % [year, ", ".join(PackedStringArray(built.problems))])
+        if built.problems.size() > 0:
+            continue
+        ran += 1
+
+        # ---- LEG A: every lot accounted for, against a separate path ----
+        var dq: Array = []
+        var der := MassingCity.derive(year, seed, starts, rows, frows, rrows, centres,
+                cat, contract, dq)
+        var seen := int(der["lots_seen"])
+        var accounted := built.n_boxes() + built.n_refused_nan + built.n_refused_state
+        check(accounted == seen,
+                "%d: the boxes account for %d lots (%d drawn, %d off-surface, %d with no "
+                        % [year, accounted, built.n_boxes(), built.n_refused_nan,
+                           built.n_refused_state]
+                        + "drawing rule) and derive() saw %d. A difference is a lot this "
+                        % seen + "path never reached, which would read as a smaller city "
+                        + "rather than as a defect")
+
+        # ---- LEG B: no box is invented -- the ORACLE's own lots ----
+        var oracle := {}
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            if int(entry["year"]) != year:
+                continue
+            var tk := MassingFold.tile_key((entry["state"] as Dictionary)["tile"])
+            var oset := {}
+            for ol in ((entry["out"] as Dictionary).get("lots", []) as Array):
+                var od: Dictionary = ol
+                var ob: Array = od["box"]
+                # ⚠⚠ `%d` ON BOTH SIDES, NEVER `str()` OVER A JSON ARRAY.
+                # Godot's JSON parses EVERY number as a FLOAT, and `str()` of
+                # the parsed array renders "[54.0, 0.0, 69.0, 8.0]" where an
+                # int-built array renders "[54, 0, 69, 8]" -- measured in the
+                # engine, not reasoned about. Array `==` is type-strict too, so
+                # neither strings nor arrays compare across the boundary.
+                # This exact defect cost item 3 a gate on `route_corners`
+                # (163 of 1,088: mine `[[-1, 1]]`, the oracle `[[-1.0, 1.0]]`)
+                # and it cost THIS step's first gate every one of its 1,525
+                # comparisons. `%d` coerces whichever type arrives, so a key
+                # built this way cannot differ by provenance.
+                oset["%d,%d,%d,%d@%d" % [int(ob[0]), int(ob[1]), int(ob[2]), int(ob[3]),
+                        int(od["height_dm"])]] = true
+            oracle[tk] = oset
+        var compared := 0
+        var invented := 0
+        var first := ""
+        for i in built.n_boxes():
+            var tk := built.keys[i]
+            if not oracle.has(tk):
+                continue
+            compared += 1
+            var bx := [int(built.box_xz[i * 4]), int(built.box_xz[i * 4 + 1]),
+                       int(built.box_xz[i * 4 + 2]), int(built.box_xz[i * 4 + 3])]
+            var gi := centres.index_of(tk)
+            var tox := int(centres.origin_m[0] + float(gi.x * tile_m))
+            var toy := int(centres.origin_m[1] + float(gi.y * tile_m))
+            var lx: int = int(bx[0]) - tox
+            var lz: int = int(bx[1]) - toy
+            var lx2: int = int(bx[2]) - tox
+            var lz2: int = int(bx[3]) - toy
+            var h_dm := int(round((built.top_h[i] - built.base_h[i]) * 10.0))
+            # THE SAME `%d` FORM, so the two keys cannot diverge by provenance.
+            var want := "%d,%d,%d,%d@%d" % [lx, lz, lx2, lz2, h_dm]
+            if not (oracle[tk] as Dictionary).has(want):
+                invented += 1
+                if first == "":
+                    first = "%s wants %s" % [tk, want]
+        check(compared > 0, "%d: no built box sat on a tile the check file carries, so leg B "
+                % year + "compared nothing")
+        check(invented == 0,
+                "%d: %d of %d boxes on checked tiles are NOT in the reference's own "
+                        % [year, invented, compared] + "`out.lots` (first: %s). This client "
+                        % first + "would be drawing a city the reference does not derive")
+
+        # ---- STRUCTURAL, and said to be ----
+        var neg := 0
+        var nonzero_min := 0
+        for i in built.n_boxes():
+            if built.spread[i] < 0.0:
+                neg += 1
+            if absf(built.min_plinth[i]) > 1e-9:
+                nonzero_min += 1
+        check(neg == 0, "%d: %d boxes have a negative spread" % [year, neg])
+        check(nonzero_min == 0,
+                "%d: %d boxes have a non-zero smallest plinth, so the base is no longer the "
+                        % [year, nonzero_min] + "highest corner and decision 2170's reading "
+                        + "has been edited without this test being revisited")
+
+        # ⚠ REPORTED, NEVER ASSERTED TO FIT. The fit's own caveats: every
+        # instance in frustum by construction, and per machine per renderer.
+        var ms := CityMassing.predicted_frame_ms(built.n_boxes())
+        print("city massing: %d -- %d boxes drawn, %d off-surface, %d no rule; %d accounted "
+                % [year, built.n_boxes(), built.n_refused_nan, built.n_refused_state,
+                   accounted]
+                + "== %d seen; %d checked against the oracle, %d invented; predicted frame "
+                % [seen, compared, invented]
+                + String.num(ms, 1) + " ms against a 33.3 ms budget (WHOLE CITY IN FRUSTUM, "
+                + "this machine; a real view culls and the look is the measurement)")
+    check(ran == 2, "the boxes were built for %d years and 2 are owed" % ran)
+
+
+## ⚠⚠ GA-4 ITEM 6: THE NEIGHBOUR STATES THIS CLIENT COMPUTES, AGAINST THE ONES
+## THE REFERENCE RECORDED — an oracle that has been sitting in the tree unused.
+##
+## WHY THIS EXISTS, AND IT IS A FINDING RATHER THAN A TIDY-UP. Step 2's leg B
+## found two boxes this client builds that the reference's own `out.lots` does
+## not carry: at 1890 a box shifted 6 m in y, at 2039 one 3 m narrower. Items 3c
+## and 3d agree with the oracle on all 1,088 entries, so `lots_for` is not at
+## fault — those tests feed it the ORACLE'S RECORDED `state` and `neighbours`.
+## The whole-city path feeds it the states THIS CLIENT computes.
+##
+## And the failing tile's own state is verified while its neighbours' are not:
+## `54449,11,9` at 1890 has N and E underived, and its S and W neighbours --
+## at (1209,4590) and (1208,4591) -- are NOT IN THE CHECK SAMPLE, which at 1890
+## is 17 tiles of 82 derived. `ground_geometry` reads a neighbour's
+## `route_classes`, so a sampled tile's output moves when an unsampled
+## neighbour's state moves. That is the weak-oracle pattern on the sample
+## itself, and it can account both for those two boxes and for the whole-city
+## lot totals differing by -1 and +7 while every sampled tile agrees.
+##
+## ⚠⚠⚠ THE ORACLE WAS ALREADY HERE. Every check entry records the FULL 19-field
+## state of each of its four neighbours -- 1,088 x 4 of them, including
+## neighbours that are not themselves sampled. Items 3c and 3d CONSUME that
+## block as an input; nothing in this suite has ever treated it as an oracle.
+## So this needs no reference run and no cross-repo work: it compares what this
+## client computes against what the reference recorded, on data already staged.
+##
+## ⚠ NUMBERS GO THROUGH `_same_numbers`, NEVER `str()`. Godot's JSON parses every
+## number as a FLOAT and both string and array equality are type-strict: that is
+## the `route_corners` defect from item 3 and it cost step 2's first gate all
+## 1,525 of its comparisons. `route_corners` and `feature_rect` are nested
+## arrays, which is exactly where a `str()` comparison reads as 163 failures.
+##
+## ⚠ A SIDE RECORDED `null` MUST MATCH AN ABSENT OR NULL SIDE, and the asymmetry
+## is deliberate rather than lax: `_neighbours` omits an underived side while the
+## reference records it as null, and `ground_geometry` reads both with
+## `nbrs.get(side)`, which cannot tell them apart. Treating them as different
+## would report 1,088 divergences that no code can observe. But a side PRESENT
+## on one side and ABSENT on the other where the other is NOT null is a real
+## divergence in the derived SET, and that is counted.
+##
+## Aggregated, not one check per field: 1,088 x 4 x 19 is 82,688 comparisons and
+## as many asserts would inflate the count while saying nothing more.
+func test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("neighbour states: SKIPPED -- contract %s, catalogue %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var FIELDS := ["tile", "gx", "gy", "class", "zone", "storeys", "born", "born_class",
+            "feature", "feature_type", "feature_year", "feature_rect", "route_classes",
+            "street_through", "route_corners", "damage", "damage_year", "decay", "occupied"]
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/"],
+        ["da6-compact", "res://assets/dressing/da6-compact/",
+                "res://assets/dressing_renders/da6-compact/"],
+    ]
+    var compared := 0
+    var pairs := 0
+    var diverged: Array = []      ## the printed sample, capped
+    # ⚠ TWO COUNTERS, SEPARATE AND UNCAPPED. The first cut counted both kinds
+    # into `diverged`, capped the array at twelve, and then PRINTED its size as
+    # "field divergences". All twelve that came back were set differences, so
+    # the cap hid the field count entirely -- the very number the prediction was
+    # about. A print line computed from intent, and this time it destroyed a
+    # distinction that had been staked on.
+    var n_field := 0
+    var set_diverged := 0
+    for c in cities:
+        var ca: Array = c
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % name)
+        if chk.is_empty():
+            print("neighbour states: SKIPPED for %s -- its check tiles are not fetched" % name)
+            continue
+        var man := _doc_at(dress + "manifest.json")
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if rows.is_empty() or man.is_empty():
+            print("neighbour states: SKIPPED for %s -- its dressing is not fetched" % name)
+            continue
+        var centres := _city_centres(dress, str(ca[2]))
+        if centres == null or not centres.is_bound():
+            print("neighbour states: SKIPPED for %s -- centres not bound" % name)
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var seed := int(chk.get("master_seed", 0))
+        var starts: Dictionary = chk.get("era_starts", {})
+        # ENTRIES BY YEAR, so the states are built once per year and not per entry.
+        var by_year := {}
+        for e in (chk.get("tiles", []) as Array):
+            var entry: Dictionary = e
+            var y := int(entry["year"])
+            if not by_year.has(y):
+                by_year[y] = []
+            (by_year[y] as Array).append(entry)
+        for y in by_year:
+            var year := int(y)
+            var routes := MassingFold.routes_to(rrows, year)
+            var facts := MassingCity.route_facts_by_tile(routes, ground_kind, centres)
+            var folded := DressingFold.fold(rows, year)
+            var by_tile := MassingCity.index_rows(rows)
+            var feats := MassingCity.features_to(frows, year)
+            var feat_of := {}
+            var seats := {}
+            for f: Dictionary in feats:
+                for t in (f["tiles"] as Array):
+                    feat_of[MassingFold.tile_key(t)] = f
+                var seat := MassingFold.seat_for_feature(f["tiles"], str(f["type"]), year,
+                        centres, cat, routes, ground_kind, widths, seed, tile_m)
+                if seat.size() == 4:
+                    seats[str(f["feature_id"])] = seat
+            var states := {}
+            for k in folded:
+                var key := str(k)
+                var trows: Array = by_tile.get(key, [])
+                if trows.is_empty():
+                    continue
+                var tile: Array = (trows[0] as Dictionary)["tile"]
+                var st := MassingCity.state_for(tile, key, year, folded[key], trows, facts,
+                        feat_of, seats, centres, cat.row_to_state)
+                # ⚠ EVERY FOLDED TILE, matching the reference's neighbour set
+                # and `MassingCity`'s own build. Filtering here would make this
+                # test agree with a defect instead of with the reference.
+                states[key] = st
+            for e2 in (by_year[y] as Array):
+                var entry2: Dictionary = e2
+                var key2 := MassingFold.tile_key((entry2["state"] as Dictionary)["tile"])
+                var mine_n := MassingCity._neighbours(key2, states, centres)
+                var theirs_n: Dictionary = entry2.get("neighbours", {})
+                pairs += 1
+                for side in ["N", "S", "E", "W"]:
+                    var theirs = theirs_n.get(side)
+                    var mine = mine_n.get(side)
+                    var t_null := typeof(theirs) != TYPE_DICTIONARY
+                    var m_null := typeof(mine) != TYPE_DICTIONARY
+                    if t_null and m_null:
+                        continue   # both say "no derived neighbour there"
+                    if t_null != m_null:
+                        set_diverged += 1
+                        if diverged.size() < 12:
+                            diverged.append("%s %s at %s side %s: the DERIVED SET differs -- "
+                                    % [name, str(year), key2, side]
+                                    + "mine %s, the reference %s"
+                                    % ["a state" if not m_null else "nothing",
+                                       "a state" if not t_null else "nothing"])
+                        continue
+                    compared += 1
+                    for field in FIELDS:
+                        var mv = (mine as Dictionary).get(field)
+                        var tv = (theirs as Dictionary).get(field)
+                        if not _same_numbers(mv, tv):
+                            n_field += 1
+                            if diverged.size() < 12:
+                                diverged.append("%s %s at %s side %s field `%s`: mine %s, "
+                                        % [name, str(year), key2, side, field, str(mv)]
+                                        + "the reference %s" % str(tv))
+    check(pairs > 1000,
+            "only %d check entries were read across the three cities, too few to be the "
+                    % pairs + "1,088 this is about")
+    check(compared > 0,
+            "no neighbour state was compared at all -- every side read as absent on both "
+                    + "sides, which would make this test vacuous")
+    for d in diverged:
+        print("  neighbour divergence: %s" % d)
+    check(n_field == 0 and set_diverged == 0,
+            "the states this client computes for a tile's neighbours DISAGREE with the ones "
+                    + "the reference recorded: %d FIELD divergences and %d DERIVED-SET "
+                    % [n_field, set_diverged] + "differences (up to twelve printed above). "
+                    + "Items 3c and 3d feed `lots_for` the oracle's recorded neighbours and "
+                    + "agree; the whole-city path feeds it these, so a disagreement here is "
+                    + "where the derivation parts from the reference OFF the check sample")
+    print("neighbour states: %d entries, %d neighbour states compared field by field across "
+            % [pairs, compared] + "19 fields; %d FIELD divergences, %d DERIVED-SET differences"
+            % [n_field, set_diverged])

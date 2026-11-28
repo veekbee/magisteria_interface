@@ -320,6 +320,7 @@ static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
     var n_derived := 0
     var on_street := 0
     var n_lots := 0
+    var n_lots_fabric := 0
     var n_streets := 0
     var states := {}
     var order: Array = []
@@ -337,8 +338,11 @@ static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
         var tile: Array = (trows[0] as Dictionary)["tile"]
         var st := state_for(tile, key, year, folded[key], trows, facts, feat_of,
                 seats, centres, cat.row_to_state)
+        # ⚠⚠ EVERY FOLDED TILE'S STATE GOES IN, NOT ONLY THE ONES THAT PRODUCE
+        # OUTPUT. See `_neighbours`' header: filtering here was the defect, and
+        # a route-only tile is the case that exposed it.
+        states[key] = st
         if st["feature"] != null or MassingFold.has_fabric(st, lot_classes):
-            states[key] = st
             order.append(key)
     # PASS TWO: the outputs, with each tile's four neighbours from pass one.
     for k in order:
@@ -350,6 +354,14 @@ static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
                 era_starts, ground_kind, widths, lot_classes,
                 cat.row_to_state, problems)
         n_lots += (out["lots"] as Array).size()
+        # ⚠ FABRIC-ONLY, BESIDE THE TOTAL, BECAUSE THE READOUT COUNTS ONLY THIS.
+        # `massing_readout.json`'s `lots` is taken over tiles whose input has NO
+        # feature, while `lots_seen` above counts every derived tile. Comparing
+        # `lots_seen` against the readout would be a superset against a subset,
+        # which is how a population difference gets mistaken for a derivation
+        # one -- and it nearly was.
+        if st["feature"] == null:
+            n_lots_fabric += (out["lots"] as Array).size()
         n_streets += (out["streets"] as Array).size()
         for l in (out["lots"] as Array):
             if box_on_street((l as Dictionary)["box"], out["streets"]):
@@ -365,6 +377,7 @@ static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
     return {"n_tiles_derived": n_derived, "box_on_street": on_street,
             "street_through_footprint": through_footprint,
             "features_read": feats.size(), "lots_seen": n_lots,
+            "lots_on_fabric": n_lots_fabric,
             "streets_seen": n_streets}
 
 
@@ -372,11 +385,40 @@ static func derive(year: int, seed: int, era_starts: Dictionary, rows: Array,
 ##
 ## ⚠ BY POSITION AND NOT BY TILE ID, which is what makes a patch boundary
 ## invisible rather than a special case — the same reason `route_facts` reads
-## positions when it has them. A neighbour that is not itself derived is absent
-## rather than empty: the slice's `ground_geometry` reads a missing neighbour as
-## "no street side there", and an empty dictionary would read as a neighbour
-## with no route classes, which is the same thing for the band and NOT the same
-## thing for the lane draw's fabric-to-fabric halving.
+## positions when it has them.
+##
+## ⚠⚠⚠ THE `states` THIS IS GIVEN MUST HOLD EVERY FOLDED TILE, NOT ONLY THE ONES
+## THAT PRODUCE OUTPUT, AND GETTING THAT WRONG WAS A REAL DEFECT.
+##
+## This function is right as written: a neighbour absent from `states` reads as
+## null, which is what the reference records for a tile it has no state for. The
+## defect was that every CALLER built `states` from the derived tiles alone —
+## feature or fabric — so a tile with a row and no fabric was invisible here.
+##
+## A ROUTE-ONLY TILE IS THE CASE THAT EXPOSED IT. Measured on
+## `ga-1503010406` at 1890, tile `54449,11,9`'s southern neighbour reads
+## `class = null, route_classes = ["road"], storeys = 0` — a road with no
+## fabric, so `MassingFold.has_fabric` is false and it never entered `states`.
+## But `MassingSlice.ground_geometry` reads a neighbour's `route_classes` to
+## decide whether there is a street on that side, so this reported NO STREET
+## where the reference reports a road. The lane draw then moved one box 6 m in
+## y on that tile, and another 3 m narrower at 2039, and the whole-city lot
+## totals parted from the reference's readout by −1 at 1890 and +7 at 2039.
+## Found by comparing against the `neighbours` block the check files have
+## always carried: 562 sides where the reference had a state and this client
+## had none, over 1,088 entries.
+##
+## ⚠ AND THE REASONING THAT PUT IT THERE IS KEPT, BECAUSE IT WAS CAREFUL AND
+## WRONG. The comment this replaces read: *"A neighbour that is not itself
+## derived is absent rather than empty: the slice's `ground_geometry` reads a
+## missing neighbour as 'no street side there', and an empty dictionary would
+## read as a neighbour with no route classes, which is the same thing for the
+## band and NOT the same thing for the lane draw's fabric-to-fabric halving."*
+## Every clause of that is about absent versus EMPTY, and the question was
+## whether the tile belonged in the set at all. I argued the fine distinction
+## and never asked the coarse one. The reference's own derive takes its
+## neighbours over every folded tile and produces outputs only for fabric or
+## feature tiles; that is the shape, and this is now it.
 static func _neighbours(key: String, states: Dictionary,
         centres: DressingCentres) -> Dictionary:
     var gi := centres.index_of(key)
@@ -785,8 +827,11 @@ static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: A
         var tile: Array = (trows[0] as Dictionary)["tile"]
         var st := state_for(tile, key, year, folded[key], trows, facts, feat_of, seats,
                 centres, cat.row_to_state)
+        # ⚠⚠ EVERY FOLDED TILE'S STATE GOES IN, NOT ONLY THE ONES THAT PRODUCE
+        # OUTPUT. See `_neighbours`' header: filtering here was the defect, and
+        # a route-only tile is the case that exposed it.
+        states[key] = st
         if st["feature"] != null or MassingFold.has_fabric(st, lot_classes):
-            states[key] = st
             order.append(key)
     var zc := {}
     var spreads: Array[float] = []
