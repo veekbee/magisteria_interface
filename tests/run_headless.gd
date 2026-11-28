@@ -21592,12 +21592,16 @@ func test_the_bulk_route_index_agrees_with_the_verified_per_tile_route_facts() -
 ## a band's edge does not count -- and a setback computed to land exactly on a
 ## band's edge is the common case, not the rare one.
 ##
-## `under_min_area` counts features with LESS THAN `min_area_pm` of their plan.
-## Measured on the ground city, `tank_farm` seats at exactly 500 per mille
-## (catalogue 400 x 400, seated 200 x 400) and `sewage_works` at exactly 500
-## (300 x 200, seated 100 x 300): ONE AXIS HALVED, which is what a centred band
-## does to a centred rectangle when the clip keeps one side. So ANY feature cut
-## on its centre line lands exactly on the threshold, and read as `<=` the count
+## `under_min_area` counts features with LESS THAN `min_area_pm` of their BOXED
+## rectangle -- decision 2227; it was their catalogue plan until contract
+## version 5, and the cases below are unchanged in arithmetic because they pass
+## the same two numbers either way.
+## Measured against the PLAN, on the ground city: `tank_farm` seated at exactly
+## 500 per mille (catalogue 400 x 400, seated 200 x 400) and `sewage_works` at
+## exactly 500 (300 x 200, seated 100 x 300): ONE AXIS HALVED, which is what a
+## centred band does to a centred rectangle when the clip keeps one side. So ANY
+## feature cut on its centre line landed exactly on the threshold, and read as
+## `<=` the count
 ## would be 2 at 1940 and 4 at 1990 and 2039 -- condition 3 shutting the owner's
 ## walk gate on a correct derivation. This asserts the boundary itself, because a
 ## test that only asserted "the count is 0" would pass under either reading.
@@ -21622,6 +21626,12 @@ func test_condition_threes_two_counts_are_strict_at_their_boundaries() -> void:
             "a box touching a horizontal band's edge counts, so the test is not strict on "
                     + "the second axis")
     # ---- under_min_area, at exactly the threshold ----
+    # ⚠ THE 400 x 400 IS THE BOXED RECTANGLE, NOT THE CATALOGUE PLAN. Decision
+    # 2227 moved the denominator; these cases pass the same two numbers under
+    # either reading, so their arithmetic is untouched and only what the numbers
+    # DENOTE has changed. Said here because a case whose narration describes a
+    # superseded quantity still passes, and reads as though it tested the live
+    # one -- the shape that let the real defect sit in `oracle_under`.
     # 400 x 400 = 160,000; a 200 x 400 seat is 80,000 = exactly 500 per mille.
     check(not MassingCity.under_min_area([0, 0, 200, 400], 400, 400, 500),
             "a feature seated at EXACTLY 500 per mille is counted. The contract counts "
@@ -21917,9 +21927,34 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
         # ⚠ THIS IS THE ASSERTION THAT WOULD HAVE CAUGHT THIS ITEM'S DEFECT. The
         # derivation read 2 on da6 where the oracle's own rectangles give 3, and
         # nothing in the suite compared the two.
+        #
+        # ⚠⚠ AND IT CAUGHT THE NEXT ONE: DECISION 2227'S DENOMINATOR, HERE. This
+        # block passed the CATALOGUE PLAN into `under_min_area` after that
+        # function's second and third arguments came to mean `boxed_m`, so it
+        # computed the superseded rule and disagreed with a correct derivation by
+        # one feature on three years. The signature is `(rect, int, int, int)`
+        # before and after the change, so neither the compiler nor
+        # `compile_check.gd` could see it: A CHANGE OF MEANING THAT KEEPS THE
+        # SIGNATURE IS INVISIBLE TO EVERY TOOL HERE, and the call-site search has
+        # to be the whole tree, by name, BEFORE the change.
+        #
+        # ⚠⚠ THE BOX COMES FROM THE CENTRES ARTEFACT AND NEVER FROM THE CHECK
+        # SAMPLE. Measured: placing the boxes from the sample's own `gx`/`gy`
+        # leaves 7 to 15 features of the four years UNPLACEABLE, because the
+        # sample is 1,088 tiles and a feature's tile set is not all in it --
+        # and `box_of_tiles` on a partial set does not refuse, it SHRINKS the
+        # box, which divides by a smaller denominator and silently counts fewer
+        # features. From `centres`, none is unplaceable.
         var oracle_under := {}
         var min_pm := int((contract.get("constants", {}) as Dictionary)
                 .get("massing.feature.min_area_pm", 500))
+        var oracle_tile_m := int((contract.get("constants", {}) as Dictionary)
+                .get("dressing.tile_m", 100))
+        # The tile set is the DRESSING's, keyed by `feature_id`; the rectangle
+        # being judged is the ORACLE's. Two sources, each for what it owns.
+        var oracle_tiles := {}
+        for f: Dictionary in frows:
+            oracle_tiles[str(f["feature_id"])] = f["tiles"]
         for e in (chk.get("tiles", []) as Array):
             var st: Dictionary = (e as Dictionary)["state"]
             if st.get("feature") == null:
@@ -21930,9 +21965,19 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
             var foot := cat.footprint_of(str(st.get("feature_type", "")))
             if foot.is_empty() or foot.get("l_m") == null:
                 continue
-            if MassingCity.under_min_area(st.get("feature_rect"), int(foot["w_m"]),
-                    int(foot["l_m"]), min_pm):
-                (oracle_under[y] as Dictionary)[str(st["feature"])] = true
+            var fid := str(st["feature"])
+            # ⚠ NO TILE SET, NO BOX, AND THEREFORE NO JUDGEMENT. A feature the
+            # dressing does not name cannot be boxed, and counting it against a
+            # zero denominator would be an answer rather than a refusal.
+            if not oracle_tiles.has(fid):
+                continue
+            var obox := MassingFold.box_of_tiles(oracle_tiles[fid], centres, oracle_tile_m)
+            if obox.is_empty():
+                continue
+            var oboxed := MassingFold.boxed_m(obox, int(foot["w_m"]), int(foot["l_m"]))
+            if MassingCity.under_min_area(st.get("feature_rect"), int(oboxed[0]),
+                    int(oboxed[1]), min_pm):
+                (oracle_under[y] as Dictionary)[fid] = true
         for y in [1890, 1940, 1990, 2039]:
             var problems: Array = []
             var out := MassingCity.derive(y, seed, era_starts, rows, frows, rrows,
