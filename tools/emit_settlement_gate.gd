@@ -282,6 +282,22 @@ func _init() -> void:
                 + "surface. The reference vendors these bytes byte-identical and pins them."),
         "ruled_by": ["decision 2170", "decision 1040", "decision 2217", "decision 986",
                 "§25 backlog 792", "§25 backlog 801", "§23.1104"],
+        # ⚠ REQUIRED, AND A PRE-EXISTING GUARD FOUND IT MISSING. Every key here
+        # ending `_m` or containing `_m_` is a distance in metres --
+        # `kerb_m_read`, `kerb_max_outer_edge_m`, `kerb_max_plinth_m` -- and the
+        # suite refuses a measurements file that names metres without saying what
+        # vertical exaggeration they were taken at: the view's factor rides on
+        # vertical distance and not on horizontal, so a range here would not be a
+        # range in the field. The whole directory agrees on 1.0 and this must too,
+        # because the guard's second half compares the files against each other --
+        # one artefact at a different scale is a relic, not a measurement.
+        #
+        # 1.0 IS NOT A FORMALITY HERE: the gate reads the DEM clip's own heights
+        # through the interpolant, and the view's factor is applied at mesh build
+        # and does not reach this path. The slots are null today, so nothing is
+        # scaled either way -- but the factor must be declared before a kerb
+        # maximum is ever published into them, not after.
+        "vertical_exaggeration": 1.0,
         "measured_at_commit": commit,
         "_measured_at_commit_is": ("where the MEASUREMENT WAS TAKEN. ⚠ IT IS NOT THE COMMIT "
                 + "THESE BYTES COME TO REST AT, which cannot be known while the file is "
