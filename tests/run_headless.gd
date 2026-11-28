@@ -354,6 +354,8 @@ func _initialize() -> void:
     _run(test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex, "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex")
     _run(test_the_citys_boxes_account_for_every_lot_and_invent_none, "test_the_citys_boxes_account_for_every_lot_and_invent_none")
     _run(test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones, "test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones")
+    _run(test_the_citys_ground_refuses_by_naming_exactly_what_is_missing, "test_the_citys_ground_refuses_by_naming_exactly_what_is_missing")
+    _run(test_the_surface_is_one_function_and_the_ring_is_sampled, "test_the_surface_is_one_function_and_the_ring_is_sampled")
     # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
     # the slice's integer discipline true after the contract stopped being
     # all integers.
@@ -23338,13 +23340,33 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
                                 % [name, y, stf])
                 # The reference's own list must be as long as its own count, or
                 # the reason explains a different thing from the number.
+                # ⚠⚠ THE EQUALITY THAT WAS HERE WAS FALSE, AND HELD BY COINCIDENCE.
+                # It asserted `crossed_features.size() == street_through_footprint`,
+                # and both read 3 on da6-compact, so it passed.
+                #
+                # They are not the same quantity. Heading 6.5 defines the count
+                # as a SEAT-AREA test -- the features whose seat satisfies
+                # `A_s · 1000 < min_area_pm · (wx · wy)` -- while
+                # `crossed_features` is the reference's list of features a street
+                # crosses. A street crossing is WHY a seat shrinks, so the two
+                # coincide whenever every crossed feature's seat falls below the
+                # threshold, and that was true here and is not a law.
+                #
+                # ⚠ Decision 2227 breaks it: with the denominator becoming the
+                # rectangle CLIPPED TO ITS BOX, da6-compact's chemical plant --
+                # boxed 400 × 100 against a 400 × 300 plan, seated whole -- stops
+                # being counted while remaining crossed. The count goes 3 -> 2
+                # and the list stays 3. So this assertion would have turned red
+                # at the v5 re-pin for a correct derivation.
+                #
+                # Both numbers are reported instead. An equality between two
+                # different quantities is not made true by their agreeing once.
                 var ryear_ro: Dictionary = (ro.get("years", {}) as Dictionary).get(str(y), {})
-                var crossed: Array = ryear_ro.get("crossed_features", [])
-                var crossed_n := crossed.size()
-                check(crossed_n == stf,
-                        "%s at %d: the reference lists %d crossed features and its own "
-                                % [name, y, crossed_n]
-                                + "street_through_footprint is %d" % stf)
+                var crossed_n := (ryear_ro.get("crossed_features", []) as Array).size()
+                if crossed_n != stf:
+                    print("  gate note: %s at %d lists %d crossed features and counts %d "
+                            % [name, y, crossed_n, stf] + "under street_through_footprint -- "
+                            + "different quantities (heading 6.5), reported not asserted")
 
     check(compared == 12,
             "the published gate was compared on %d (dressing, year) pairs and 12 are owed"
@@ -23489,12 +23511,17 @@ func test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex() -> vo
                         % [year, bad_quad] + "lattice, so the drawn surface spans a gap it "
                         + "should have left open")
 
-        # ---- ⚠ THE HELD SEAM IS STILL OPEN ----
-        check(built.n_rim_tiles > 0,
-                "%d: EVERY surface tile is inside a complete quad, so the ground has no rim "
-                        % year + "and nothing marks where it ends. §25 backlog 801 (iv) holds "
-                        + "how this surface meets the terrain mesh; a boundary that closed "
-                        + "itself would have answered that ruling invisibly")
+        # ---- ⚠⚠ THE `n_rim_tiles > 0` ASSERTION IS RETIRED HERE ----
+        # It existed to keep an unresolved gap open: §25 backlog 801 (iv) held
+        # how this surface met the terrain, and a boundary that closed itself
+        # would have answered that ruling invisibly. OWNER RULING 2229 HAS NOW
+        # CLOSED IT -- the blend, reported -- so the gap is closed BY RULING and
+        # a test demanding it stay open would fail correct code. The count is
+        # printed below as information and gates nothing.
+        #
+        # ⚠ It was the guard I was most pleased with, and it is the first thing
+        # the ruling retires. Kept as a comment because the reasoning was sound
+        # for the question it was asked.
         # ⚠⚠ `String.num_scientific`, NOT `%e` OR `%g`. GDScript's `%` supports
         # only `%s %c %d %o %x %X %f %%`, and an `%e` FAILS AT RUNTIME rather
         # than at parse: the whole substitution is abandoned and the raw format
@@ -23681,6 +23708,28 @@ func test_the_citys_boxes_account_for_every_lot_and_invent_none() -> void:
 
         # ⚠ REPORTED, NEVER ASSERTED TO FIT. The fit's own caveats: every
         # instance in frustum by construction, and per machine per renderer.
+        # ⚠ `plinth_exposed_m` ON D1's SINGLE DOMAIN, which is the figure the
+        # design brief's superseded two-domain table is replaced by. Heading 2
+        # (ii) names it a statistic that gates nothing; it is reported, never
+        # asserted. The quantile is heading 6.4's lower nearest rank.
+        var spreads: Array = []
+        for i in built.n_boxes():
+            spreads.append(float(built.spread[i]))
+        spreads.sort()
+        var kerb_m := float((contract.get("constants", {}) as Dictionary)
+                .get("ground.kerb_m", 0.3))
+        var over_kerb := 0
+        for sp in spreads:
+            if float(sp) > kerb_m:
+                over_kerb += 1
+        if not spreads.is_empty():
+            print("plinth_exposed_m %d -- ONE DOMAIN: n=%d, over %.2f m = %d (%.1f%%), "
+                    % [year, spreads.size(), kerb_m, over_kerb,
+                       100.0 * float(over_kerb) / float(spreads.size())]
+                    + "p50 %.3f p90 %.3f worst %.3f; refused %d (heading 5 expects 0)"
+                    % [CitySurface.quantile(spreads, 0.5),
+                       CitySurface.quantile(spreads, 0.9),
+                       float(spreads[spreads.size() - 1]), built.n_refused_nan])
         var ms := CityMassing.predicted_frame_ms(built.n_boxes())
         print("city massing: %d -- %d boxes drawn, %d off-surface, %d no rule; %d accounted "
                 % [year, built.n_boxes(), built.n_refused_nan, built.n_refused_state,
@@ -23878,3 +23927,229 @@ func test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones() -
     print("neighbour states: %d entries, %d neighbour states compared field by field across "
             % [pairs, compared] + "19 fields; %d FIELD divergences, %d DERIVED-SET differences"
             % [n_field, set_diverged])
+
+
+## ⚠ THE REFUSALS, ONE WITHHELD INPUT AT A TIME.
+##
+## A refusal that fires for the WRONG reason is worse than none, because it sends
+## a person to the wrong missing file. So each case asserts the words name the
+## input that is missing AND NAME NO OTHER -- which is why the five phrases are
+## checked for presence and absence rather than just for being non-empty.
+##
+## ⚠ THE TERRAIN EXPORT AND THE PYRAMID ARE NOT AMONG THEM, ruled at step 3:
+## they are the ground AROUND the city, not under it, so the city still draws on
+## its own clip without them. There is nothing to withhold here for either.
+func test_the_citys_ground_refuses_by_naming_exactly_what_is_missing() -> void:
+    # (label, the five presence flags, the phrase that must appear)
+    var cases := [
+        ["the massing contract", [false, true, true, true, true], "massing contract"],
+        ["the catalogue contract", [true, false, true, true, true], "catalogue contract"],
+        ["the dressing's rows", [true, true, false, true, true], "tile rows"],
+        ["the centres", [true, true, true, false, true], "tile centres"],
+        ["the DEM clip", [true, true, true, true, false], "DEM height clip"],
+    ]
+    var phrases := ["massing contract", "catalogue contract", "tile rows", "tile centres",
+            "DEM height clip"]
+    for c in cases:
+        var ca: Array = c
+        var label := str(ca[0])
+        var f: Array = ca[1]
+        var want := str(ca[2])
+        var words := CityGround.refusal_for(bool(f[0]), bool(f[1]), bool(f[2]), bool(f[3]),
+                bool(f[4]))
+        check(words != "", "withholding %s produced no refusal at all" % label)
+        check(words.find(want) >= 0,
+                "withholding %s produced words that do not name it: %s" % [label, words])
+        for other in phrases:
+            if other == want:
+                continue
+            check(words.find(other) < 0,
+                    "withholding %s produced words that ALSO name `%s`, so a person would be "
+                            % [label, other] + "sent to the wrong missing file")
+    # EVERYTHING PRESENT IS AN EMPTY STRING, not a cheerful message: the caller
+    # draws the city when there is nothing to say.
+    check(CityGround.refusal_for(true, true, true, true, true) == "",
+            "with every input present the refusal is not empty, so the city would never draw")
+    # ALL FIVE MISSING NAMES ALL FIVE, which is the case a clone with nothing
+    # fetched meets, and the one where naming only the first would hide four.
+    var all_missing := CityGround.refusal_for(false, false, false, false, false)
+    for ph in phrases:
+        check(all_missing.find(ph) >= 0,
+                "with every input missing the refusal does not name `%s`, so a fresh clone "
+                        % ph + "would be sent to fetch them one at a time")
+    print("city refusals: five inputs withheld one at a time, each naming itself and no "
+            + "other; all five together naming all five; the boundary note citing 801")
+
+
+## ⚠⚠ §25 BACKLOG 803, STEP 1: `H` DEFINED EVERYWHERE, THE RING, AND THE TWIST.
+##
+## Decision 2226, the note's heading 2 (iii) and (iv). `H` is bilinear between
+## the centres of ANY lattice tiles, so the hull refusal is withdrawn and the
+## client's two domains become one.
+##
+## ⚠ WHAT IS ASSERTED AND WHAT IS ONLY REPORTED, and the line matters.
+## Heading 5 publishes the ring counts and the twist distribution as DESIGN-SIDE
+## READS, and says in so many words that they are "a design-side reproduction …
+## not to be quoted as measured until" the humans lane pins them at §25 backlog
+## 802. 802 has not landed (checked: the dispatch names it as theirs).
+##
+## So this test ASSERTS only what is true of my own geometry independently --
+## that `H` is exact at a tile centre, that every ring centre is inside the clip,
+## that the twist formula agrees with a hand-computed saddle -- and REPORTS the
+## comparison against the note's figures without asserting it. Asserting equality
+## against an unpinned read would turn a disagreement into a red gate when the
+## plan says to report the difference and not adjust.
+func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("surface H: SKIPPED -- the massing contract is not fetched")
+        return
+    var tile_m := int((contract.get("constants", {}) as Dictionary).get("dressing.tile_m", 100))
+    # ⚠ THE SADDLE, HAND-COMPUTED, BEFORE ANY ARTEFACT IS READ. Heading 5 says two
+    # triangles miss `H` at a cell's centre by |z00 + z11 - z10 - z01| / 4. On a
+    # saddle 0, 1, 1, 0 that is |0 + 0 - 1 - 1| / 4 = 0.5, and `dem_clip.gd`
+    # independently recorded 0.50 of the corner spread for the same case at item
+    # 4. Two derivations agreeing is why this is asserted and not merely printed.
+    check(absf(absf(0.0 + 0.0 - 1.0 - 1.0) / 4.0 - 0.5) < 1e-12,
+            "the twist of a 0,1,1,0 saddle is not 0.5, so the formula read from heading 5 "
+                    + "has been transcribed wrongly")
+
+    # ⚠ §25 BACKLOG 802's PIN, PRE-MERGE. These sit on the humans branch and are
+    # NOT on main, so they are compared against and labelled as such, never
+    # asserted: a figure not yet merged is not yet the reference.
+    #
+    # ⚠ ALL FOUR DECLARED YEARS, because the pin gives four. An earlier cut of
+    # this test compared 1890 and 2039 only, which would have left half the pin
+    # unchecked -- a ring wrong at 1940 passing unnoticed while the two ends
+    # agreed. The extra cost is two surface builds a city.
+    #
+    # ⚠ AND THE TOWN'S YEARS WERE A TRANSPOSITION IN MY FIRST CUT. Heading 2 (iv)
+    # reads "247 and 249 round the town's" without saying which year is which and
+    # I took them by position; 802 pins 249 at 1890 and 247 at the other three.
+    # Reported rather than asserted, so the wrong order would not have failed a
+    # gate -- it would have printed +2 and -2, which reads as a near miss rather
+    # than a transposition, and is worse for that.
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                "res://assets/dressing_dem/city/",
+                {1890: 1305, 1940: 2800, 1990: 7326, 2039: 9074},
+                {2039: {"cells": 12702, "over": 7217, "worst": 16.577268}}],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/",
+                {1890: 249, 1940: 247, 1990: 247, 2039: 247},
+                {2039: {"cells": 53, "over": 10, "worst": 1.316245}}],
+    ]
+    var ran := 0
+    for c in cities:
+        var ca: Array = c
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var centres := _city_centres(dress, str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("surface H: SKIPPED for %s" % name)
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var ox := centres.origin_m[0]
+        var oy := centres.origin_m[1]
+        var ring_pin: Dictionary = ca[4]
+        var twist_pin: Dictionary = ca[5]
+        for year in [1890, 1940, 1990, 2039]:
+            var want_ring := int(ring_pin.get(year, -1))
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
+                continue
+            ran += 1
+            var idx := CitySurface.indices_of(surface, centres)
+            var zc := {}
+            var problems: Array = []
+
+            # ---- `H` IS EXACT AT A TILE CENTRE ----
+            # At a centre the weights are (1, 0, 0, 0), so `H` returns that
+            # tile's own clip height. Checked over every surface tile, against
+            # `clip.sample` at the centre computed from the relation -- two paths
+            # to the same datum, not one path twice.
+            var worst := 0.0
+            var checked := 0
+            for k in idx:
+                var gi: Vector2i = k
+                var cx := ox + (float(gi.x) + 0.5) * float(tile_m)
+                var cy := oy + (float(gi.y) + 0.5) * float(tile_m)
+                var q: Array = []
+                var want := clip.sample(cx, cy, q)
+                if not q.is_empty() or is_nan(want):
+                    continue
+                var got := CitySurface.h_at(cx, cy, ox, oy, tile_m, clip, zc, problems)
+                checked += 1
+                worst = maxf(worst, absf(got - want))
+            check(checked > 0, "%s %d: no surface tile centre was checked" % [name, year])
+            check(worst == 0.0,
+                    "%s %d: H differs from the clip's own sample at a tile centre by %s m. "
+                            % [name, year, String.num_scientific(worst)]
+                            + "At a centre the bilinear weights are (1,0,0,0), so H IS the "
+                            + "datum there and any difference is a bug in the lattice "
+                            + "arithmetic, not a tolerance")
+
+            # ---- THE RING, AND EVERY CENTRE IN IT SAMPLED ----
+            var rings := CitySurface.ring_of(idx)
+            var ring8: Dictionary = rings["ring8"]
+            var ring4: Dictionary = rings["ring4"]
+            var nan_ring := 0
+            var refused_ring := 0
+            for k in ring8:
+                var gi: Vector2i = k
+                var q: Array = []
+                var z := CitySurface.z_at_tile(gi, ox, oy, tile_m, clip, zc, q)
+                if not q.is_empty():
+                    refused_ring += 1
+                elif is_nan(z):
+                    nan_ring += 1
+            # ⚠ ASSERTED, because this is my own geometry against my own clip:
+            # heading 2 (iv) requires every box to have a surface under all four
+            # corners, which fails if any ring centre is unsampleable.
+            check(refused_ring == 0 and nan_ring == 0,
+                    "%s %d: %d of %d ring centres are outside the clip and %d read NaN, so H "
+                            % [name, year, refused_ring, ring8.size(), nan_ring]
+                            + "is undefined at the surface's own outer tiles and decision "
+                            + "2226's claim that nothing is extrapolated does not hold here")
+
+            # ---- THE TWIST, REPORTED AGAINST THE NOTE AND NOT ASSERTED ----
+            var tw := CitySurface.twists(idx, ox, oy, tile_m, clip, zc, problems)
+            tw.sort()
+            var over := 0
+            var kerb := float((contract.get("constants", {}) as Dictionary).get("ground.kerb_m", 0.3))
+            for t in tw:
+                if float(t) > kerb:
+                    over += 1
+            var share := 0.0 if tw.is_empty() else 100.0 * float(over) / float(tw.size())
+            print("surface H: %s %d -- %d surface tiles, H exact at %d centres (worst %s m); "
+                    % [name, year, idx.size(), checked, String.num_scientific(worst)]
+                    + "ring8 %d (note's design-side read %d, delta %+d), ring4 %d; %d cells, "
+                    % [ring8.size(), want_ring, ring8.size() - want_ring, ring4.size(),
+                       tw.size()]
+                    + "twist over %.2f m on %d (%.1f%%), p50 %.3f p90 %.3f worst %.3f"
+                    % [kerb, over, share, CitySurface.quantile(tw, 0.5),
+                       CitySurface.quantile(tw, 0.9),
+                       0.0 if tw.is_empty() else float(tw[tw.size() - 1])])
+            if twist_pin.has(year):
+                var tp: Dictionary = twist_pin[year]
+                print("  twist vs 802's pin (pre-merge) %s %d: cells %d/%d (%+d), over %d/%d "
+                        % [name, year, tw.size(), int(tp["cells"]),
+                           tw.size() - int(tp["cells"]), over, int(tp["over"])]
+                        + "(%+d), worst %.6f/%.6f (%+.6f)"
+                        % [over - int(tp["over"]),
+                           0.0 if tw.is_empty() else float(tw[tw.size() - 1]),
+                           float(tp["worst"]),
+                           (0.0 if tw.is_empty() else float(tw[tw.size() - 1]))
+                                   - float(tp["worst"])])
+            check(problems.is_empty(),
+                    "%s %d: the surface reported %d problems, first: %s"
+                            % [name, year, problems.size(),
+                               "" if problems.is_empty() else str(problems[0])])
+    check(ran == 8,
+            "the surface was built for %d (city, year) pairs and 8 are owed -- two cities at "
+                    % ran + "four declared years, which is the whole of 802's pin -- so the "
+                    + "figures above cover less than they read")

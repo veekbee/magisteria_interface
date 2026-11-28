@@ -128,3 +128,61 @@ static func build(surface: Dictionary, centres: DressingCentres, clip: DemClip,
         if not in_quad.has(tkey):
             out.n_rim_tiles += 1
     return out
+
+
+## ⚠⚠ `boundary_edges()` AND `boundary_note()` WERE WRITTEN FOR STEP 3 AND ARE
+## RETIRED UNBUILT, because owner ruling 2229 closed the question they answered.
+##
+## `boundary_note` said in words that the join between the city's ground and the
+## terrain was an open design question and the gap deliberate. The owner chose
+## **the blend, reported**, so those words would now misdescribe a RULED
+## question -- worse than having none. `boundary_edges` found "an edge used by
+## exactly one triangle": the boundary of a mesh whose quads were incomplete
+## because the hull refused heights. Decision 2226 withdraws the hull, so there
+## are no incomplete quads to find.
+##
+## The outer edge is now **the boundary of the union of surface tiles**, on
+## lattice lines (heading 2 (iv)) -- derivable from the tile set, not from the
+## triangles. It returns with that definition at §25 backlog 803's next step,
+## keeping the closed-cycle invariant the retired version carried: a tile-union
+## outline must close too, and that check had teeth.
+
+## ⚠ THE REFUSAL, AS A PURE FUNCTION OF WHAT IS MISSING.
+##
+## `tools/explorer.sh` states the principle this follows: a refusal is drawn in
+## words on a dark screen rather than as a partial city, "deliberately a worse
+## demonstration and a better instrument, because an omission is the one thing a
+## person cannot catch by looking at a city they have never seen."
+##
+## A FUNCTION RATHER THAN SCATTERED BRANCHES, so the suite can exercise every
+## one. Each absent input is named on its own line, so withholding exactly one
+## names exactly one -- a refusal that fires for the wrong reason is WORSE than
+## none, because it sends a person to the wrong missing file.
+##
+## ⚠⚠ THE TERRAIN EXPORT AND THE TILE PYRAMID ARE DELIBERATELY NOT HERE. They
+## are the ground AROUND the city, not under it: without them there is no
+## surrounding mesh, and the city still stands on its own clip. Refusing the city
+## for want of them would make it undrawable for lack of something it does not
+## use, and the pyramid is 496 files `tools/verify.sh` calls genuinely optional.
+## Ruled with the manager at item 6 step 3.
+static func refusal_for(contract: bool, catalogue: bool, rows: bool,
+        centres_bound: bool, clip: bool) -> String:
+    var missing: Array = []
+    if not contract:
+        missing.append("The massing contract is not fetched, so there are no constants to "
+                + "derive the city from. It arrives through tools/fetch_artefacts.py.")
+    if not catalogue:
+        missing.append("The catalogue contract is not fetched, so the lot classes and the "
+                + "feature footprints are unknown.")
+    if not rows:
+        missing.append("This dressing's tile rows are not fetched, so there is no city to "
+                + "draw.")
+    if not centres_bound:
+        missing.append("The tile centres are not bound to this dressing, so nothing can be "
+                + "placed on the ground.")
+    if not clip:
+        missing.append("The DEM height clip is not fetched. It IS the surface decision 2170 "
+                + "declares, so there is no ground for the city to stand on.")
+    if missing.is_empty():
+        return ""
+    return "The city is not drawn.\n\n" + "\n\n".join(PackedStringArray(missing))

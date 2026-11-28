@@ -140,8 +140,14 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
                 var cx := ox + float(int(box[int(ca[0])]))
                 var cy := oy + float(int(box[int(ca[1])]))
                 var q: Array = []
-                var zz := MassingCity.surface_height_strict(cx, cy, surface, centres, clip,
-                        tile_m, mode, zc, q)
+                # ⚠ `CitySurface.h_at`, NOT `surface_height_strict`. Decision 2226
+                # withdraws the hull: `H` is bilinear between the centres of ANY
+                # lattice tiles, so a corner over a non-surface tile has a height
+                # and the 39,224 boxes the hull refused are measured. The `mode`
+                # and `surface` parameters are now unread for the height and stay
+                # only so the caller's signature does not change in this step.
+                var zz := CitySurface.h_at(cx, cy, centres.origin_m[0], centres.origin_m[1],
+                        tile_m, clip, zc, q)
                 if is_nan(zz):
                     nan_corner = true
                     break
