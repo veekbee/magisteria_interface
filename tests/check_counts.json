@@ -153,6 +153,7 @@
     "test_the_catalogue_itself_is_refused_in_place_of_the_contract": 7,
     "test_the_centres_bind_and_their_indices_match_the_oracle": 7,
     "test_the_centres_bind_to_the_lattice_the_dressing_and_their_own_count": 10,
+    "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex": 17,
     "test_the_classifier_reads_the_layers_and_can_reach_the_margin": 13,
     "test_the_client_declares_exactly_the_rows_its_fixture_carries": 5,
     "test_the_clients_fold_equals_the_reference_at_every_declared_year": 18,

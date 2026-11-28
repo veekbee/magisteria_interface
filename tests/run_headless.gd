@@ -351,6 +351,7 @@ func _initialize() -> void:
     # condition-3 comparison below would be vacuous -- so the test asserts the
     # stash holds twelve rows rather than trusting this ordering.
     _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
+    _run(test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex, "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex")
     # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
     # the slice's integer discipline true after the contract stopped being
     # all integers.
@@ -23329,3 +23330,161 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
     print("settlement gate: %d (dressing, year) pairs checked against this run's own "
             % compared + "derivation and the reference's readout; %d false conjunctions "
             % false_rows + "(da6-compact's three later years), 0 true while condition 2 is HELD")
+
+
+## ⚠⚠ GA-4 ITEM 6, STEP 1: THE CITY'S DRAWN GROUND IS THE DECLARED SURFACE.
+##
+## ⚠ NOT "the vertex height equals `surface_height_strict`", WHICH WOULD BE A
+## TAUTOLOGY. `CityGround.build` CALLS that function to set the heights, so
+## comparing the two would compare a function to itself and pass however wrong
+## the vertex was. The manager proposed that comparison and it is the natural
+## one to write; it is also the shape this suite has been caught by twice --
+## continuity "across shared edges" that decision 2170 makes true by
+## construction, and a stash size that passed while every lookup failed.
+##
+## So the chain is closed against the ARTEFACT instead, by three independent
+## legs:
+##
+##   * the vertex's tile key -> `centres.centre_of` -- the centres file, read
+##     again rather than carried out of the build;
+##   * that centre -> `clip.sample` -- the DEM clip's own bytes, which is what
+##     decision 2170 names as the surface;
+##   * the vertex's LOCAL position + the scene origin -> back to that centre,
+##     which is the leg that catches a mis-association or a lost narrowing.
+##
+## A build that read the wrong tile's centre would place a vertex whose height
+## is some OTHER tile's datum, and leg two would differ. Item 4 measured
+## `surface_height_strict` exact against `clip.sample` at 453 centres, worst
+## |difference| 0 m, so the two legs are known to agree where the build is right
+## -- which is what makes a disagreement here a real finding rather than a
+## tolerance question.
+##
+## ⚠ AND IT ASSERTS THE GAP IS STILL THERE. §25 backlog 801 (iv) holds how this
+## surface meets the terrain mesh, so the rim must carry NO quads. A later pass
+## that "fixed" the boundary by blending would answer a held ruling invisibly,
+## and this is the check that would stop it.
+func test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("city ground: SKIPPED -- the massing contract is not fetched")
+        return
+    var tile_m := int((contract.get("constants", {}) as Dictionary).get("dressing.tile_m", 100))
+    var dress := "res://assets/dressing/ga-1503010406/"
+    var centres := _city_centres(dress, GROUND_RENDERS)
+    var clip := DemClip.load_from("res://assets/dressing_dem/city/")
+    if centres == null or not centres.is_bound() or not clip.present:
+        print("city ground: SKIPPED -- centres bound: %s, clip present: %s"
+                % [centres != null and centres.is_bound(), clip.present])
+        return
+    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+    var frows := DressingFold.read_rows(dress + "features.jsonl")
+    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+    if rows.is_empty():
+        print("city ground: SKIPPED -- the dressing is not fetched")
+        return
+    var checked_years := 0
+    for year in [1890, 2039]:
+        var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+        check(not surface.is_empty(), "the surface is empty at %d" % year)
+        if surface.is_empty():
+            continue
+        # THE SCENE ORIGIN IS NEAR THE CITY, not the lattice origin. At EPSG:5070
+        # magnitudes float32 holds about 0.03 m; a local frame around the city
+        # holds about 0.001 m, and the heights being checked are metres.
+        var first := str((surface.keys() as Array)[0])
+        var o := centres.centre_of(first)
+        check(o.size() == 2, "the first surface tile has no centre at %d" % year)
+        if o.size() != 2:
+            continue
+        var built := CityGround.build(surface, centres, clip, tile_m,
+                DemClip.Mode.BILINEAR, o[0], o[1])
+        check(built.problems.is_empty(),
+                "%d: CityGround refused: %s" % [year,
+                        ", ".join(PackedStringArray(built.problems))])
+        check(built.n_vertices() > 0, "%d: no vertex was built" % year)
+        if built.n_vertices() == 0:
+            continue
+        checked_years += 1
+
+        # ---- LEG ONE AND TWO: every vertex against the clip's own bytes ----
+        var worst := 0.0
+        var worst_at := ""
+        var worst_pos := 0.0
+        for i in built.n_vertices():
+            var tkey := built.keys[i]
+            var ctr := centres.centre_of(tkey)   # read again, not carried out
+            if ctr.size() != 2:
+                check(false, "%d: vertex %d names tile %s, which has no centre"
+                        % [year, i, tkey])
+                continue
+            var want := clip.sample(ctr[0], ctr[1], [])
+            var got := built.heights[i]
+            var d := absf(float(got) - float(want))
+            if d > worst:
+                worst = d
+                worst_at = tkey
+            # ---- LEG THREE: the local position recovers the centre ----
+            var v := built.vertices[i]
+            var back_x := float(v.x) + o[0]
+            var back_y := float(v.z) + o[1]
+            var dp := maxf(absf(back_x - ctr[0]), absf(back_y - ctr[1]))
+            if dp > worst_pos:
+                worst_pos = dp
+        check(worst < 1e-6,
+                "%d: a drawn vertex's height is %.9f m from the DEM clip's own sample at "
+                        % [year, worst] + "its tile centre (worst at %s). The drawn ground "
+                        % worst_at + "would not be decision 2170's surface, and the plinths "
+                        + "measured against that surface would be measured against something "
+                        + "else")
+        check(worst_pos < 0.01,
+                "%d: a drawn vertex's LOCAL position is %.6f m from its tile centre once the "
+                        % [year, worst_pos] + "scene origin is added back. Either the build "
+                        + "associated a vertex with the wrong tile, or float64 narrowed to "
+                        + "float32 somewhere other than `local_of`")
+
+        # ---- THE QUADS ARE ADJACENT ON THE GLOBAL LATTICE ----
+        var bad_quad := 0
+        var n_q := built.n_quads()
+        for t in range(0, built.indices.size(), 3):
+            var ia := built.indices[t]
+            var ib := built.indices[t + 1]
+            var ic := built.indices[t + 2]
+            for pair in [[ia, ib], [ib, ic], [ia, ic]]:
+                var g1 := centres.index_of(built.keys[pair[0]])
+                var g2 := centres.index_of(built.keys[pair[1]])
+                if absi(g1.x - g2.x) > 1 or absi(g1.y - g2.y) > 1:
+                    bad_quad += 1
+        check(bad_quad == 0,
+                "%d: %d triangle edges join tiles that are not neighbours on the global "
+                        % [year, bad_quad] + "lattice, so the drawn surface spans a gap it "
+                        + "should have left open")
+
+        # ---- ⚠ THE HELD SEAM IS STILL OPEN ----
+        check(built.n_rim_tiles > 0,
+                "%d: EVERY surface tile is inside a complete quad, so the ground has no rim "
+                        % year + "and nothing marks where it ends. §25 backlog 801 (iv) holds "
+                        + "how this surface meets the terrain mesh; a boundary that closed "
+                        + "itself would have answered that ruling invisibly")
+        # ⚠⚠ `String.num_scientific`, NOT `%e` OR `%g`. GDScript's `%` supports
+        # only `%s %c %d %o %x %X %f %%`, and an `%e` FAILS AT RUNTIME rather
+        # than at parse: the whole substitution is abandoned and the raw format
+        # string is printed, placeholders and all. Nothing in the suite's own
+        # output looks at that, so the GATE caught it through the engine-error
+        # filter and nothing else would have.
+        #
+        # THIS IS THE FOURTH TIME IN THIS LANE. `src/bench/seam_score.gd:215`
+        # carries the remedy in so many words -- "`String.num_scientific`, not
+        # `%g` -- GDScript's `%` has no `g`" -- and `src/fixture/burn_edge.gd:87`
+        # uses it. Item 4's exactness line failed this way twice and cost three
+        # reports a measured figure. The lesson that keeps not taking is to
+        # search this tree for the CONSTRUCT before writing it, not only to
+        # search it before making a claim.
+        print("city ground: %d -- %d vertices, %d quads, rim %d tiles; worst height vs the "
+                % [year, built.n_vertices(), n_q, built.n_rim_tiles]
+                + "clip " + String.num_scientific(worst) + " m, worst position "
+                + String.num_scientific(worst_pos)
+                + " m; refused %d off-hull, %d with no centre"
+                % [built.n_refused_no_height, built.n_refused_no_centre])
+    check(checked_years == 2,
+            "the city's ground was built for %d years and 2 are owed, so the agreement above "
+                    % checked_years + "covers less than it reads")

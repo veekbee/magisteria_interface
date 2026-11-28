@@ -292,6 +292,30 @@ echo "== every script compiles =="
 "$GODOT" --headless --script res://tools/compile_check.gd 2>&1 | tee /tmp/compile.log
 grep -q "^compile: all " /tmp/compile.log || { echo "-- not every script compiles"; fail=1; }
 
+echo "== format characters the engine does not have =="
+# GDScript's `%` has only `%s %c %d %o %x %X %f %%`. An `%e` or `%g` PARSES and
+# fails AT RUNTIME: the substitution is abandoned, the raw format string prints
+# with its placeholders, and the engine raises "unsupported format character".
+#
+# ⚠ BEFORE THE SUITE, DELIBERATELY. This has been caught four times, every time
+# by the engine-error filter below -- which means after ten minutes of running,
+# with a green "OK -- N checks passed" line above it. A `%e` now fails in
+# seconds with a file and a line.
+#
+# ⚠⚠ AND IT IS A CHECK RATHER THAN A FIFTH WRITTEN WARNING. The remedy was
+# already recorded in four places -- burn_edge.gd, probe_panel.gd,
+# seam_score.gd, and a comment in run_headless.gd written after the second
+# occurrence, four hundred lines above the fourth. CLAUDE.md: care is not the
+# remedy.
+#
+# The selftest is the half that matters, because this scan's whole risk is
+# over-permissiveness: a hand-written first cut at item 4 put a SPACE in the
+# flag class and matched ordinary prose. It carries a positive control AND a
+# negative one, and it reads string LITERALS rather than lines -- every comment
+# recording this defect contains the specifier it forbids.
+python3 tools/check_format_specifiers.py --selftest || fail=1
+python3 tools/check_format_specifiers.py || fail=1
+
 echo "== the pin run's verdict (W2) =="
 # THE RE-PIN USED TO BE GREEN BY CONSTRUCTION. `run_headless.gd:_finish()` wrote
 # the pin and quit 0 under `--pin-counts` before reaching its failure block, so a
