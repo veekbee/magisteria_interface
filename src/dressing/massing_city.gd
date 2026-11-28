@@ -670,3 +670,168 @@ static func surface_grades(tiles: Dictionary, centres: DressingCentres, clip: De
     out["p50"] = grades[int(0.5 * float(n - 1))]
     out["p90"] = grades[int(0.9 * float(n - 1))]
     return out
+
+
+## THE SURFACE'S HEIGHT AT A POINT, over the quad of four surrounding tile
+## CENTRES — decision 2170's surface, under one of its three readings.
+##
+## ⚠ `zc` IS A CACHE AND IT IS LOAD-BEARING FOR COST, not tidiness: a box has
+## four corners, a tile has many boxes, and every corner needs four centre
+## heights. Without the cache the clip would be sampled millions of times for a
+## few thousand distinct centres.
+static func surface_height(x: float, y: float, centres: DressingCentres, clip: DemClip,
+        tile_m: int, mode: int, zc: Dictionary, problems: Array) -> float:
+    var o := centres.origin_m
+    if o.size() < 2:
+        problems.append("the centres file carries no origin, so no surface can be placed")
+        return NAN
+    var fi := (x - o[0]) / float(tile_m) - 0.5
+    var fj := (y - o[1]) / float(tile_m) - 0.5
+    var i0 := int(floor(fi))
+    var j0 := int(floor(fj))
+    var u := fi - float(i0)
+    var v := fj - float(j0)
+    var h: Array[float] = []
+    for d in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+        var gi := Vector2i(i0 + int((d as Array)[0]), j0 + int((d as Array)[1]))
+        var key := "%d,%d" % [gi.x, gi.y]
+        if not zc.has(key):
+            # The centre's own position from the published relation, then the
+            # clip. A tile with no key at that index is off the dressing, and its
+            # height is NaN rather than a guess.
+            var tkey := centres.key_at(gi)
+            if tkey == "":
+                zc[key] = NAN
+            else:
+                var c := centres.centre_of(tkey)
+                zc[key] = NAN if c.size() < 2 else clip.sample(c[0], c[1], problems)
+        h.append(float(zc[key]))
+    return DemClip.quad_height(h[0], h[1], h[2], h[3], u, v, mode)
+
+
+## ⚠⚠ THE PRE-REMEDY CORNER SPREAD PER BOX — A MEASUREMENT, NOT A GATE.
+##
+## `max corner − min corner` of the surface height over each box's base, under
+## each of decision 2170's three readings of its own surface. Returned as a
+## distribution and ASSERTED AGAINST NO THRESHOLD, because what the threshold
+## means is the question this measurement exists to inform:
+##
+##   * 2170's kerb bound reads "... ≤ ground.kerb_m, ELSE THE BOX TAKES A
+##     PLINTH", and never says whether the reported maximum is taken BEFORE or
+##     AFTER that remedy. Before, the gate shuts on sloped ground — the grade
+##     threshold 2170 itself rejected, reintroduced. After, every box over the
+##     bound is plinthed and leaves no step, so the half is vacuous.
+##   * And with `|d · taper|` identically zero along the outer edge by the
+##     taper's own declaration, condition 2's OTHER half is vacuous already.
+##
+## So this lane measures and publishes nothing: the declaration is HELD until
+## design rules, and `kerb_plinth_max_m` is written under neither reading.
+static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: Array,
+        feature_rows: Array, route_rows: Array, centres: DressingCentres, clip: DemClip,
+        cat: CatalogueContract, contract: Dictionary, mode: int,
+        problems: Array) -> Dictionary:
+    var consts: Dictionary = contract.get("constants", {})
+    var fixed: Dictionary = contract.get("fixed", {})
+    var eras: Array = contract.get("eras", [])
+    var ground_kind: Dictionary = contract.get("ground_kind", {})
+    var lot_classes: Array = contract.get("lot_classes", [])
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var widths := {}
+    for cls in ground_kind:
+        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
+    var routes := MassingFold.routes_to(route_rows, year)
+    var facts := route_facts_by_tile(routes, ground_kind, centres)
+    var folded := DressingFold.fold(rows, year)
+    var by_tile := index_rows(rows)
+    var feats := features_to(feature_rows, year)
+    var feat_of := {}
+    var seats := {}
+    for f: Dictionary in feats:
+        for t in (f["tiles"] as Array):
+            feat_of[MassingFold.tile_key(t)] = f
+        var seat := MassingFold.seat_for_feature(f["tiles"], str(f["type"]), year, centres,
+                cat, routes, ground_kind, widths, seed, tile_m)
+        if seat.size() == 4:
+            seats[str(f["feature_id"])] = seat
+    # ⚠⚠ THE SEATS AND THE STATES ARE BUILT FIRST, SO THE LOTS GET REAL
+    # NEIGHBOURS. A tile's lots depend on its neighbours through the lane draw
+    # and the band's axis, so lots derived with no neighbours are a DIFFERENT
+    # SET OF BOXES -- and a distribution over the wrong boxes is not a weaker
+    # measurement, it is a measurement of something else.
+    #
+    # ⚠ I FIRST PASSED `{}` AND WROTE A COMMENT CALLING IT "adequate for a
+    # distribution". It is not, and the label did not make it so. This is
+    # design's evidence for whether a gate condition means anything; measuring
+    # it over boxes this client would never derive would have been worse than
+    # not measuring it. The two-pass shape is `derive()`'s own and costs a
+    # second loop.
+    var states := {}
+    var order: Array = []
+    for k in folded:
+        var key := str(k)
+        var trows: Array = by_tile.get(key, [])
+        if trows.is_empty():
+            continue
+        var tile: Array = (trows[0] as Dictionary)["tile"]
+        var st := state_for(tile, key, year, folded[key], trows, facts, feat_of, seats,
+                centres, cat.row_to_state)
+        if st["feature"] != null or MassingFold.has_fabric(st, lot_classes):
+            states[key] = st
+            order.append(key)
+    var zc := {}
+    var spreads: Array[float] = []
+    var nan_boxes := 0
+    for k in order:
+        var key := str(k)
+        var st: Dictionary = states[key]
+        if not MassingFold.has_fabric(st, lot_classes):
+            continue
+        # ⚠ `MassingSlice.lots_for`, QUALIFIED. An unqualified call resolves only
+        # within this class, and the compile check named it in two seconds --
+        # the same instrument that caught `PackedByteArray.sha256_text` and a
+        # `\u0093` literal earlier today.
+        #
+        var lots: Array = MassingSlice.lots_for(st, _neighbours(key, states, centres),
+                seed, consts, fixed, eras, era_starts, ground_kind, widths, lot_classes,
+                cat.row_to_state, [])
+        if lots.is_empty():
+            continue
+        var gi := centres.index_of(key)
+        if gi.x < 0:
+            continue
+        var ox := centres.origin_m[0] + float(gi.x * tile_m)
+        var oy := centres.origin_m[1] + float(gi.y * tile_m)
+        for l in lots:
+            var box: Array = (l as Dictionary)["box"]
+            var lo := INF
+            var hi := -INF
+            var bad := false
+            for corner in [[0, 1], [2, 1], [0, 3], [2, 3]]:
+                var cx := ox + float(int(box[int((corner as Array)[0])]))
+                var cy := oy + float(int(box[int((corner as Array)[1])]))
+                var zz := surface_height(cx, cy, centres, clip, tile_m, mode, zc, problems)
+                if is_nan(zz):
+                    bad = true
+                    break
+                lo = minf(lo, zz)
+                hi = maxf(hi, zz)
+            if bad:
+                nan_boxes += 1
+                continue
+            spreads.append(hi - lo)
+    spreads.sort()
+    var n := spreads.size()
+    var out := {"boxes": n, "nan_boxes": nan_boxes, "max": 0.0, "p50": 0.0, "p90": 0.0,
+            "over_kerb": 0, "centres_sampled": zc.size()}
+    if n == 0:
+        return out
+    out["max"] = spreads[n - 1]
+    out["p50"] = spreads[int(0.5 * float(n - 1))]
+    out["p90"] = spreads[int(0.9 * float(n - 1))]
+    var kerb := float(consts.get("ground.kerb_m", 0.3))
+    var over := 0
+    for s in spreads:
+        if s > kerb:
+            over += 1
+    out["over_kerb"] = over
+    return out

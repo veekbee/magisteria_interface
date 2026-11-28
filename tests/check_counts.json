@@ -239,6 +239,7 @@
     "test_the_pinned_flight_replays_to_what_the_artefact_says": 93,
     "test_the_plain_form_reports_the_slope_and_the_detrended_form_cannot_see_it": 15,
     "test_the_plot_separates_no_flow_from_below_the_scale": 15,
+    "test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces": 38,
     "test_the_probe_re_derives_what_the_build_placed": 6,
     "test_the_probe_reads_the_row_that_is_drawn": 6,
     "test_the_probe_tells_the_three_absences_apart": 17,

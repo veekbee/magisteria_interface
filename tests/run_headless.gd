@@ -361,6 +361,9 @@ func _initialize() -> void:
     # synthetic grid, so a grade-distribution red has one fewer cause.
     _run(test_the_dem_samplers_boundaries_on_a_synthetic_grid, "test_the_dem_samplers_boundaries_on_a_synthetic_grid")
     _run(test_the_surface_grade_distribution_matches_the_reference, "test_the_surface_grade_distribution_matches_the_reference")
+    # GA-4 ITEM 4: the pre-remedy plinth spread, measured as DESIGN'S EVIDENCE
+    # and gating nothing. Condition 2's declaration is HELD until design rules.
+    _run(test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces, "test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -22677,3 +22680,146 @@ func _clip_npz_name(dir: String) -> String:
         if str(name).ends_with(".npz"):
             return str(name)
     return ""
+
+
+## ⚠⚠ THE PRE-REMEDY PLINTH SPREAD — A MEASUREMENT FOR DESIGN, GATING NOTHING.
+##
+## Decision 2170's condition 2 has two halves and BOTH are in question:
+##
+##   * `|d · taper|` along the surface's OUTER EDGE. With the taper declared 0 on
+##     and inside the surface, that is IDENTICALLY ZERO by construction — the
+##     half cannot fail, and a green there is a tautology.
+##   * a box's plinth where its base corners differ, `≤ ground.kerb_m`. The text
+##     reads "... ≤ ground.kerb_m, ELSE THE BOX TAKES A PLINTH" and never says
+##     whether the reported maximum is taken BEFORE or AFTER that remedy.
+##     BEFORE, the gate shuts on sloped ground — the grade threshold 2170 ITSELF
+##     REJECTED, reintroduced. AFTER, every box over the bound is plinthed and
+##     leaves no step, so the half is vacuous too.
+##
+## ⚠ NEITHER READING IS THIS LANE'S TO CHOOSE, and both produce a plausible
+## declaration. So this test MEASURES AND ASSERTS NO THRESHOLD: it prints the
+## distribution and the share over `ground.kerb_m` as design's evidence, and
+## `kerb_plinth_max_m` is published under neither reading until design rules.
+##
+## ⚠⚠ AND IT MEASURES UNDER ALL THREE OF 2170's OWN SURFACES, because the
+## decision names two and the second has two forms: "bilinear between centres"
+## AND "drawn as two triangles a quad". On a saddle quad those differ by HALF the
+## corner spread at the centre, and the two triangulations differ from each other
+## by the WHOLE spread. Against a 0.3 m bound that decides whether a box passes,
+## so picking one would have produced a plausible number and hidden a third
+## ambiguity. Measuring all three costs one loop and tells design whether the
+## choice matters in practice.
+func test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("plinth: SKIPPED -- contract %s, catalogue %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var kerb := float((contract.get("constants", {}) as Dictionary).get("ground.kerb_m", 0.0))
+    check(kerb > 0.0 and kerb < 1.0,
+            "`ground.kerb_m` reads %f; the measurement below is reported against it and a "
+                    % kerb + "coerced 0 would make every box 'over' it")
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_dem/city/",
+                    "res://assets/dressing_massing/ga-1503010406/massing_check.json"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_dem/ga-1504000507/",
+                    "res://assets/dressing_massing/ga-1504000507/massing_check.json"],
+                   ["res://assets/dressing/da6-compact/", REF_DIR,
+                    "res://assets/dressing_dem/city/",
+                    "res://assets/dressing_massing/da6-compact/massing_check.json"]]
+    var modes := [[DemClip.Mode.BILINEAR, "bilinear"], [DemClip.Mode.TRIANGLE_A, "triangle-A"],
+                  [DemClip.Mode.TRIANGLE_B, "triangle-B"]]
+    var ran := 0
+    var total_boxes := 0
+    var total_over := 0
+    var worst_mode_gap := 0.0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "tiles.jsonl"):
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        var clip := DemClip.load_from(str(ca[2]))
+        var chk := _doc_at(str(ca[3]))
+        if centres == null or not centres.is_bound() or not clip.present or chk.is_empty():
+            print("plinth: SKIPPED for %s" % dress)
+            continue
+        ran += 1
+        var seed := int(chk.get("master_seed", 0))
+        var starts: Dictionary = chk.get("era_starts", {})
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        for y in [1890, 2039]:
+            var per_mode := {}
+            for m in modes:
+                var ma: Array = m
+                var problems: Array = []
+                var got := MassingCity.plinth_spreads(y, seed, starts, rows, frows, rrows,
+                        centres, clip, cat, contract, int(ma[0]), problems)
+                per_mode[str(ma[1])] = got
+                # ⚠ STRUCTURE ONLY. That boxes were found, that none of their
+                # corners fell off the clip, and that the measurement ran -- never
+                # that the spread is under anything.
+                check(int(got["boxes"]) > 0,
+                        "%s at %d under %s: no box was measured at all" % [dress, y, str(ma[1])])
+                # ⚠⚠ NOT ASSERTED AS ZERO, AND THE FIRST VERSION WAS. It read
+                # `nan_boxes == 0` and went RED on 4,139 boxes at the ground
+                # city's 2039 -- and the red was MY ASSERTION BEING WRONG, not a
+                # defect. A box in a boundary tile's outer HALF-TILE has a corner
+                # whose four surrounding CENTRES include tiles outside the
+                # dressing, so the interpolant has no value there and returns NaN
+                # correctly.
+                #
+                # ⚠ THAT IS A STRUCTURAL FACT ABOUT DECISION 2170's SURFACE, not
+                # about this client: A SURFACE DEFINED AS BILINEAR BETWEEN CENTRES
+                # SPANS CENTRE TO CENTRE, WHICH IS HALF A TILE SHORT OF THE UNION
+                # OF SURFACE TILES ON EVERY SIDE. 3.2% of the ground city's boxes
+                # and 4.2% of the town's sit in that ring.
+                #
+                # So the count is REPORTED, and what is asserted is that the
+                # measured boxes are the great majority -- otherwise the
+                # distribution would be over a rump of the city and would read as
+                # though it covered it.
+                check(int(got["boxes"]) > 10 * int(got["nan_boxes"]),
+                        ("%s at %d under %s: %d boxes measured against %d with a corner off " +
+                         "the surface. Under a tenth measured means the distribution is over " +
+                         "a rump: the interpolant reaches centre to centre, so a boundary " +
+                         "tile's outer half-tile has no surface, and a city that is mostly " +
+                         "boundary would be mostly unmeasurable.")
+                                % [dress, y, str(ma[1]), int(got["boxes"]),
+                                   int(got["nan_boxes"])])
+                print(("  plinth %s %s %-11s boxes=%-6d off_surface=%-5d max=%.3f " +
+                       "p50=%.3f p90=%.3f over_kerb=%-6d (%.1f%%)")
+                        % [dress.get_slice("/", 4), str(y), str(ma[1]), int(got["boxes"]),
+                           int(got["nan_boxes"]), float(got["max"]), float(got["p50"]),
+                           float(got["p90"]), int(got["over_kerb"]),
+                           100.0 * float(int(got["over_kerb"])) / float(int(got["boxes"]))])
+            # ⚠ DOES THE SURFACE CHOICE MATTER? The three agree at the four
+            # centres by construction; this is whether they agree on the share
+            # of boxes over the bound, which is the figure design would read.
+            var shares: Array[float] = []
+            for name in per_mode:
+                var g: Dictionary = per_mode[name]
+                shares.append(float(int(g["over_kerb"])) / float(maxi(1, int(g["boxes"]))))
+            shares.sort()
+            worst_mode_gap = maxf(worst_mode_gap, shares[shares.size() - 1] - shares[0])
+            var b: Dictionary = per_mode["bilinear"]
+            total_boxes += int(b["boxes"])
+            total_over += int(b["over_kerb"])
+    if ran == 0:
+        print("plinth: SKIPPED -- no city had its dressing, centres, clip and check file")
+        return
+    check(ran == 3, "the plinth spread was measured on %d dressings and not 3" % ran)
+    # ⚠ AND NO THRESHOLD IS ASSERTED. The share below is design's to read. The
+    # only claim here is that the measurement happened on every dressing.
+    print("plinth: MEASURED AND NOT GATED. %d boxes under bilinear, %d over ground.kerb_m "
+            % [total_boxes, total_over] + "(%.1f%%); the three surfaces' shares differ by at "
+            % (100.0 * float(total_over) / float(maxi(1, total_boxes)))
+            + "most %.1f percentage points. Condition 2's edge half is zero BY CONSTRUCTION; "
+            % (100.0 * worst_mode_gap)
+            + "its plinth half is ambiguous between the rejected reading and the vacuous one, "
+            + "and NOTHING IS PUBLISHED under either.")

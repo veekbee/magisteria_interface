@@ -125,3 +125,45 @@ func sample(x: float, y: float, problems: Array) -> float:
     var z11 := float(z[(r0 + 1) * cols + c0 + 1])
     return (1.0 - u) * (1.0 - v) * z00 + u * (1.0 - v) * z01 \
             + (1.0 - u) * v * z10 + u * v * z11
+
+
+## ⚠⚠ THE SURFACE OVER TILE CENTRES, AND DECISION 2170 NAMES TWO DIFFERENT ONES.
+##
+## Its words: a surface carrying "the tile's 100 m height at the tile's centre
+## with no detail term, BILINEAR BETWEEN CENTRES and DRAWN AS TWO TRIANGLES A
+## QUAD, continuous at every tile edge by construction".
+##
+## Bilinear and a triangulated quad are the SAME at the four centres and
+## DIFFERENT everywhere between them, and the triangulation's DIAGONAL is a third
+## choice. Measured on a saddle quad with corner heights 0, 1, 1, 0 — the case
+## that separates them most:
+##
+##     at the quad's centre:  bilinear 0.50   diagonal A 0.00   diagonal B 1.00
+##     worst difference over the quad: 0.50 of the corner spread
+##
+## ⚠ SO AGAINST A 0.3 m KERB BOUND THE CHOICE DECIDES WHETHER A BOX PASSES, and
+## on a 100 m quad with a 1 m corner spread the two diagonals differ by the whole
+## metre. This client therefore evaluates ALL THREE and reports all three, rather
+## than picking one and producing a plausible number. The choice is design's; the
+## measurement of whether it matters is this lane's and is cheap.
+enum Mode { BILINEAR, TRIANGLE_A, TRIANGLE_B }
+
+
+## One quad's height at (u, v) in [0,1]^2, under a named surface.
+##
+## TRIANGLE_A splits on the diagonal from the (0,0) corner to (1,1);
+## TRIANGLE_B on the other, from (1,0) to (0,1). Both are planar per half and
+## continuous across their own diagonal; bilinear is the ruled algebraic form.
+static func quad_height(z00: float, z10: float, z01: float, z11: float,
+        u: float, v: float, mode: int) -> float:
+    match mode:
+        Mode.TRIANGLE_A:
+            if v <= u:
+                return z00 + (z10 - z00) * u + (z11 - z10) * v
+            return z00 + (z11 - z01) * u + (z01 - z00) * v
+        Mode.TRIANGLE_B:
+            if u + v <= 1.0:
+                return z00 + (z10 - z00) * u + (z01 - z00) * v
+            return z11 + (z01 - z11) * (1.0 - u) + (z10 - z11) * (1.0 - v)
+    return (1.0 - u) * (1.0 - v) * z00 + u * (1.0 - v) * z10 \
+            + (1.0 - u) * v * z01 + u * v * z11
