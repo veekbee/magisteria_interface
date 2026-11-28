@@ -245,6 +245,33 @@ python3 tools/recut_forbidden.py --require-bytes || fail=1
 # its build logs.
 python3 tools/recut_forbidden.py --scan || fail=1
 
+# NO ABSOLUTE HOME PATH IN A COMMITTED FILE (the owner's ruling, 2026-11-27).
+#
+# ⚠ THE GUARD NAMES NO USERNAME. A guard written against one person's path
+# would publish that path in its own source -- the defect wearing the uniform
+# of its fix -- and would pass for the next person's. The rule is the general
+# one: a committed file may not carry an absolute path under an account's home
+# directory. Twenty-one files carried one when this was written: nineteen pins'
+# `host_base` and two tool wrappers' `cd`.
+#
+# ⚠⚠ AND THE PATTERN IS WRITTEN SO IT DOES NOT MATCH ITSELF. The first cut
+# spelled the prefix literally, and the guard's own source then carried it: the
+# scan reported `tools/verify.sh` and was right to. A bracket round one letter
+# makes the pattern match every occurrence except the one that defines it, so
+# this file is scanned on the same terms as every other and needs NO
+# exclusion -- an allowlist here would be a place for a real occurrence to hide.
+#
+# A pin's host is now environment-derived and `tools/fetch_artefacts.py`
+# REFUSES by name when the variable is unset, so nothing legitimate remains for
+# this to permit.
+home_paths=$(git grep -lI -e '/Use[r]s/' -- . || true)
+if [ -n "$home_paths" ]; then
+  echo "-- a committed file carries an absolute home path, which puts a username"
+  echo "   into a public repository:"
+  echo "$home_paths" | sed 's/^/     /'
+  fail=1
+fi
+
 echo "== no addons =="
 [ -d addons ] && { echo "addons/ exists"; fail=1; } || echo "ok"
 

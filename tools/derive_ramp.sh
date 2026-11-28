@@ -27,7 +27,12 @@
 # that GENUINELY FAILS -- the first attempt used `/bin/false`, which does not
 # exist on this machine, so it proved nothing while appearing to.
 set -u
-cd $REPO_ROOT || exit 99
+# ⚠ THE REPO ROOT IS DERIVED FROM THIS SCRIPT'S OWN LOCATION, never written
+# absolutely. An absolute path here named the owner's home directory in a
+# public repository. Not `git rev-parse --show-toplevel`: that would add a
+# git dependency to a script that needs none, and would fail inside a plain
+# export of the tree.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 99
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 BUDGET_S="${BUDGET_S:-1800}"          # 30 minutes, the manager's budget
 YEARS="${YEARS:-1890 1940 1990 2039}"

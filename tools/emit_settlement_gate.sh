@@ -17,7 +17,12 @@
 # `${PIPESTATUS[0]}` under zsh (there it is `$pipestatus`, 1-indexed), a `tail`'s
 # through a pipe, and `PIPESTATUS[1]` reading grep instead of the run.
 set -u
-cd $REPO_ROOT || exit 99
+# ⚠ THE REPO ROOT IS DERIVED FROM THIS SCRIPT'S OWN LOCATION, never written
+# absolutely. An absolute path here named the owner's home directory in a
+# public repository. Not `git rev-parse --show-toplevel`: that would add a
+# git dependency to a script that needs none, and would fail inside a plain
+# export of the tree.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 99
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 LOG="${1:-/tmp/emit_settlement_gate.log}"
 

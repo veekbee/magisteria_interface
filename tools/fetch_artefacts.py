@@ -49,6 +49,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.error
@@ -140,6 +141,41 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+_ENV_IN_HOST = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def expand_host(value, pin_path: Path, field: str):
+    """Substitute `${VAR}` in a host string from the environment.
+
+    WHY NO ABSOLUTE PATH IS WRITTEN IN A PIN ANY MORE. A `host_base` naming a
+    path under someone's home directory put that person's username into a
+    PUBLIC repository -- in nineteen pins, and in every commit that carried
+    them. Decision 972 already holds that the host is not authoritative, the
+    sha256 being the whole of the check, so the host is precisely the field
+    that may move; this is that one-field edit and it changes no digest.
+
+    ⚠ IT REFUSES BY NAME RATHER THAN DEFAULTING. A default would be a guess
+    at where someone keeps their artefacts: it would fetch from the wrong place
+    or, worse, find nothing and report nothing missing -- the
+    absence-read-as-a-pass shape this repository keeps meeting. An unset
+    variable is a refusal naming the variable and the pin.
+    """
+    if not value:
+        return value
+    missing = sorted({m.group(1) for m in _ENV_IN_HOST.finditer(value)
+                      if not os.environ.get(m.group(1))})
+    if missing:
+        raise SystemExit(
+            "%s: `%s` reads %s from the environment and %s unset. Set it to the "
+            "base your artefact host serves from, WITH NO TRAILING SLASH (a "
+            "local host is a `file://` URL). Nothing is guessed: a default "
+            "would fetch from the wrong place, or find nothing and report "
+            "nothing missing."
+            % (pin_path, field, ", ".join(missing),
+               "it is" if len(missing) == 1 else "they are"))
+    return _ENV_IN_HOST.sub(lambda m: os.environ[m.group(1)], value)
+
+
 def wanted(pin_path: Path) -> list[dict]:
     """The fetched rows of one PIN, with everything needed to act on them.
 
@@ -166,7 +202,7 @@ def wanted(pin_path: Path) -> list[dict]:
     digests = pin.get("files", {})
     fetched = pin.get("fetched") or {}
     block = fetched.get("files", {})
-    base = fetched.get("host_base")
+    base = expand_host(fetched.get("host_base"), pin_path, "host_base")
     out = []
     for name, meta in block.items():
         if name not in digests:
@@ -177,7 +213,8 @@ def wanted(pin_path: Path) -> list[dict]:
                 f"{pin_path}: `fetched` names {name} but `files` carries no sha256 "
                 f"for it. The digest is the whole of the check, so a row without one "
                 f"cannot be fetched at all.")
-        host = meta.get("host")
+        host = expand_host(meta.get("host"), pin_path,
+                           "fetched.files.%s.host" % name)
         if not host and base:
             host = base + name
         out.append({"pin": pin_path, "name": name,

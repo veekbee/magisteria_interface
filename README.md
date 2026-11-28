@@ -29,6 +29,34 @@ tools/        the contract check, the vendoring tools, and the Blender, benchmar
 tests/        headless GDScript tests, no framework
 ```
 
+## Fetched artefacts, and the one variable you must set
+
+Large artefacts are not committed (decision 948); they arrive through
+`tools/fetch_artefacts.py`, which reads each `PIN` and verifies the bytes
+against the sha256 the pin records. A clone without them is a working clone.
+
+Each pin's `fetched.host_base` is **environment-derived**:
+
+```
+export MAGISTERIA_ARTEFACT_HOST=file:///path/to/artefact_host   # no trailing slash
+python3 tools/fetch_artefacts.py --quiet --require assets/fixture/PIN
+```
+
+`MAGISTERIA_ARTEFACT_HOST` is the base your host serves from, **with no
+trailing slash**; a local host is a `file://` URL. The pin appends its own
+subdirectory and each row's key.
+
+**If it is unset, the fetcher refuses and names it.** It does not fall back to
+a default, because a default would be a guess at where you keep your artefacts:
+it would fetch from the wrong place, or find nothing and report nothing
+missing. The host is not authoritative in any case — the sha256 in the pin is
+the whole of the check, so moving your host is this one setting and changes no
+digest and no contract (decision 972).
+
+`tools/verify.sh` refuses any committed file carrying an absolute path under an
+account's home directory, which is why this is a variable and not a path in a
+pin.
+
 ## License
 
 MIT — see `LICENSE`. Permissive by intent: this is a transducer, and the project's interest is in
