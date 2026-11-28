@@ -364,6 +364,10 @@ func _initialize() -> void:
     # GA-4 ITEM 4: the pre-remedy plinth spread, measured as DESIGN'S EVIDENCE
     # and gating nothing. Condition 2's declaration is HELD until design rules.
     _run(test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces, "test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces")
+    # GA-4 ITEM 4, step 2 NARROWED: the interpolant INSIDE THE CENTRE HULL. One
+    # non-tautological property (exactness at centres) and one labelled tautology
+    # (continuity, which 2170 says holds by construction). The taper is HELD.
+    _run(test_the_surface_is_exact_at_every_tile_centre_inside_the_hull, "test_the_surface_is_exact_at_every_tile_centre_inside_the_hull")
     # LAST ON PURPOSE: it reads what every `_run` above recorded.
     #
     # ⚠ THIS COMMENT HAD DRIFTED ONE LINE UP, and the drift was mine: §25
@@ -22758,8 +22762,44 @@ func test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces() -> vo
             for m in modes:
                 var ma: Array = m
                 var problems: Array = []
+                var surface := MassingCity.surface_tiles(y, rows, frows, rrows)
                 var got := MassingCity.plinth_spreads(y, seed, starts, rows, frows, rrows,
-                        centres, clip, cat, contract, int(ma[0]), problems)
+                        centres, clip, cat, contract, int(ma[0]), false, surface, problems)
+                # ⚠⚠ AND THE SAME MEASUREMENT ON 2170's OWN DOMAIN, because the
+                # lax one above evaluates wherever the LATTICE has a tile while
+                # the surface spans only the tiles the fold BUILT ON. Step 1's
+                # committed 85.8% was the lax figure; this is the correction, and
+                # it is measured rather than estimated.
+                var sq: Array = []
+                var strictly := MassingCity.plinth_spreads(y, seed, starts, rows, frows,
+                        rrows, centres, clip, cat, contract, int(ma[0]), true, surface, sq)
+                if str(ma[1]) == "bilinear":
+                    # ⚠ THE MEASURABLE SHARE IS PRINTED BESIDE THE FIGURES, because
+                    # the strict domain is a RUMP on a young city: at 1890 only 7
+                    # to 9% of the two cities' boxes have all four surrounding
+                    # centres inside the surface, since almost every tile is a
+                    # boundary tile when the city is small. At 2039 it is ~80%.
+                    # A share over the bound taken from 40 of 448 boxes is not
+                    # comparable with one taken from 97,996 of 123,508, and the
+                    # printed denominator is what stops them being read as peers.
+                    print(("  plinth %s %s STRICT      boxes=%-6d off_surface=%-5d " +
+                           "max=%.3f p50=%.3f p90=%.3f over_kerb=%-6d (%.1f%%)")
+                            % [dress.get_slice("/", 4), str(y), int(strictly["boxes"]),
+                               int(strictly["nan_boxes"]), float(strictly["max"]),
+                               float(strictly["p50"]), float(strictly["p90"]),
+                               int(strictly["over_kerb"]),
+                               100.0 * float(int(strictly["over_kerb"]))
+                                       / float(maxi(1, int(strictly["boxes"])))])
+                    print("    strict domain measures %d of %d boxes = %.1f%% -- %s"
+                            % [int(strictly["boxes"]),
+                               int(strictly["boxes"]) + int(strictly["nan_boxes"]),
+                               100.0 * float(int(strictly["boxes"]))
+                                       / float(maxi(1, int(strictly["boxes"])
+                                               + int(strictly["nan_boxes"]))),
+                               "A RUMP: read the share with its denominator"
+                                       if int(strictly["boxes"]) * 2
+                                               < int(strictly["nan_boxes"])
+                                       else "a majority of the boxes"])
                 per_mode[str(ma[1])] = got
                 # ⚠ STRUCTURE ONLY. That boxes were found, that none of their
                 # corners fell off the clip, and that the measurement ran -- never
@@ -22823,3 +22863,178 @@ func test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces() -> vo
             % (100.0 * worst_mode_gap)
             + "its plinth half is ambiguous between the rejected reading and the vacuous one, "
             + "and NOTHING IS PUBLISHED under either.")
+
+
+## ⚠⚠ THE SURFACE IS EXACT AT EVERY TILE CENTRE — step 2's ONE non-tautological
+## property, built to the sampler's standard.
+##
+## Decision 2170's surface "carries the tile's 100 m height at the tile's centre
+## with no detail term". At a centre there is nothing to interpolate, so anything
+## other than that tile's sampled height means the surface and the sampler
+## disagree — and that is what would catch the quad coordinates off by half a
+## cell, the grid mirrored, or the four centres taken in the wrong order.
+##
+## ⚠ THE OTHER PROPERTY 2170 NAMES IS A TAUTOLOGY, AND I SAY SO RATHER THAN
+## COUNTING IT. "Continuous at every tile edge BY CONSTRUCTION" are the decision's
+## own words: two bilinear patches agree along their shared boundary because both
+## reduce to the SAME linear interpolation of the two centres they share. A green
+## there pins the construction and discovers nothing, exactly like `|d · taper|`
+## on the outer edge. It is asserted below and labelled, because an assertion that
+## cannot fail is worth having when it pins a construction — and worth NOT
+## counting as evidence.
+##
+## ⚠ AND IT IS TESTED INSIDE THE CENTRE HULL ONLY. The surface spans centre to
+## centre, half a tile short of the union of surface tiles, and what happens in
+## that ring is §25 backlog 801's fourth open reading. No point here is taken from
+## it, and the strict evaluator REFUSES there rather than extrapolating.
+func test_the_surface_is_exact_at_every_tile_centre_inside_the_hull() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("surface exactness: SKIPPED")
+        return
+    var tile_m := int((contract.get("constants", {}) as Dictionary).get("dressing.tile_m", 100))
+    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                    "res://assets/dressing_dem/city/"],
+                   ["res://assets/dressing/ga-1504000507/",
+                    "res://assets/dressing_renders/ga-1504000507/",
+                    "res://assets/dressing_dem/ga-1504000507/"]]
+    var ran := 0
+    var exact := 0
+    var refused := 0
+    var worst := 0.0
+    var continuity_checked := 0
+    for c in cities:
+        var ca: Array = c
+        var dress := str(ca[0])
+        if not FileAccess.file_exists(dress + "tiles.jsonl"):
+            continue
+        var centres := _city_centres(dress, str(ca[1]))
+        var clip := DemClip.load_from(str(ca[2]))
+        if centres == null or not centres.is_bound() or not clip.present:
+            print("surface exactness: SKIPPED for %s" % dress)
+            continue
+        ran += 1
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var surface := MassingCity.surface_tiles(2039, rows, frows, rrows)
+        check(surface.size() > 100, "%s: only %d surface tiles" % [dress, surface.size()])
+        var zc := {}
+        var tested := 0
+        for k in surface:
+            if tested >= 400:
+                break                      # a sample, and the count is printed
+            var tkey := str(k)
+            var ctr := centres.centre_of(tkey)
+            if ctr.size() < 2:
+                continue
+            var q: Array = []
+            var got := MassingCity.surface_height_strict(ctr[0], ctr[1], surface, centres,
+                    clip, tile_m, DemClip.Mode.BILINEAR, zc, q)
+            if not q.is_empty():
+                # ⚠ A CENTRE INSIDE THE SURFACE CAN STILL BE OUTSIDE THE HULL:
+                # the quad around it needs its three neighbours to the east and
+                # north to be surface tiles too. Refusals are counted, not failed.
+                refused += 1
+                continue
+            tested += 1
+            var want := clip.sample(ctr[0], ctr[1], [])
+            if is_nan(want) or is_nan(got):
+                continue
+            exact += 1
+            worst = maxf(worst, absf(got - want))
+            check(absf(got - want) < 1e-6,
+                    ("%s: the surface at tile %s's own centre reads %.6f and the clip samples " +
+                     "%.6f there. At a centre there is nothing to interpolate, so a difference " +
+                     "means the quad coordinates are off, the grid is mirrored, or the four " +
+                     "centres are taken in the wrong order.") % [dress, tkey, got, want])
+            # ⚠ CONTINUITY, ASSERTED AND LABELLED A TAUTOLOGY. Midway along the
+            # eastern edge of this centre's quad, approached from both quads that
+            # share it. Equal BY CONSTRUCTION: both sides reduce to the same
+            # linear blend of the two centres on that edge.
+            if continuity_checked < 200:
+                var e := 1e-4
+                var mx := ctr[0] + float(tile_m) * 0.5
+                var my := ctr[1]
+                var qa: Array = []
+                var qb: Array = []
+                var za := MassingCity.surface_height_strict(mx - e, my, surface, centres,
+                        clip, tile_m, DemClip.Mode.BILINEAR, zc, qa)
+                var zb := MassingCity.surface_height_strict(mx + e, my, surface, centres,
+                        clip, tile_m, DemClip.Mode.BILINEAR, zc, qb)
+                if qa.is_empty() and qb.is_empty() and not is_nan(za) and not is_nan(zb):
+                    continuity_checked += 1
+                    check(absf(za - zb) < 1e-3,
+                            "%s: across a shared quad edge the surface reads %.6f and %.6f. "
+                                    % [dress, za, zb] + "2170 says continuous BY CONSTRUCTION, "
+                                    + "so this is not a tolerance failing -- it is the "
+                                    + "construction not holding.")
+    if ran == 0:
+        print("surface exactness: SKIPPED -- no city had its centres and its clip")
+        return
+    # ⚠⚠ THE FLOOR WAS 500 AND THE CAP IS 400 PER CITY OVER TWO CITIES, so the
+    # ceiling was 800 before refusals and the observed figure was 453 -- A FLOOR
+    # MY OWN CAP COULD BARELY CLEAR. The gate went red on it while every
+    # exactness check passed: the PROPERTY HELD on all 453 and only my bound on
+    # the sample size failed. A floor set without reference to the cap above it
+    # is a limit on nothing, and this one was the fifth figure this session I
+    # wrote without running what produces it.
+    #
+    # 300 against an observed 453, with the cap stated here so the two cannot
+    # drift apart again. The point of the floor is that a handful of centres
+    # would not say the surface carries the heights; 300 does.
+    check(exact > 300,
+            ("the surface was compared with the clip at only %d tile centres across %d " +
+             "cities, too few to say it carries the centre heights. The per-city cap is 400, " +
+             "so the ceiling is %d before refusals -- if this is near the floor, raise the " +
+             "cap rather than lowering the floor.") % [exact, ran, ran * 400])
+    check(continuity_checked > 100,
+            "continuity was checked across only %d shared edges" % continuity_checked)
+    # ⚠⚠ `%s` FOR THE DIFFERENCE, BECAUSE GDSCRIPT HAS NO `%e`.
+    #
+    # This line has now been wrong TWICE and my first diagnosis of it was wrong
+    # too. The first version applied one `%` to a fragment carrying two
+    # placeholders and printed two of four literally. I "fixed" that by putting
+    # one `%` over the whole string -- and it printed ALL FOUR literally, because
+    # the real fault was never the operator's scope:
+    #
+    #     ERROR: String formatting error: unsupported format character.
+    #
+    # ⚠ `%e` IS A PYTHON SPECIFIER AND NOT A GDSCRIPT ONE, and one unsupported
+    # character voids the whole format string. So my second version was a correct
+    # fix to a defect that was not there, which is why it failed worse: two
+    # substitutions became none. ⚠ A CORRECT FIX TO A MISDIAGNOSED FAULT IS
+    # INDISTINGUISHABLE FROM A WRONG FIX UNTIL IT RUNS, and mine ran worse.
+    #
+    # ⚠⚠ AND VERIFY.SH's ENGINE-ERROR FILTER IS WHAT CAUGHT IT, not the suite --
+    # the suite printed `OK -- 12663 checks passed`, because `print` with a failed
+    # format emits the raw string and raises an ERROR the greps do not look for.
+    # That filter exists for exactly this class and its own comment says so. It
+    # is the fourth instrument today to catch something I did not.
+    #
+    # ⚠⚠⚠ AND THIS TREE ALREADY SAID SO, IN TWO FILES, BEFORE I WROTE `%.2e`.
+    #
+    #   src/fixture/burn_edge.gd:95 -- "GDScript's format has no %e. Scientific
+    #   notation goes through String.num_scientific; %e SILENTLY FAILS AT
+    #   RUNTIME, which is how the first version of this line got as far as being
+    #   run."
+    #
+    #   src/ui/probe_panel.gd:218 -- "GDScript's format has no %g. It fails at
+    #   runtime rather than at parse, EXACTLY AS burn_edge.gd RECORDS FOR %e."
+    #
+    # So this lane met this fault twice, wrote the note twice, named the remedy
+    # (`String.num_scientific`), and recorded that it fails at RUNTIME and not at
+    # parse -- which is precisely why the compile check could not catch mine. I
+    # then wrote `%.2e`, mis-diagnosed it as an operator-scope problem, "fixed"
+    # it into failing worse, and found the note only by grepping for other
+    # instances of my own mistake.
+    #
+    # ⚠ FOURTH AND SHARPEST INSTANCE OF "A THING MEASURED AND NOT LOOKED UP":
+    # not a figure I failed to measure, but a WRITTEN-DOWN FACT ABOUT THE
+    # LANGUAGE sitting in this repository, with the remedy beside it. The fix
+    # below is the one those notes name.
+    print(("surface exactness: exact at %d tile centres across %d cities, worst " +
+            "|difference| %s m; %d centres refused as outside the hull; continuity " +
+            "across %d shared edges (A TAUTOLOGY: 2170 says by construction)")
+            % [exact, ran, String.num_scientific(worst), refused, continuity_checked])

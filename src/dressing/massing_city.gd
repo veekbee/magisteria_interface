@@ -726,10 +726,20 @@ static func surface_height(x: float, y: float, centres: DressingCentres, clip: D
 ##
 ## So this lane measures and publishes nothing: the declaration is HELD until
 ## design rules, and `kerb_plinth_max_m` is written under neither reading.
+## ⚠ `strict` CHOOSES THE DOMAIN, AND THE TWO ARE NOT THE SAME SURFACE.
+## `false` evaluates wherever the lattice has a tile; `true` requires all four
+## surrounding centres to be SURFACE tiles, which is decision 2170's own domain
+## ("the interpolant over the tiles the massing fold builds on").
+##
+## ⚠⚠ STEP 1's COMMITTED 85.8% WAS TAKEN ON THE LAX DOMAIN. Its `off_surface`
+## count caught only the points whose quad left the DRESSING, not those whose quad
+## left the SURFACE, so it measured over a wider domain than 2170's. The parameter
+## exists so the correction is a MEASUREMENT of both rather than my estimate of
+## the difference — and the caller runs it both ways and prints both.
 static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: Array,
         feature_rows: Array, route_rows: Array, centres: DressingCentres, clip: DemClip,
-        cat: CatalogueContract, contract: Dictionary, mode: int,
-        problems: Array) -> Dictionary:
+        cat: CatalogueContract, contract: Dictionary, mode: int, strict: bool,
+        surface: Dictionary, problems: Array) -> Dictionary:
     var consts: Dictionary = contract.get("constants", {})
     var fixed: Dictionary = contract.get("fixed", {})
     var eras: Array = contract.get("eras", [])
@@ -809,7 +819,13 @@ static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: A
             for corner in [[0, 1], [2, 1], [0, 3], [2, 3]]:
                 var cx := ox + float(int(box[int((corner as Array)[0])]))
                 var cy := oy + float(int(box[int((corner as Array)[1])]))
-                var zz := surface_height(cx, cy, centres, clip, tile_m, mode, zc, problems)
+                var zz := 0.0
+                if strict:
+                    var q: Array = []
+                    zz = surface_height_strict(cx, cy, surface, centres, clip, tile_m, mode,
+                            zc, q)
+                else:
+                    zz = surface_height(cx, cy, centres, clip, tile_m, mode, zc, problems)
                 if is_nan(zz):
                     bad = true
                     break
@@ -835,3 +851,62 @@ static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: A
             over += 1
     out["over_kerb"] = over
     return out
+
+
+## ⚠⚠ THE SURFACE, STRICTLY: ALL FOUR SURROUNDING CENTRES MUST BE SURFACE TILES.
+##
+## `surface_height` above asks `centres.key_at` whether a tile EXISTS at an index,
+## and the centres file covers the whole dressing — 47,963 tiles for the ground
+## city — not just the ~17,500 the surface spans. So it will happily take a
+## height from the centre of a tile the massing fold never built on.
+##
+## ⚠ THAT IS A LAXER DOMAIN THAN DECISION 2170's SURFACE, WHICH IS THE INTERPOLANT
+## "over the tiles the massing fold builds on". A point whose quad reaches a
+## NON-SURFACE tile's centre is outside that surface, and the lax reading gives it
+## a plausible height anyway.
+##
+## ⚠⚠ AND THE PLINTH MEASUREMENT ALREADY COMMITTED USED THE LAX READING. Its
+## `off_surface` counts — 3.2% of the ground city's boxes, 4.2% of the town's —
+## counted only the points whose quad left the DRESSING entirely, not those whose
+## quad left the SURFACE. So the strict count is higher and step 1's domain was
+## wider than 2170's. `surface_domain_gap` below measures by how much, so the
+## figure is corrected by measurement rather than by my estimate of it.
+##
+## The set is irregular, so "inside the hull" cannot be a bounding box: it is the
+## condition that all four surrounding centres are themselves surface tiles.
+static func surface_height_strict(x: float, y: float, tiles: Dictionary,
+        centres: DressingCentres, clip: DemClip, tile_m: int, mode: int,
+        zc: Dictionary, problems: Array) -> float:
+    var o := centres.origin_m
+    if o.size() < 2:
+        problems.append("the centres file carries no origin")
+        return NAN
+    var fi := (x - o[0]) / float(tile_m) - 0.5
+    var fj := (y - o[1]) / float(tile_m) - 0.5
+    var i0 := int(floor(fi))
+    var j0 := int(floor(fj))
+    var h: Array[float] = []
+    for d in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+        var gi := Vector2i(i0 + int((d as Array)[0]), j0 + int((d as Array)[1]))
+        var tkey := centres.key_at(gi)
+        # ⚠ THE STRICT CONDITION: the tile must exist AND be a surface tile.
+        if tkey == "" or not tiles.has(tkey):
+            problems.append(("the point (%.1f, %.1f) has a quad corner at lattice (%d, %d), " +
+                    "which is %s. Outside decision 2170's surface, which spans the tiles the " +
+                    "massing fold builds on — so the surface is UNDEFINED here and is not " +
+                    "extrapolated into.")
+                    % [x, y, gi.x, gi.y,
+                       "not a tile at all" if tkey == "" else "a tile the fold did not build on"])
+            return NAN
+        var key := "%d,%d" % [gi.x, gi.y]
+        if not zc.has(key):
+            var c := centres.centre_of(tkey)
+            zc[key] = NAN if c.size() < 2 else clip.sample(c[0], c[1], problems)
+        h.append(float(zc[key]))
+    return DemClip.quad_height(h[0], h[1], h[2], h[3], u_of(fi, i0), u_of(fj, j0), mode)
+
+
+## The fractional part of a quad coordinate. Named rather than inlined twice so
+## the two axes cannot drift apart.
+static func u_of(f: float, base: int) -> float:
+    return f - float(base)
