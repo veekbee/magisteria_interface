@@ -156,9 +156,23 @@ func _init() -> void:
             if ctr.size() < 2:
                 continue
             var q: Array = []
-            var a := MassingCity.surface_height_strict(ctr[0], ctr[1], surface, centres,
-                    clip, tile_m, DemClip.Mode.BILINEAR, zc, q)
+            # ⚠⚠⚠ `CitySurface.h_at`, AND THIS IS THE REWIRE THAT MOVES THE
+            # PUBLISHED QUANTILES. `off_surface` was the HULL's refusal, and
+            # `n + off_surface` equalled the surface tile count exactly in all six
+            # emitted rows -- 32 + 526 = 558, 12702 + 4796 = 17498, 38 + 103 = 141,
+            # 53 + 105 = 158. So the p50/p90/worst in the committed files were
+            # taken over the hull's INTERIOR and excluded between 24% and 94% of
+            # each surface, and the excluded part is the domain BOUNDARY, which is
+            # exactly where the terrain has not been re-seated. The figures move
+            # and their direction is not predictable from the old spread.
+            var a := CitySurface.h_at(ctr[0], ctr[1], centres.origin_m[0],
+                    centres.origin_m[1], tile_m, clip, zc, q)
             if is_nan(a):
+                # ⚠ THE FIELD KEEPS ITS NAME AND LOSES ITS OLD MEANING. It is no
+                # longer "off the surface" -- heading 2 (iv) puts every surface
+                # tile inside `H`. It can now only mean the CLIP has no datum
+                # under a lattice centre `H` needs, which is true of none today,
+                # so this is staked to emit 0 in all six rows.
                 off_surface += 1
                 continue
             var b := pyr.height_at_world(ctr[0], ctr[1], 0)

@@ -14,19 +14,24 @@ extends RefCounted
 ## rather than an interpolation of it -- the same reason `NearFieldPatch` puts
 ## its vertices on the pyramid's own texel centres.
 ##
-## ⚠⚠ NO BLEND AND NO TAPER AT THE RIM, AND THE ABSENCE IS THE POINT.
-## §25 backlog 801 (iv) holds how this surface MEETS the terrain mesh, and the
-## ruling is owed a seam between two grounds rather than only a taper.
-## `NearFieldPatch` already solves a seam of this shape -- "the blend weight is
-## exactly zero on the outermost ring, so the rim lies ON the overview's drawn
-## plane" -- and copying it would have ANSWERED THE HELD QUESTION INVISIBLY,
-## because a smooth join looks like a resolved question.
+## ⚠⚠ THE RIM GAP WAS DELIBERATE AND IS NOW RULED AWAY. HISTORY FIRST, BECAUSE
+## THE REASONING WAS SOUND FOR THE QUESTION IT WAS ASKED.
+## §25 backlog 801 (iv) HELD how this surface meets the terrain mesh, so this
+## file emitted a quad only where all four corner tiles were in the surface,
+## leaving the boundary with no quads -- a visible gap. Copying `NearFieldPatch`'s
+## seam ("the blend weight is exactly zero on the outermost ring") would have
+## ANSWERED THE HELD QUESTION INVISIBLY, because a smooth join looks like a
+## resolved question.
 ##
-## So a quad is emitted only where ALL FOUR of its corner tiles are in the
-## surface. The boundary therefore has no quads: a visible gap, which the caller
-## labels in words naming 801 (iv). A worse demonstration and a better
-## instrument -- `tools/explorer.sh`'s own principle for its refusal screen.
-## When 801 (iv) is ruled, the seam is one change here and nowhere else.
+## ⚠ OWNER RULING 2229 HAS CLOSED 801 (iv): the blend, reported. And decision
+## 2226 withdrew the hull, so the height above is now `CitySurface.h_at` and the
+## outer edge is THE BOUNDARY OF THE UNION OF SURFACE TILES, lattice lines,
+## `CitySurface.domain_edges`. The gap is closed BY RULING and not by this file
+## quietly smoothing it -- which is the distinction the old comment existed to
+## protect, and it still holds.
+## ⚠ THE SEAM ITSELF (`G* = (1 - w)·H + w·S` over `ground.taper_m`) IS NOT HERE
+## YET: it is §25 backlog 803's next step. Until it lands the rim is drawn
+## against `H` alone, so do not read the absence of a taper here as a ruling.
 ##
 ## ⚠ WORLD COORDINATES ARE NARROWED ONCE, AND NOT HERE A SECOND TIME. The basin
 ## sits at EPSG:5070 magnitudes -- the city's centres are near -1.7e6, 1.3e6 --
@@ -90,11 +95,24 @@ static func build(surface: Dictionary, centres: DressingCentres, clip: DemClip,
             out.n_refused_no_centre += 1
             continue
         var q: Array = []
-        var h := MassingCity.surface_height_strict(ctr[0], ctr[1], surface, centres,
-                clip, tile_m, mode, zc, q)
+        # ⚠⚠ `CitySurface.h_at`, AND THE HULL REFUSAL IS GONE WITH IT.
+        # Decision 2226, heading 2 (iv): the lattice does not stop where the
+        # surface does, so a tile whose quad reached a NON-surface neighbour now
+        # has a height instead of being dropped from the mesh. What used to be
+        # refused here was the domain's whole outer band -- 526 of the city's 558
+        # surface tiles at 1890, and 4,796 of 17,498 at 2039.
+        #
+        # ⚠ `mode` IS NOW UNREAD FOR THE HEIGHT and stays in the signature only
+        # so this step does not also rewrite every caller. `H` is ONE function
+        # (heading 2 (iii)); it has no modes.
+        var h := CitySurface.h_at(ctr[0], ctr[1], centres.origin_m[0], centres.origin_m[1],
+                tile_m, clip, zc, q)
         if is_nan(h):
-            # Outside the hull. NOT drawn, and not drawn at zero either: a zero
-            # would be a plane at sea level reading as ground.
+            # ⚠ STILL A REFUSAL, FOR A DIFFERENT AND NARROWER REASON. Not "outside
+            # the hull" -- there is no hull. A NaN here means the CLIP itself has
+            # no datum under a lattice centre `H` needs, which heading 2 (iv) says
+            # is true of none today. Not drawn, and not drawn at zero either: a
+            # zero would be a plane at sea level reading as ground.
             out.n_refused_no_height += 1
             continue
         var loc := centres.local_of(tkey, origin_x, origin_y)

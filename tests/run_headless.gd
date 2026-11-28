@@ -356,6 +356,7 @@ func _initialize() -> void:
     _run(test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones, "test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones")
     _run(test_the_citys_ground_refuses_by_naming_exactly_what_is_missing, "test_the_citys_ground_refuses_by_naming_exactly_what_is_missing")
     _run(test_the_surface_is_one_function_and_the_ring_is_sampled, "test_the_surface_is_one_function_and_the_ring_is_sampled")
+    _run(test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines, "test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines")
     # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
     # the slice's integer discipline true after the contract stopped being
     # all integers.
@@ -377,7 +378,6 @@ func _initialize() -> void:
     # GA-4 ITEM 4, step 2 NARROWED: the interpolant INSIDE THE CENTRE HULL. One
     # non-tautological property (exactness at centres) and one labelled tautology
     # (continuity, which 2170 says holds by construction). The taper is HELD.
-    _run(test_the_surface_is_exact_at_every_tile_centre_inside_the_hull, "test_the_surface_is_exact_at_every_tile_centre_inside_the_hull")
     # §25 BACKLOG 802 / DECISION 2227: the contract at version 5 and the
     # denominator of `street_through_footprint`. The seat cases cannot
     # discriminate the change -- all three fit their boxes whole -- so the
@@ -21955,29 +21955,65 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
         var oracle_tiles := {}
         for f: Dictionary in frows:
             oracle_tiles[str(f["feature_id"])] = f["tiles"]
+        # ⚠⚠ §25 BACKLOG 806: THIS LOOP HAD FOUR BARE `continue`s AND THEY ARE NOT
+        # FOUR OF A KIND. Three are REFUSALS and are counted and asserted zero
+        # below; the first is a FILTER and gets no counter, because asserting it
+        # zero would assert that every tile in every year carries a feature,
+        # which is false and would fail on correct data.
+        var o_no_footprint := 0
+        var o_no_tiles := 0
+        var o_unplaceable := 0
         for e in (chk.get("tiles", []) as Array):
             var st: Dictionary = (e as Dictionary)["state"]
+            # A FILTER, NOT A REFUSAL: this loop's own selector over tile-years.
+            # Most tiles carry no feature in most years and that is the data being
+            # correct, not a fault.
             if st.get("feature") == null:
                 continue
             var y := int((e as Dictionary)["year"])
             if not oracle_under.has(y):
                 oracle_under[y] = {}
             var foot := cat.footprint_of(str(st.get("feature_type", "")))
+            # ⚠⚠⚠ THE DANGEROUS ONE, AND IT WAS THE ONLY ONE WITH NO COMMENT. A
+            # feature type the catalogue lacks was dropped SILENTLY, which makes
+            # `oracle_under` smaller -- so the comparison downstream gets MORE
+            # LENIENT and the failure mode is a silent false PASS, not a miss.
             if foot.is_empty() or foot.get("l_m") == null:
+                o_no_footprint += 1
                 continue
             var fid := str(st["feature"])
             # ⚠ NO TILE SET, NO BOX, AND THEREFORE NO JUDGEMENT. A feature the
             # dressing does not name cannot be boxed, and counting it against a
             # zero denominator would be an answer rather than a refusal.
             if not oracle_tiles.has(fid):
+                o_no_tiles += 1
                 continue
             var obox := MassingFold.box_of_tiles(oracle_tiles[fid], centres, oracle_tile_m)
             if obox.is_empty():
+                o_unplaceable += 1
                 continue
             var oboxed := MassingFold.boxed_m(obox, int(foot["w_m"]), int(foot["l_m"]))
             if MassingCity.under_min_area(st.get("feature_rect"), int(oboxed[0]),
                     int(oboxed[1]), min_pm):
                 (oracle_under[y] as Dictionary)[fid] = true
+        # ⚠ PRINTED FIRST, SO A FAILURE IS READ WITH ITS NEIGHBOURS. All three are
+        # zero today; each is asserted separately because the three have different
+        # causes and a conjunction would name none of them.
+        print("  oracle recount refusals: %s -- no catalogue footprint %d, no dressing tile "
+                % [dress, o_no_footprint]
+                + "set %d, unplaceable box %d" % [o_no_tiles, o_unplaceable])
+        check(o_no_footprint == 0,
+                "%s: %d feature-years name a type the catalogue has no footprint for, so they "
+                        % [dress, o_no_footprint] + "were dropped from the oracle. That makes "
+                        + "`oracle_under` SMALLER and the comparison below MORE LENIENT -- a "
+                        + "silent false pass, not a silent miss")
+        check(o_no_tiles == 0,
+                "%s: %d feature-years name a feature the dressing does not carry tiles for, so "
+                        % [dress, o_no_tiles] + "no box could be built and no judgement made")
+        check(o_unplaceable == 0,
+                "%s: %d feature-years have a tile set `box_of_tiles` refused. An empty box is a "
+                        % [dress, o_unplaceable] + "REFUSAL and not an empty rectangle, and "
+                        + "counting against a zero denominator would be an answer")
         for y in [1890, 1940, 1990, 2039]:
             var problems: Array = []
             var out := MassingCity.derive(y, seed, era_starts, rows, frows, rrows,
@@ -23000,179 +23036,196 @@ func test_the_pre_remedy_plinth_spread_measured_under_all_three_surfaces() -> vo
             + "and NOTHING IS PUBLISHED under either.")
 
 
-## ⚠⚠ THE SURFACE IS EXACT AT EVERY TILE CENTRE — step 2's ONE non-tautological
-## property, built to the sampler's standard.
+## ⚠⚠⚠ `test_the_surface_is_exact_at_every_tile_centre_inside_the_hull` IS RETIRED HERE.
 ##
-## Decision 2170's surface "carries the tile's 100 m height at the tile's centre
-## with no detail term". At a centre there is nothing to interpolate, so anything
-## other than that tile's sampled height means the surface and the sampler
-## disagree — and that is what would catch the quad coordinates off by half a
-## cell, the grid mirrored, or the four centres taken in the wrong order.
+## §25 backlog 803, step A, on decision 2226. It is a DECLARED FALL of **657
+## checks** -- 2 (`surface.size() > 100`, one a dressing) + 453 (exactness) + 200
+## (continuity, its own cap) + 1 (`exact > 300`) + 1 (`continuity_checked > 100`).
 ##
-## ⚠ THE OTHER PROPERTY 2170 NAMES IS A TAUTOLOGY, AND I SAY SO RATHER THAN
-## COUNTING IT. "Continuous at every tile edge BY CONSTRUCTION" are the decision's
-## own words: two bilinear patches agree along their shared boundary because both
-## reduce to the SAME linear interpolation of the two centres they share. A green
-## there pins the construction and discovers nothing, exactly like `|d · taper|`
-## on the outer edge. It is asserted below and labelled, because an assertion that
-## cannot fail is worth having when it pins a construction — and worth NOT
-## counting as evidence.
+## ⚠⚠ AND `_fallen_checks()` DOES CATCH THIS, WHICH I HAD WRITTEN DOWN THE WRONG
+## WAY ROUND. The plan for this step said the pin is "blind both to a retired row
+## and to a rise". It is blind to a RISE, and blind to a row that is not pinned at
+## all -- a NEW test. A pinned row that stops running is the one thing it is built
+## to find: `if not led.has(name)` reports "the test did not run at all", the
+## suite then prints no `OK --` line and exits 1, and `verify.sh` goes RED on both
+## counts. So the retirement cannot be slipped past the gate even by accident.
 ##
-## ⚠ AND IT IS TESTED INSIDE THE CENTRE HULL ONLY. The surface spans centre to
-## centre, half a tile short of the union of surface tiles, and what happens in
-## that ring is §25 backlog 801's fourth open reading. No point here is taken from
-## it, and the strict evaluator REFUSES there rather than extrapolating.
-func test_the_surface_is_exact_at_every_tile_centre_inside_the_hull() -> void:
+## ⚠ THE CONSEQUENCE IS AN ORDER, NOT A CAVEAT: the pin must be rewritten BEFORE
+## the gate can be green at the tip, and `tools/pin_check_counts.sh` is itself a
+## full suite run which refuses to write over a failing suite. Declaring the fall
+## is therefore not a substitute for re-pinning -- it is what makes the re-pin's
+## diff readable, which is the mechanism that script's own header describes.
+##
+## Each of its three contents, against what else holds it:
+##
+##   * EXACTNESS AT A CENTRE -- held, and strictly better, by
+##     `test_the_surface_is_one_function_and_the_ring_is_sampled`: `worst == 0.0`
+##     over EVERY surface tile centre on ALL EIGHT (dressing, year) pairs --
+##     31,144 centres -- by two independent paths, `clip.sample` against
+##     `CitySurface.h_at`. This test sampled 453 centres at 2039 only, capped at
+##     400 a dressing. Keeping both would have kept the weaker one.
+##
+##   * THE HULL REFUSAL -- abolished. Heading 2 (iv): the lattice does not stop
+##     where the surface does, so no centre is "outside the hull". It refused 218
+##     centres and 39,224 boxes, all now measurable.
+##
+##   * CONTINUITY ACROSS A SHARED QUAD EDGE -- its own comment already called this
+##     a tautology ("2170 says continuous BY CONSTRUCTION"), and under 2226 it is
+##     more trivially true still: `H` is ONE global bilinear function, so there
+##     are no longer two quads that could disagree.
+##
+## ⚠ What replaces it is NOT a like-for-like rename. The domain's own properties
+## -- the edge is lattice lines, it closes, and nothing in it is refused -- are
+## asserted by `test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines`
+## below, which is a different claim about a different object and is counted as an
+## ADDITION beside this REMOVAL, not as a move.
+
+
+## ⚠⚠ THE DOMAIN IS THE UNION OF WHOLE TILES AND ITS EDGE IS LATTICE LINES.
+##
+## Decision 2226, heading 2 (iv), PARAPHRASED AND NOT QUOTED: the domain is the
+## union of the surface's tiles, each taken whole to its own edges, and its outer
+## edge is that union's boundary -- lattice lines, not the hull of the outermost
+## centres.
+##
+## ⚠ THIS IS A DIFFERENT CLAIM ABOUT A DIFFERENT OBJECT from the test retired
+## above, which is why it is counted as an ADDITION beside that REMOVAL and not as
+## a rename. That one asked whether `H` carried the centre heights. This asks
+## what the domain IS, and whether its boundary closes.
+##
+## ⚠⚠ THE THREE CASES BEFORE ANY ARTEFACT IS OPENED, and the third is the one
+## that can tell this edge from a hull. A single tile has four sides. An L of
+## three tiles has eight. A 3×3 ring with its centre missing has SIXTEEN -- twelve
+## outside and FOUR ROUND THE HOLE -- and a hull-shaped edge cannot produce that
+## number, because a hull has no inside. Without the ring this test would pass on
+## a convex-hull implementation.
+func test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines() -> void:
+    # ---- the hand-computed cases, no artefact read ----
+    var one := {Vector2i(0, 0): true}
+    check(CitySurface.domain_edges(one).size() == 4,
+            "a one-tile domain's edge has %d segments and a tile has four sides"
+                    % CitySurface.domain_edges(one).size())
+    var ell := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true}
+    check(CitySurface.domain_edges(ell).size() == 8,
+            "an L of three tiles has an edge of %d segments and 8 are owed: 12 sides less the "
+                    % CitySurface.domain_edges(ell).size() + "2 shared ones counted twice")
+    var ring := {}
+    for gx in range(0, 3):
+        for gy in range(0, 3):
+            if gx == 1 and gy == 1:
+                continue
+            ring[Vector2i(gx, gy)] = true
+    var ring_edges := CitySurface.domain_edges(ring)
+    check(ring_edges.size() == 16,
+            "a 3x3 ring with its centre missing has an edge of %d segments and 16 are owed -- "
+                    % ring_edges.size() + "12 outside and 4 round the hole. A HULL CANNOT "
+                    + "PRODUCE 16, because a hull has no inside, so this is the case that "
+                    + "separates heading 2 (iv)'s boundary from the hull it replaces")
+
     var contract := _doc_at(MASSING_CONTRACT)
-    var cat := CatalogueContract.load_from()
-    if contract.is_empty() or not cat.present:
-        print("surface exactness: SKIPPED")
+    if contract.is_empty():
+        print("domain edge: SKIPPED -- the massing contract is not fetched")
         return
     var tile_m := int((contract.get("constants", {}) as Dictionary).get("dressing.tile_m", 100))
-    var cities := [["res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
-                    "res://assets/dressing_dem/city/"],
-                   ["res://assets/dressing/ga-1504000507/",
-                    "res://assets/dressing_renders/ga-1504000507/",
-                    "res://assets/dressing_dem/ga-1504000507/"]]
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                "res://assets/dressing_dem/city/"],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/"],
+    ]
     var ran := 0
-    var exact := 0
-    var refused := 0
-    var worst := 0.0
-    var continuity_checked := 0
     for c in cities:
         var ca: Array = c
-        var dress := str(ca[0])
-        if not FileAccess.file_exists(dress + "tiles.jsonl"):
-            continue
-        var centres := _city_centres(dress, str(ca[1]))
-        var clip := DemClip.load_from(str(ca[2]))
-        if centres == null or not centres.is_bound() or not clip.present:
-            print("surface exactness: SKIPPED for %s" % dress)
-            continue
-        ran += 1
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var centres := _city_centres(dress, str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
         var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("domain edge: SKIPPED for %s" % name)
+            continue
         var frows := DressingFold.read_rows(dress + "features.jsonl")
         var rrows := DressingFold.read_rows(dress + "routes.jsonl")
-        var surface := MassingCity.surface_tiles(2039, rows, frows, rrows)
-        check(surface.size() > 100, "%s: only %d surface tiles" % [dress, surface.size()])
-        var zc := {}
-        var tested := 0
-        for k in surface:
-            if tested >= 400:
-                break                      # a sample, and the count is printed
-            var tkey := str(k)
-            var ctr := centres.centre_of(tkey)
-            if ctr.size() < 2:
+        var ox := centres.origin_m[0]
+        var oy := centres.origin_m[1]
+        for year in [1890, 1940, 1990, 2039]:
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
                 continue
-            var q: Array = []
-            var got := MassingCity.surface_height_strict(ctr[0], ctr[1], surface, centres,
-                    clip, tile_m, DemClip.Mode.BILINEAR, zc, q)
-            if not q.is_empty():
-                # ⚠ A CENTRE INSIDE THE SURFACE CAN STILL BE OUTSIDE THE HULL:
-                # the quad around it needs its three neighbours to the east and
-                # north to be surface tiles too. Refusals are counted, not failed.
-                refused += 1
-                continue
-            tested += 1
-            var want := clip.sample(ctr[0], ctr[1], [])
-            if is_nan(want) or is_nan(got):
-                continue
-            exact += 1
-            worst = maxf(worst, absf(got - want))
-            check(absf(got - want) < 1e-6,
-                    ("%s: the surface at tile %s's own centre reads %.6f and the clip samples " +
-                     "%.6f there. At a centre there is nothing to interpolate, so a difference " +
-                     "means the quad coordinates are off, the grid is mirrored, or the four " +
-                     "centres are taken in the wrong order.") % [dress, tkey, got, want])
-            # ⚠ CONTINUITY, ASSERTED AND LABELLED A TAUTOLOGY. Midway along the
-            # eastern edge of this centre's quad, approached from both quads that
-            # share it. Equal BY CONSTRUCTION: both sides reduce to the same
-            # linear blend of the two centres on that edge.
-            if continuity_checked < 200:
-                var e := 1e-4
-                var mx := ctr[0] + float(tile_m) * 0.5
-                var my := ctr[1]
-                var qa: Array = []
-                var qb: Array = []
-                var za := MassingCity.surface_height_strict(mx - e, my, surface, centres,
-                        clip, tile_m, DemClip.Mode.BILINEAR, zc, qa)
-                var zb := MassingCity.surface_height_strict(mx + e, my, surface, centres,
-                        clip, tile_m, DemClip.Mode.BILINEAR, zc, qb)
-                if qa.is_empty() and qb.is_empty() and not is_nan(za) and not is_nan(zb):
-                    continuity_checked += 1
-                    check(absf(za - zb) < 1e-3,
-                            "%s: across a shared quad edge the surface reads %.6f and %.6f. "
-                                    % [dress, za, zb] + "2170 says continuous BY CONSTRUCTION, "
-                                    + "so this is not a tolerance failing -- it is the "
-                                    + "construction not holding.")
-    if ran == 0:
-        print("surface exactness: SKIPPED -- no city had its centres and its clip")
-        return
-    # ⚠⚠ THE FLOOR WAS 500 AND THE CAP IS 400 PER CITY OVER TWO CITIES, so the
-    # ceiling was 800 before refusals and the observed figure was 453 -- A FLOOR
-    # MY OWN CAP COULD BARELY CLEAR. The gate went red on it while every
-    # exactness check passed: the PROPERTY HELD on all 453 and only my bound on
-    # the sample size failed. A floor set without reference to the cap above it
-    # is a limit on nothing, and this one was the fifth figure this session I
-    # wrote without running what produces it.
-    #
-    # 300 against an observed 453, with the cap stated here so the two cannot
-    # drift apart again. The point of the floor is that a handful of centres
-    # would not say the surface carries the heights; 300 does.
-    check(exact > 300,
-            ("the surface was compared with the clip at only %d tile centres across %d " +
-             "cities, too few to say it carries the centre heights. The per-city cap is 400, " +
-             "so the ceiling is %d before refusals -- if this is near the floor, raise the " +
-             "cap rather than lowering the floor.") % [exact, ran, ran * 400])
-    check(continuity_checked > 100,
-            "continuity was checked across only %d shared edges" % continuity_checked)
-    # ⚠⚠ `%s` FOR THE DIFFERENCE, BECAUSE GDSCRIPT HAS NO `%e`.
-    #
-    # This line has now been wrong TWICE and my first diagnosis of it was wrong
-    # too. The first version applied one `%` to a fragment carrying two
-    # placeholders and printed two of four literally. I "fixed" that by putting
-    # one `%` over the whole string -- and it printed ALL FOUR literally, because
-    # the real fault was never the operator's scope:
-    #
-    #     ERROR: String formatting error: unsupported format character.
-    #
-    # ⚠ `%e` IS A PYTHON SPECIFIER AND NOT A GDSCRIPT ONE, and one unsupported
-    # character voids the whole format string. So my second version was a correct
-    # fix to a defect that was not there, which is why it failed worse: two
-    # substitutions became none. ⚠ A CORRECT FIX TO A MISDIAGNOSED FAULT IS
-    # INDISTINGUISHABLE FROM A WRONG FIX UNTIL IT RUNS, and mine ran worse.
-    #
-    # ⚠⚠ AND VERIFY.SH's ENGINE-ERROR FILTER IS WHAT CAUGHT IT, not the suite --
-    # the suite printed `OK -- 12663 checks passed`, because `print` with a failed
-    # format emits the raw string and raises an ERROR the greps do not look for.
-    # That filter exists for exactly this class and its own comment says so. It
-    # is the fourth instrument today to catch something I did not.
-    #
-    # ⚠⚠⚠ AND THIS TREE ALREADY SAID SO, IN TWO FILES, BEFORE I WROTE `%.2e`.
-    #
-    #   src/fixture/burn_edge.gd:95 -- "GDScript's format has no %e. Scientific
-    #   notation goes through String.num_scientific; %e SILENTLY FAILS AT
-    #   RUNTIME, which is how the first version of this line got as far as being
-    #   run."
-    #
-    #   src/ui/probe_panel.gd:218 -- "GDScript's format has no %g. It fails at
-    #   runtime rather than at parse, EXACTLY AS burn_edge.gd RECORDS FOR %e."
-    #
-    # So this lane met this fault twice, wrote the note twice, named the remedy
-    # (`String.num_scientific`), and recorded that it fails at RUNTIME and not at
-    # parse -- which is precisely why the compile check could not catch mine. I
-    # then wrote `%.2e`, mis-diagnosed it as an operator-scope problem, "fixed"
-    # it into failing worse, and found the note only by grepping for other
-    # instances of my own mistake.
-    #
-    # ⚠ FOURTH AND SHARPEST INSTANCE OF "A THING MEASURED AND NOT LOOKED UP":
-    # not a figure I failed to measure, but a WRITTEN-DOWN FACT ABOUT THE
-    # LANGUAGE sitting in this repository, with the remedy beside it. The fix
-    # below is the one those notes name.
-    print(("surface exactness: exact at %d tile centres across %d cities, worst " +
-            "|difference| %s m; %d centres refused as outside the hull; continuity " +
-            "across %d shared edges (A TAUTOLOGY: 2170 says by construction)")
-            % [exact, ran, String.num_scientific(worst), refused, continuity_checked])
+            ran += 1
+            var idx := CitySurface.indices_of(surface, centres)
+            var edges := CitySurface.domain_edges(idx)
+            var perim := CitySurface.perimeter_segments(idx)
+            var pts := CitySurface.edge_points(edges, tile_m)
+
+            # ---- TWO DERIVATIONS OF THE SAME PERIMETER ----
+            # `domain_edges` walks each tile's four sides; `perimeter_segments`
+            # sums `4 - (surface neighbours)`. Same count by different routes, so
+            # the agreement could have failed.
+            check(edges.size() == perim,
+                    "%s %d: the edge was built with %d segments and the tile set implies %d. "
+                            % [name, year, edges.size(), perim]
+                            + "Two derivations of one perimeter disagree, so one of them is "
+                            + "counting a side that is not on the boundary")
+
+            # ---- THE BOUNDARY CLOSES ----
+            var odd := CitySurface.open_nodes(edges)
+            check(odd == 0,
+                    "%s %d: %d lattice nodes carry an ODD number of boundary segments, so the "
+                            % [name, year, odd] + "edge stops in mid-air there. A rectilinear "
+                            + "boundary that closes has 2 segments where it runs through and 4 "
+                            + "where corners meet -- never an odd count")
+
+            # ---- EVERY EDGE POINT IS ON A LATTICE LINE ----
+            # Heading 2 (iv) says the edge IS lattice lines, so each declared
+            # sample on it must have one coordinate an exact multiple of the tile
+            # size. Checked on the integers, never on the float.
+            var off_line := 0
+            for k in pts:
+                var key: Vector2i = k
+                if key.x % 4 != 0 and key.y % 4 != 0:
+                    off_line += 1
+            check(off_line == 0,
+                    "%s %d: %d of %d declared edge points lie on neither a vertical nor a "
+                            % [name, year, off_line, pts.size()]
+                            + "horizontal lattice line, so the edge is not made of lattice "
+                            + "lines and heading 2 (iv) does not hold for it")
+
+            # ---- NOTHING IN THE DOMAIN IS OUTSIDE THE INTERPOLANT ----
+            # Heading 2 (iv), paraphrased: no point of the domain is outside the
+            # interpolant, nothing is extrapolated, and every box has a surface
+            # under all four of its corners.
+            # Taken at every surface tile's four CORNERS and its centre --
+            # the corners are where the old hull refused, since a corner's cell
+            # reaches the diagonal neighbour.
+            var bad := 0
+            var zc := {}
+            for k in idx:
+                var gi: Vector2i = k
+                for d in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.5, 0.5]]:
+                    var da: Array = d
+                    var px := ox + (float(gi.x) + float(da[0])) * float(tile_m)
+                    var py := oy + (float(gi.y) + float(da[1])) * float(tile_m)
+                    var q: Array = []
+                    var z := CitySurface.h_at(px, py, ox, oy, tile_m, clip, zc, q)
+                    if not q.is_empty() or is_nan(z):
+                        bad += 1
+            check(bad == 0,
+                    "%s %d: %d of %d sampled domain points (4 corners and the centre of each "
+                            % [name, year, bad, idx.size() * 5]
+                            + "of %d surface tiles) are refused or read NaN. The hull is "
+                            % idx.size() + "withdrawn, so a corner over a non-surface tile must "
+                            + "have a height -- this is 2226's claim that nothing is "
+                            + "extrapolated failing on real ground")
+            print("domain edge: %s %d -- %d surface tiles, %d boundary segments (perimeter "
+                    % [name, year, idx.size(), edges.size()]
+                    + "%d), %d odd nodes, %d declared edge points, %d of %d domain samples "
+                    % [perim, odd, pts.size(), bad, idx.size() * 5]
+                    + "refused" )
+    check(ran == 8,
+            "the domain was built for %d (city, year) pairs and 8 are owed, so the figures "
+                    % ran + "above cover less than they read")
 
 
 ## ⚠⚠ GA-4 ITEM 5: THE PUBLISHED SETTLEMENT GATE — decision 2170's declaration.
@@ -23484,10 +23537,18 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
 ## -- which is what makes a disagreement here a real finding rather than a
 ## tolerance question.
 ##
-## ⚠ AND IT ASSERTS THE GAP IS STILL THERE. §25 backlog 801 (iv) holds how this
-## surface meets the terrain mesh, so the rim must carry NO quads. A later pass
-## that "fixed" the boundary by blending would answer a held ruling invisibly,
-## and this is the check that would stop it.
+## ⚠⚠ IT NO LONGER ASSERTS THE GAP, AND THIS COMMENT SAID OTHERWISE UNTIL §25
+## BACKLOG 803 STEP A. It once read "the rim must carry NO quads", which was
+## right while §25 backlog 801 (iv) held how this surface meets the terrain. OWNER
+## RULING 2229 CLOSED THAT, the `n_rim_tiles > 0` assertion was retired in the
+## body below -- and this doc comment was left claiming the retired assertion.
+## ⚠ A STALE DOC COMMENT ABOVE A LIVE BODY IS WORSE THAN NO COMMENT: it tells the
+## next reader the test guards something it stopped guarding. Found at this
+## landing by reading comment prose, which is decision 973's surface, and not by
+## any check -- no check can fail on a description.
+## ⚠ What the test DOES assert is below: the drawn vertices carry `H` exactly, the
+## positions round-trip through the scene origin, and `bad_quad == 0` -- no
+## triangle edge joins tiles that are not lattice neighbours.
 func test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex() -> void:
     var contract := _doc_at(MASSING_CONTRACT)
     if contract.is_empty():
@@ -24145,20 +24206,51 @@ func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
             # tile's own clip height. Checked over every surface tile, against
             # `clip.sample` at the centre computed from the relation -- two paths
             # to the same datum, not one path twice.
+            # ⚠⚠ THE SKIP IS COUNTED AND ASSERTED ZERO -- §25 backlog 806, and this
+            # one is MY OWN from step 1, declared rather than waited for. A bare
+            # `continue` here would hide a CLIP REFUSAL inside the very test that
+            # asserts no centre is refused, and `checked > 0` passes on one centre
+            # out of 17,498. Two counters, separately, because a refusal and a NaN
+            # are different faults: the first says the sampler would not answer,
+            # the second says it answered with no datum.
             var worst := 0.0
             var checked := 0
+            var refused_centre := 0
+            var nan_centre := 0
             for k in idx:
                 var gi: Vector2i = k
                 var cx := ox + (float(gi.x) + 0.5) * float(tile_m)
                 var cy := oy + (float(gi.y) + 0.5) * float(tile_m)
                 var q: Array = []
                 var want := clip.sample(cx, cy, q)
-                if not q.is_empty() or is_nan(want):
+                if not q.is_empty():
+                    refused_centre += 1
+                    continue
+                if is_nan(want):
+                    nan_centre += 1
                     continue
                 var got := CitySurface.h_at(cx, cy, ox, oy, tile_m, clip, zc, problems)
                 checked += 1
                 worst = maxf(worst, absf(got - want))
             check(checked > 0, "%s %d: no surface tile centre was checked" % [name, year])
+            check(refused_centre == 0,
+                    "%s %d: the clip refused %d of %d surface tile centres. Heading 2 (iv) says "
+                            % [name, year, refused_centre, idx.size()]
+                            + "none is refused today, so this is the sampler's domain having "
+                            + "moved under the surface -- not a tolerance")
+            check(nan_centre == 0,
+                    "%s %d: %d of %d surface tile centres read NaN from the clip, so H has no "
+                            % [name, year, nan_centre, idx.size()]
+                            + "datum under tiles the surface is built on")
+            # ⚠ THE EQUALITY A MISCOUNT CANNOT SATISFY. The two counters above
+            # could both read zero while the loop skipped centres some other way;
+            # this says every tile in `idx` was compared, and three separate
+            # checks are deliberate -- a conjunction hides the shape of its own
+            # failure, which this lane has already paid for.
+            check(checked == idx.size(),
+                    "%s %d: %d of %d surface tile centres were compared, so the `worst 0 m` "
+                            % [name, year, checked, idx.size()]
+                            + "above is over a subset and reads as though it were over all")
             check(worst == 0.0,
                     "%s %d: H differs from the clip's own sample at a tile centre by %s m. "
                             % [name, year, String.num_scientific(worst)]

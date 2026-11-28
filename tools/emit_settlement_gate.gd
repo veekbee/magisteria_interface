@@ -194,7 +194,15 @@ func _init() -> void:
                 },
                 "condition_2": {
                     "status": "HELD",
-                    "held_on": "§25 backlog 801",
+                    # ⚠⚠ THE HOLDING ROW MOVED AND THE HOLD DID NOT. §25 backlog
+                    # 801 held FOUR OPEN READINGS of condition 2, and decision
+                    # 2226 is the answer to exactly those readings -- so 801
+                    # cannot still be what holds this slot. What holds it now is
+                    # that 2226's three maxima are DEFINED and not yet MEASURED,
+                    # which is §25 backlog 803's own remaining work. 801 stays in
+                    # `ruled_by` below, because it is the history of the hold and
+                    # not a claim that it still holds.
+                    "held_on": "§25 backlog 803",
                     "holds": null,
                     "kerb_max_outer_edge_m": null,
                     "kerb_max_plinth_m": null,
@@ -224,7 +232,7 @@ func _init() -> void:
             else:
                 row["conjunction"] = null
                 row["_conjunction_is_null_because"] = ("conditions 1 and 3 hold and condition "
-                        + "2 is HELD on §25 backlog 801, so the conjunction is NOT "
+                        + "2 is HELD on §25 backlog 803, so the conjunction is NOT "
                         + "DETERMINABLE. It is null and not true: a true here would publish "
                         + "a walk admitted on two conditions out of three")
             if stf > 0:
@@ -280,8 +288,12 @@ func _init() -> void:
         "_what": ("The client's declaration of decision 2170's settlement gate: the three "
                 + "conditions, per dressing and year, measured by the client that draws the "
                 + "surface. The reference vendors these bytes byte-identical and pins them."),
+        # ⚠ 801 IS KEPT. A row that held a question and was answered is part of
+        # how this file came to say what it says; dropping it would make the
+        # record read as though the hold had never been there.
         "ruled_by": ["decision 2170", "decision 1040", "decision 2217", "decision 986",
-                "§25 backlog 792", "§25 backlog 801", "§23.1104"],
+                "decision 2226", "§25 backlog 792", "§25 backlog 801",
+                "§25 backlog 803", "§23.1104"],
         # ⚠ REQUIRED, AND A PRE-EXISTING GUARD FOUND IT MISSING. Every key here
         # ending `_m` or containing `_m_` is a distance in metres --
         # `kerb_m_read`, `kerb_max_outer_edge_m`, `kerb_max_plinth_m` -- and the
@@ -324,9 +336,14 @@ func _init() -> void:
                 + "them is absent (GA-8). Named here because decision 2170 makes a missing "
                 + "entry a refusal naming it. The GA-4 plan ruling covers this: item 5 "
                 + "covers each dressing's four declared years only."),
-        "_condition_2_is_HELD_and_publishes_no_value": ("§25 backlog 801 holds four open "
-                + "readings of condition 2, so its slot is present and carries no value: no "
-                + "kerb maximum and no `kerb_m_read`. ⚠ The slot is NOT omitted, because "
+        "_condition_2_is_HELD_and_publishes_no_value": ("Decision 2226 restated condition 2 "
+                + "as THREE maxima -- `kerb_surface_max_m`, `kerb_seam_max_m`, "
+                + "`kerb_box_max_m` -- each measured by the client on its own geometry at the "
+                + "declared sample points and each at most `ground.kerb_m`, with "
+                + "`kerb_m_read` the register's value. That answered the four readings §25 "
+                + "backlog 801 held. The slot is still HELD, on §25 backlog 803: the three "
+                + "are DEFINED and NOT YET MEASURED. So it carries no value: no kerb maximum "
+                + "and no `kerb_m_read`. ⚠ The slot is NOT omitted, because "
                 + "decision 2170 rejected the reference declaring condition 2 -- it is a "
                 + "property of the surface the client draws, so it is this file's to declare "
                 + "and an absent slot would read as a declaration that it does not apply."),
@@ -340,8 +357,11 @@ func _init() -> void:
         "_what_this_file_does_not_carry": ("No surface height, no grade statistic, no plinth "
                 + "figure and no tile. `surface_grade` gates nothing (decision 2170) and the "
                 + "plinth spread measured at item 4 is not published here: it is measured and "
-                + "gates nothing, which is the only form it was cleared in while §25 backlog "
-                + "801 is open."),
+                + "gates nothing, which is the only form it was cleared in. ⚠ Decision 2226 "
+                + "names two statistics, `plinth_exposed_m` and `seam_mismatch_m`, and "
+                + "NEITHER IS PUBLISHED HERE EITHER: whether they belong in the contract's "
+                + "`statistics` array is §25 backlog 805, a design question, and both are "
+                + "measured and printed by the client meanwhile."),
         "declared_years": years_sorted,
         "dressings": dressings,
     }

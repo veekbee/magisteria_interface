@@ -902,8 +902,12 @@ static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: A
                 var zz := 0.0
                 if strict:
                     var q: Array = []
-                    zz = surface_height_strict(cx, cy, surface, centres, clip, tile_m, mode,
-                            zc, q)
+                    # ⚠ `CitySurface.h_at` -- decision 2226 withdraws the hull, so
+                    # a box corner over a non-surface tile is measured rather than
+                    # refused. `strict` now distinguishes only WHOSE ORIGIN the
+                    # point is read against, not whether a hull applies.
+                    zz = CitySurface.h_at(cx, cy, centres.origin_m[0], centres.origin_m[1],
+                            tile_m, clip, zc, q)
                 else:
                     zz = surface_height(cx, cy, centres, clip, tile_m, mode, zc, problems)
                 if is_nan(zz):

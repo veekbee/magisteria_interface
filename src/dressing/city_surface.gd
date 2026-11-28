@@ -152,3 +152,134 @@ static func quantile(sorted_v: Array, p: float) -> float:
     if sorted_v.is_empty():
         return NAN
     return float(sorted_v[int(p * float(sorted_v.size() - 1))])
+
+
+## ⚠⚠ THE DOMAIN'S OUTER EDGE, AS LATTICE LINES AND NOT AS A HULL.
+##
+## Decision 2226, heading 2 (iv), PARAPHRASED AND NOT QUOTED: the domain is the
+## union of the surface's tiles, each taken whole to its own edges; the outer edge
+## is that union's boundary, which is lattice lines and is NOT the hull of the
+## outermost centres.
+##
+## A tile `(gx, gy)` spans `[gx * T, (gx+1) * T]` by `[gy * T, (gy+1) * T]` from
+## the origin, so its own four edges ARE lattice lines and the boundary needs no
+## geometry: an edge is on it exactly when the tile across that edge is not a
+## surface tile. Nothing is fitted and nothing is approximated.
+##
+## ⚠ THE FOUR-NEIGHBOURHOOD HERE, AND THE EIGHT IN `ring_of`, ARE BOTH RIGHT.
+## They answer different questions and the difference is not a preference:
+## `ring_of` asks which centres `H` needs, and `H`'s cell reaches the DIAGONAL
+## neighbour; this asks which of a tile's own four SIDES face outward, and a
+## diagonal neighbour shares no side. Taking the ring's eight here would drop the
+## boundary at every notch; taking this four there would leave `H` undefined at a
+## corner.
+##
+## Each segment is `[axis, line, pos, outward]`:
+##   `axis` 0 -- a segment of the vertical lattice line `x = line * T`, spanning
+##          the tile row `pos`, i.e. `y` from `pos * T` to `(pos+1) * T`;
+##   `axis` 1 -- a segment of the horizontal line `y = line * T`, spanning the
+##          tile column `pos`;
+##   `outward` -- `-1` or `+1`, the direction OFF the domain along `axis`'s own
+##          coordinate. The seam needs it to step `taper_m` outward, and a sign
+##          taken from the geometry later would be a second definition of the
+##          same fact.
+static func domain_edges(surface_idx: Dictionary) -> Array:
+    var out: Array = []
+    for k in surface_idx:
+        var gi: Vector2i = k
+        if not surface_idx.has(Vector2i(gi.x - 1, gi.y)):
+            out.append([0, gi.x, gi.y, -1])
+        if not surface_idx.has(Vector2i(gi.x + 1, gi.y)):
+            out.append([0, gi.x + 1, gi.y, 1])
+        if not surface_idx.has(Vector2i(gi.x, gi.y - 1)):
+            out.append([1, gi.y, gi.x, -1])
+        if not surface_idx.has(Vector2i(gi.x, gi.y + 1)):
+            out.append([1, gi.y + 1, gi.x, 1])
+    return out
+
+
+## The perimeter in segments, derived from the tile set WITHOUT building the edge.
+##
+## ⚠ THIS EXISTS TO BE COMPARED WITH `domain_edges().size()`, and it is a second
+## derivation rather than a second reading: `4 - (surface neighbours)` summed over
+## the tiles counts the same sides by a different route. A cross-check must cross
+## something that could have disagreed.
+static func perimeter_segments(surface_idx: Dictionary) -> int:
+    var n := 0
+    for k in surface_idx:
+        var gi: Vector2i = k
+        var sides := 4
+        for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+            if surface_idx.has(gi + (d as Vector2i)):
+                sides -= 1
+        n += sides
+    return n
+
+
+## ⚠ IS THE BOUNDARY CLOSED? Counted at the lattice NODES, not asserted of the
+## shape.
+##
+## A rectilinear boundary that closes has an EVEN number of segments at every
+## node it touches -- 2 where it runs through, 4 where two corners meet. An odd
+## node is a boundary that stops in mid-air, which is what a hull-shaped or a
+## half-built edge looks like. Returns the number of odd nodes, so zero is the
+## claim and the figure names how badly it fails.
+static func open_nodes(edges: Array) -> int:
+    var deg := {}
+    for e in edges:
+        var ea: Array = e
+        var axis := int(ea[0])
+        var line := int(ea[1])
+        var pos := int(ea[2])
+        # The segment's two endpoints, as lattice nodes `(ix, iy)`.
+        var a := Vector2i(line, pos) if axis == 0 else Vector2i(pos, line)
+        var b := Vector2i(line, pos + 1) if axis == 0 else Vector2i(pos + 1, line)
+        deg[a] = int(deg.get(a, 0)) + 1
+        deg[b] = int(deg.get(b, 0)) + 1
+    var odd := 0
+    for k in deg:
+        if int(deg[k]) % 2 == 1:
+            odd += 1
+    return odd
+
+
+## THE DECLARED QUARTER-GRID POINTS THAT LIE ON THE OUTER EDGE.
+##
+## Heading 2's sample set, PARAPHRASED: per surface tile, the 25 points of its
+## quarter-tile grid at `((gx + p/4) * T, (gy + q/4) * T)` from the origin for
+## `p, q = 0 … 4`; and for the seam, those of them that lie on the outer edge. A
+## segment therefore carries FIVE, at `q = 0 … 4` along it.
+## (The formula is the declared ARITHMETIC, which this file must implement exactly;
+## the surrounding sentences are the corpus's and are not reproduced.)
+##
+## ⚠ DEDUPLICATED ON THE LATTICE INDEX AND NOT ON THE FLOAT. Adjacent segments
+## share an endpoint, and two paths to the same corner can differ in the last bit
+## of a float while naming one point. The key is `(4 * line, 4 * pos + q)` in
+## quarter-tile units -- integers, so the identity is exact.
+##
+## Returns `{quarter_key: [x, y, outward_x, outward_y]}` in metres from the
+## origin, with the outward normal carried per point. A corner shared by two
+## segments with different normals keeps the first; the seam samples it twice
+## only if both are kept, and heading 2 asks for the point, not for the pair.
+static func edge_points(edges: Array, tile_m: int) -> Dictionary:
+    var t := float(tile_m)
+    var out := {}
+    for e in edges:
+        var ea: Array = e
+        var axis := int(ea[0])
+        var line := int(ea[1])
+        var pos := int(ea[2])
+        var outward := int(ea[3])
+        for q in range(0, 5):
+            var qa := 4 * line
+            var qb := 4 * pos + q
+            var key := Vector2i(qa, qb) if axis == 0 else Vector2i(qb, qa)
+            if out.has(key):
+                continue
+            var along := (float(pos) + float(q) / 4.0) * t
+            var on := float(line) * t
+            if axis == 0:
+                out[key] = [on, along, float(outward), 0.0]
+            else:
+                out[key] = [along, on, 0.0, float(outward)]
+    return out
