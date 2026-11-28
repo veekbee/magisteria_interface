@@ -56,6 +56,17 @@ python3 tools/fetch_artefacts.py --selftest || fail=1
 # client exists to display, and 1,526 of the suite's checks read it. A gate
 # that let those skip would go green having run half of itself.
 python3 tools/fetch_artefacts.py --quiet --require assets/fixture/PIN || fail=1
+# GA-4 ITEM 5: THE PUBLISHED SETTLEMENT GATE MUST BE PRESENT IN A GATE.
+# `measurements/settlement_gate.json` is COMMITTED, not fetched, so there is no
+# PIN to --require. Its test SKIPS AND SAYS SO when it is absent, which is right
+# for a clone and useless here: the gate would go green having checked the
+# reference's own walk input against nothing. Refused by name instead.
+if [ ! -f measurements/settlement_gate.json ]; then
+  echo "-- measurements/settlement_gate.json is absent, and it is the file the"
+  echo "   reference vendors and pins (decision 2170). Its test skips without it,"
+  echo "   so a gate that allowed the skip would prove nothing about item 5."
+  fail=1
+fi
 # THE DRESSING IS REQUIRED TOO, and for the fixture's reason rather than the
 # pyramid's. G-9's identity check is the whole of window 1: if the bytes are
 # absent it SKIPS AND SAYS SO, which is correct behaviour for a clone and

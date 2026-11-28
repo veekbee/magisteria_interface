@@ -346,6 +346,11 @@ func _initialize() -> void:
     _run(test_condition_threes_two_counts_are_strict_at_their_boundaries, "test_condition_threes_two_counts_are_strict_at_their_boundaries")
     _run(test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field, "test_the_whole_city_assembly_agrees_with_the_oracle_states_field_by_field")
     _run(test_the_whole_city_derives_condition_threes_counts, "test_the_whole_city_derives_condition_threes_counts")
+    # ⚠ REGISTERED AFTER THE WHOLE-CITY TEST AND THAT IS LOAD-BEARING: it reads
+    # `_c3_derived`, which that test fills. Registered before it, every
+    # condition-3 comparison below would be vacuous -- so the test asserts the
+    # stash holds twelve rows rather than trusting this ordering.
+    _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
     # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
     # the slice's integer discipline true after the contract stopped being
     # all integers.
@@ -684,6 +689,19 @@ func _finish() -> void:
 ## the fixture's windows contributes more checks when the fixture carries more.
 ## Re-pinning after a re-vendor is expected, and the diff is where a reader sees
 ## which tests the new artefact stopped exercising.
+## GA-4 item 5: the whole-city test's LIVE condition-3 figures, handed to the
+## test that checks the published settlement gate.
+##
+## ⚠ IT EXISTS SO THE GATE TEST NEED NOT DERIVE TWELVE CITIES AGAIN. The whole
+## city is derived once per (dressing, year) in
+## `test_the_whole_city_derives_condition_threes_counts`; re-deriving to check the
+## published file would double the longest test in the suite for figures already
+## in hand. The gate test asserts this holds TWELVE entries, so an empty stash is
+## a failure and not a silent pass -- which is the only thing that makes an
+## order-dependent handover safe to have.
+var _c3_derived: Dictionary = {}
+
+
 var _per_test: Dictionary = {}
 var _current_test: String = ""
 
@@ -21927,6 +21945,17 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
                     "%s at %d: the readout's year entry carries no `condition_3` block"
                             % [dress, y])
             compared += 1
+            # HANDED TO THE SETTLEMENT-GATE TEST. Derived here, so that test
+            # compares the published file against a LIVE derivation rather than
+            # against the reference alone, at no extra derivation cost.
+            # ⚠ KEYED BY THE CITY NAME, NOT BY `dress`, WHICH IS A res:// PATH.
+            # The first cut keyed it by `dress` and every lookup in the gate test
+            # missed, while the stash itself held twelve rows.
+            _c3_derived["%s@%d" % [dress.trim_suffix("/").get_file(), y]] = {
+                "box_on_street": int(out["box_on_street"]),
+                "street_through_footprint": int(out["street_through_footprint"]),
+                "n_tiles_derived": int(out["n_tiles_derived"]),
+            }
             # COMPARED AS INTEGERS. Godot's JSON parses every number as a FLOAT,
             # so `==` between a parsed oracle count and a derived int is false
             # for the wrong reason -- the trap that cost item 2 a gate.
@@ -23038,3 +23067,265 @@ func test_the_surface_is_exact_at_every_tile_centre_inside_the_hull() -> void:
             "|difference| %s m; %d centres refused as outside the hull; continuity " +
             "across %d shared edges (A TAUTOLOGY: 2170 says by construction)")
             % [exact, ran, String.num_scientific(worst), refused, continuity_checked])
+
+
+## ⚠⚠ GA-4 ITEM 5: THE PUBLISHED SETTLEMENT GATE — decision 2170's declaration.
+##
+## `measurements/settlement_gate.json` is what the reference VENDORS and pins, so
+## a wrong figure in it is not a local defect: it becomes an input to the
+## reference's own walk decision. This checks the published bytes against two
+## independent things — the LIVE derivation handed over in `_c3_derived`, and the
+## reference's own readout — and against the check files for condition 1.
+##
+## ⚠ WHAT THIS CANNOT CHECK, SAID PLAINLY: the file is produced by
+## `tools/emit_settlement_gate.gd`, and nothing here proves it was. A file edited
+## by hand to agree with the readout would pass. That is the same limit every pin
+## in this tree has — a digest asserts self-consistency, never provenance — and
+## the defence is that the emitter refuses rather than defaults, not that this
+## test can tell. It is written here so no reader mistakes the scope.
+##
+## ⚠ AND IT MUST NEVER READ `conjunction: true` WHILE CONDITION 2 IS HELD. A true
+## there would admit a walk on two conditions out of three, which is the single
+## most consequential thing this file could get wrong.
+func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
+    var path := "measurements/settlement_gate.json"
+    if not FileAccess.file_exists(path):
+        print("settlement gate: SKIPPED -- %s is not present. A CLONE MAY LACK IT AND A "
+                % path + "GATE MAY NOT: tools/verify.sh refuses its absence, which is where "
+                + "this skip is prevented from reading as a pass")
+        return
+    var parsed = JSON.parse_string(FileAccess.open(path, FileAccess.READ).get_as_text())
+    check(typeof(parsed) == TYPE_DICTIONARY, "the published settlement gate is not a JSON object")
+    if typeof(parsed) != TYPE_DICTIONARY:
+        return
+    var doc: Dictionary = parsed
+
+    # ---- the live derivation must actually have been handed over ----
+    # ⚠⚠ THE KEYS ARE ASSERTED AND NOT THE COUNT, AND THE DIFFERENCE IS NOT
+    # PEDANTIC: the first cut of this test checked `size() == 12` and PASSED
+    # while all twelve lookups below failed. The stash was keyed by a res:// path
+    # and read by city name, so it held exactly twelve rows that nothing could
+    # find. A count is not an identity, and the assertion written to make this
+    # order-dependent handover safe did not see the one way it actually broke.
+    var want_keys: Array = []
+    for n in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        for yy in [1890, 1940, 1990, 2039]:
+            want_keys.append("%s@%d" % [n, yy])
+    var missing: Array = []
+    for k in want_keys:
+        if not _c3_derived.has(k):
+            missing.append(str(k))
+    check(missing.is_empty(),
+            "the whole-city test handed over no live derivation for %d of 12 pairs (%s) -- "
+                    % [missing.size(), ", ".join(PackedStringArray(missing.slice(0, 3)))]
+                    + "every comparison below would be vacuous, which is the "
+                    + "absence-read-as-a-pass shape this suite keeps meeting")
+    check(_c3_derived.size() == want_keys.size(),
+            "the stash holds %d rows and exactly %d are owed -- an extra key means a "
+                    % [_c3_derived.size(), want_keys.size()] + "dressing was derived that "
+                    + "this file does not declare")
+
+    check(str(doc.get("measured_at_commit", "")).length() >= 7,
+            "the published gate carries measured_at_commit %s, which is not a sha -- and it "
+                    % str(doc.get("measured_at_commit", "")) + "is the field §23.1104's "
+                    + "provenance defect turned on")
+    var declared: Array = doc.get("declared_years", [])
+    var want_years := [1890, 1940, 1990, 2039]
+    var got_years: Array = []
+    for y in declared:
+        got_years.append(int(y))
+    check(got_years == want_years,
+            "the published gate declares years %s and the check files declare %s"
+                    % [str(got_years), str(want_years)])
+
+    var dressings: Dictionary = doc.get("dressings", {})
+    check(dressings.size() == 3,
+            "the published gate covers %d dressings and 3 are owed; decision 2170 makes a "
+                    % dressings.size() + "missing entry a refusal naming it, so a short file "
+                    + "is not a smaller claim but a wrong one")
+
+    var compared := 0
+    var false_rows := 0
+    for name in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
+        check(dressings.has(name),
+                "the published gate carries no entry for %s" % name)
+        if not dressings.has(name):
+            continue
+        var d: Dictionary = dressings[name]
+        # the role, which is what keeps a true negative from reading as the
+        # owner's city failing
+        check(typeof(d.get("is_ground_arc_settlement")) == TYPE_BOOL,
+                "%s: the published gate does not say whether it is a ground-arc settlement, "
+                        % name + "and da6-compact's false conjunction is unreadable without "
+                        + "it")
+        check(bool(d.get("is_ground_arc_settlement")) == (name != "da6-compact"),
+                "%s: is_ground_arc_settlement reads %s -- da6-compact is a DA-6 check "
+                        % [name, str(d.get("is_ground_arc_settlement"))]
+                        + "dressing and the two ga-* are settlements")
+        check(str(d.get("contract_sha256", "")).begins_with("sha256:"),
+                "%s: condition 1's contract digest is not a prefixed sha256" % name)
+        check(str(d.get("check_sha256", "")).begins_with("sha256:"),
+                "%s: condition 1's check-file digest is not a prefixed sha256" % name)
+        # ⚠ AND THE DIGESTS MUST BE THE RIGHT ONES, not merely sha256-shaped.
+        # Condition 1 IS these two digests, and the reference reads them as the
+        # identity of the artefacts this client measured. A well-formed wrong
+        # digest would declare agreement about a different contract.
+        var cpin := _doc_at("res://assets/dressing_massing/PIN")
+        var dpin := _doc_at("res://assets/dressing_massing/%s/PIN" % name)
+        var want_contract := str((cpin.get("files", {}) as Dictionary)
+                .get("massing_contract.json", ""))
+        var want_check := str((dpin.get("files", {}) as Dictionary)
+                .get("massing_check.json", ""))
+        check(want_contract != "" and want_check != "",
+                "%s: a pin carries no digest to check condition 1's against" % name)
+        check(str(d.get("contract_sha256", "")).trim_prefix("sha256:") == want_contract,
+                "%s: the gate publishes contract digest %s and the pin measured %s from the "
+                        % [name, str(d.get("contract_sha256", "")), want_contract]
+                        + "staged bytes")
+        check(str(d.get("check_sha256", "")).trim_prefix("sha256:") == want_check,
+                "%s: the gate publishes check digest %s and the pin measured %s from the "
+                        % [name, str(d.get("check_sha256", "")), want_check]
+                        + "staged bytes")
+
+        # condition 1's denominators, read from the check file itself
+        var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % name)
+        var per_year := {}
+        for e in (chk.get("tiles", []) as Array):
+            var ey := int((e as Dictionary)["year"])
+            per_year[ey] = int(per_year.get(ey, 0)) + 1
+
+        var years: Dictionary = d.get("years", {})
+        for y in want_years:
+            check(years.has(str(y)),
+                    "%s: the published gate has no entry for %d, and decision 2170 reads the "
+                            % [name, y] + "gate at every declared year")
+            if not years.has(str(y)):
+                continue
+            var row: Dictionary = years[str(y)]
+            compared += 1
+
+            # ---- condition 1 ----
+            var c1: Dictionary = row.get("condition_1", {})
+            var want_n := int(per_year.get(y, -1))
+            check(int(c1.get("n_tiles", -1)) == want_n,
+                    "%s at %d: the gate publishes n_tiles %d and the check file carries %d "
+                            % [name, y, int(c1.get("n_tiles", -1)), want_n] + "entries")
+            check(int(c1.get("n_equal", -1)) == want_n,
+                    "%s at %d: the gate publishes n_equal %d of %d -- condition 1 is "
+                            % [name, y, int(c1.get("n_equal", -1)), want_n]
+                            + "n_equal == n_tiles and this client reproduces every digest")
+            check(bool(c1.get("holds")) == true,
+                    "%s at %d: condition 1 does not hold in the published gate" % [name, y])
+
+            # ---- condition 2: HELD, and carrying NO value ----
+            var c2: Dictionary = row.get("condition_2", {})
+            check(str(c2.get("status", "")) == "HELD",
+                    "%s at %d: condition 2's status reads %s and §25 backlog 801 is open"
+                            % [name, y, str(c2.get("status", ""))])
+            check(typeof(c2.get("holds")) == TYPE_NIL,
+                    "%s at %d: condition 2 publishes a verdict while it is HELD" % [name, y])
+            for f in ["kerb_max_outer_edge_m", "kerb_max_plinth_m", "kerb_m_read"]:
+                check(typeof(c2.get(f)) == TYPE_NIL,
+                        "%s at %d: condition 2 publishes `%s` while §25 backlog 801 is open "
+                                % [name, y, f] + "-- the slot is present and must carry no "
+                                + "value")
+
+            # ---- condition 3, against the LIVE derivation and the reference ----
+            var c3: Dictionary = row.get("condition_3", {})
+            var live: Dictionary = _c3_derived.get("%s@%d" % [name, y], {})
+            check(not live.is_empty(),
+                    "%s at %d: no live derivation was handed over for this pair" % [name, y])
+            if not live.is_empty():
+                for f in ["box_on_street", "street_through_footprint", "n_tiles_derived"]:
+                    check(int(c3.get(f, -1)) == int(live[f]),
+                            "%s at %d: the published gate says `%s` is %d and THIS RUN'S "
+                                    % [name, y, f, int(c3.get(f, -1))]
+                                    + "derivation says %d -- the published file is stale or "
+                                    % int(live[f]) + "was not written by the emitter")
+            var ro := _doc_at("res://assets/dressing_readout/%s/massing_readout.json" % name)
+            var c3r: Dictionary = ((ro.get("years", {}) as Dictionary).get(str(y), {})
+                    as Dictionary).get("condition_3", {})
+            check(not c3r.is_empty(),
+                    "%s at %d: the reference's readout carries no condition_3 block, so the "
+                            % [name, y] + "equality condition 3 IS cannot be performed")
+            if not c3r.is_empty():
+                for f in ["box_on_street", "street_through_footprint", "n_tiles_derived"]:
+                    check(int(c3.get(f, -1)) == int(c3r.get(f, -2)),
+                            "%s at %d: the published gate says `%s` is %d and the REFERENCE'S "
+                                    % [name, y, f, int(c3.get(f, -1))]
+                                    + "readout says %d" % int(c3r.get(f, -2)))
+            var stf := int(c3.get("street_through_footprint", -1))
+            var bos := int(c3.get("box_on_street", -1))
+            check(bool(c3.get("tile_count_agrees_with_reference")) == true,
+                    "%s at %d: the gate does not record the tile count agreeing with the "
+                            % [name, y] + "reference, which is part of condition 3")
+            check(bool(c3.get("holds")) == (bos == 0 and stf == 0),
+                    "%s at %d: condition 3 publishes holds=%s with box_on_street %d and "
+                            % [name, y, str(c3.get("holds")), bos]
+                            + "street_through_footprint %d" % stf)
+
+            # ---- the conjunction ----
+            var cj = row.get("conjunction")
+            check(cj != true,
+                    "%s at %d: THE PUBLISHED GATE READS `conjunction: true` WHILE CONDITION "
+                            % [name, y] + "2 IS HELD. That admits a walk on two conditions "
+                            + "out of three, and it is the most consequential thing this "
+                            + "file could get wrong")
+            if bool(c3.get("holds")) and bool(c1.get("holds")):
+                check(typeof(cj) == TYPE_NIL,
+                        "%s at %d: conditions 1 and 3 hold and 2 is HELD, so the conjunction "
+                                % [name, y] + "is NOT DETERMINABLE and must be null, not %s"
+                                % str(cj))
+            else:
+                check(cj == false,
+                        "%s at %d: a condition reads false, so the conjunction is "
+                                % [name, y] + "determinable as false whatever condition 2 "
+                                + "becomes, and reads %s" % str(cj))
+                false_rows += 1
+                # ⚠ THE REASON MUST TRAVEL WITH THE FALSE. Without it a true
+                # negative on the record reads as this client's defect.
+                var why := str(row.get("_street_through_footprint_is_not_a_client_defect", ""))
+                check(why.find("792") >= 0,
+                        "%s at %d: the gate publishes a false conjunction without citing §25 "
+                                % [name, y] + "backlog 792, where this count is recorded")
+                # ⚠ THE REASON MUST NOT NAME THE FEATURE TYPES, and an earlier
+                # cut of this test asserted that it DID. The emitter copied them
+                # out of the oracle and the leak guard refused the result: one of
+                # the three is on §25 backlog 741's forbidden list. The one-off fix
+                # would have been to drop that name; the DEFECT was a line that
+                # laundered whatever the oracle carried into a committed public
+                # file. So the published reason carries the COUNT and the
+                # CITATIONS, and this checks for those.
+                check(why.find("2217") >= 0,
+                        "%s at %d: the reason does not cite decision 2217, whose transport "
+                                % [name, y] + "clause is why these features are not reached")
+                check(why.find("741") >= 0,
+                        "%s at %d: the reason does not say WHY the type names are absent, so "
+                                % [name, y] + "a later reader would add them back")
+                check(why.find(str(stf)) >= 0,
+                        "%s at %d: the reason does not carry the count %d it explains"
+                                % [name, y, stf])
+                # The reference's own list must be as long as its own count, or
+                # the reason explains a different thing from the number.
+                var ryear_ro: Dictionary = (ro.get("years", {}) as Dictionary).get(str(y), {})
+                var crossed: Array = ryear_ro.get("crossed_features", [])
+                var crossed_n := crossed.size()
+                check(crossed_n == stf,
+                        "%s at %d: the reference lists %d crossed features and its own "
+                                % [name, y, crossed_n]
+                                + "street_through_footprint is %d" % stf)
+
+    check(compared == 12,
+            "the published gate was compared on %d (dressing, year) pairs and 12 are owed"
+                    % compared)
+    # ⚠ ASSERTED RATHER THAN OBSERVED: exactly three rows read false, and they are
+    # da6-compact's three later years. A fourth would be a new true negative that
+    # nobody has ruled on; a second would mean one went missing.
+    check(false_rows == 3,
+            "%d rows of the published gate read a false conjunction and exactly 3 are "
+                    % false_rows + "expected -- da6-compact at 1940, 1990 and 2039. A "
+                    + "different count is a new true negative or a lost one, and either "
+                    + "needs the manager before it is published")
+    print("settlement gate: %d (dressing, year) pairs checked against this run's own "
+            % compared + "derivation and the reference's readout; %d false conjunctions "
+            % false_rows + "(da6-compact's three later years), 0 true while condition 2 is HELD")

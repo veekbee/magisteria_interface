@@ -1,0 +1,361 @@
+{
+  "_condition_2_is_HELD_and_publishes_no_value": "§25 backlog 801 holds four open readings of condition 2, so its slot is present and carries no value: no kerb maximum and no `kerb_m_read`. ⚠ The slot is NOT omitted, because decision 2170 rejected the reference declaring condition 2 -- it is a property of the surface the client draws, so it is this file's to declare and an absent slot would read as a declaration that it does not apply.",
+  "_keyed_by_dressing_id_and_NOT_by_settlement": "decision 2170 reads the gate per SETTLEMENT over a CHAIN FILE's dressings and years -- a simulation-repo path this tree cites by decision rather than naming. ⚠ THAT FILE DOES NOT EXIST YET (GA-8). So this file is keyed by `dressing_id`, which is what can actually be named here, and the settlement grouping is absent rather than assumed: each reference readout names only its own dressing in `settlements_read`, so nothing in this tree maps dressings into settlements. A reader must not take a dressing for a settlement.",
+  "_measured_at_commit_is": "where the MEASUREMENT WAS TAKEN. ⚠ IT IS NOT THE COMMIT THESE BYTES COME TO REST AT, which cannot be known while the file is being written because the commit follows it. A vendoring pin's own `commit` field means the second thing. §23.1104: those two notions were conflated once, the wrong one was copied into a pin, and the error propagated CONSISTENTLY into a derived artefact and passed the internal-consistency test -- nothing built was wrong, the provenance record was. Do not fill a pin's `commit` from this field.",
+  "_the_conjunction_may_be_null": "`conjunction` is null where it is NOT DETERMINABLE -- conditions 1 and 3 hold and condition 2 is held -- and false where another condition already reads false, since false conjoined with anything is false whatever the held term becomes. ⚠ Null is not false and neither is a default: decision 1040 rejected defaulting an absent declaration. Walk is admitted only where the conjunction HOLDS, so a null admits nothing.",
+  "_what": "The client's declaration of decision 2170's settlement gate: the three conditions, per dressing and year, measured by the client that draws the surface. The reference vendors these bytes byte-identical and pins them.",
+  "_what_this_file_does_not_carry": "No surface height, no grade statistic, no plinth figure and no tile. `surface_grade` gates nothing (decision 2170) and the plinth spread measured at item 4 is not published here: it is measured and gates nothing, which is the only form it was cleared in while §25 backlog 801 is open.",
+  "_years_are_the_four_declared_ONLY": "decision 2170's year set per settlement is the four declared years, the settlement's record peak year where it is none of them, AND THE TWO POST-WAR YEARS. ⚠ The peak year and the two post-war years are UNAVAILABLE -- not computed differently and not omitted by choice, but unnameable, because the chain file that declares them is absent (GA-8). Named here because decision 2170 makes a missing entry a refusal naming it. The GA-4 plan ruling covers this: item 5 covers each dressing's four declared years only.",
+  "declared_years": [
+    1890,
+    1940,
+    1990,
+    2039
+  ],
+  "dressings": {
+    "da6-compact": {
+      "_role": "A DA-6 CHECK DRESSING AND NOT A GROUND-ARC SETTLEMENT, so the owner's walk does not turn on it (the manager's ruling at item 5's plan). Condition 3 reads false on it at three years; a reader who did not know the role would read a true negative as the gate shutting on the owner's city",
+      "check_sha256": "sha256:610fe9b0286b30aaac7b4fb3c273db2c84d51de4fabc47840497443496e36c2f",
+      "contract_sha256": "sha256:4b3867637036b4c5ac34daac921e56445b7b3baa2c74388bb34be8d4053ca3cb",
+      "declared_years": [
+        1890,
+        1940,
+        1990,
+        2039
+      ],
+      "is_ground_arc_settlement": false,
+      "years": {
+        "1890": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 15,
+            "n_tiles": 15
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 82,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "1940": {
+          "_conjunction_is_false_because": "condition 3 reads false, and false conjoined with anything is false whatever condition 2 turns out to be -- so this is determinable while condition 2 is HELD",
+          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 3 here and this client derives 3 -- they AGREE, and the readout lists 3 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 90,
+            "n_tiles": 90
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": false,
+            "n_tiles_derived": 1560,
+            "street_through_footprint": 3,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": false
+        },
+        "1990": {
+          "_conjunction_is_false_because": "condition 3 reads false, and false conjoined with anything is false whatever condition 2 turns out to be -- so this is determinable while condition 2 is HELD",
+          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 3 here and this client derives 3 -- they AGREE, and the readout lists 3 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 141,
+            "n_tiles": 141
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": false,
+            "n_tiles_derived": 10075,
+            "street_through_footprint": 3,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": false
+        },
+        "2039": {
+          "_conjunction_is_false_because": "condition 3 reads false, and false conjoined with anything is false whatever condition 2 turns out to be -- so this is determinable while condition 2 is HELD",
+          "_street_through_footprint_is_not_a_client_defect": "the reference's own readout reads 3 here and this client derives 3 -- they AGREE, and the readout lists 3 crossed features to match. They are industrial features that decision 2217's transport clause does not reach, measured by the reference and recorded on §25 backlog 792, where this dressing's count went from 1/4/4/4 to 0/3/3/3. It is a TRUE NEGATIVE ALREADY ON THE RECORD, not a derivation fault here. Their type names are deliberately not written into this file: they are the reference's own catalogue names and §25 backlog 741 forbids some of them in this tree",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 173,
+            "n_tiles": 173
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": false,
+            "n_tiles_derived": 16901,
+            "street_through_footprint": 3,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": false
+        }
+      }
+    },
+    "ga-1503010406": {
+      "_role": "a ground-arc settlement",
+      "check_sha256": "sha256:fd9ffa22f6395fefbb3bbb58d0cedb2c509400a2b5f80dfbeab3e990284008f0",
+      "contract_sha256": "sha256:4b3867637036b4c5ac34daac921e56445b7b3baa2c74388bb34be8d4053ca3cb",
+      "declared_years": [
+        1890,
+        1940,
+        1990,
+        2039
+      ],
+      "is_ground_arc_settlement": true,
+      "years": {
+        "1890": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 17,
+            "n_tiles": 17
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 82,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "1940": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 115,
+            "n_tiles": 115
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 1554,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "1990": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 187,
+            "n_tiles": 187
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 9956,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "2039": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 225,
+            "n_tiles": 225
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 16737,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        }
+      }
+    },
+    "ga-1504000507": {
+      "_role": "a ground-arc settlement",
+      "check_sha256": "sha256:bcf9f83e0c9a62bb4513124eec1e33cfa66e0e4f37ce38a572d3a22c2c236492",
+      "contract_sha256": "sha256:4b3867637036b4c5ac34daac921e56445b7b3baa2c74388bb34be8d4053ca3cb",
+      "declared_years": [
+        1890,
+        1940,
+        1990,
+        2039
+      ],
+      "is_ground_arc_settlement": true,
+      "years": {
+        "1890": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 29,
+            "n_tiles": 29
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 127,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "1940": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 32,
+            "n_tiles": 32
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 137,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "1990": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 32,
+            "n_tiles": 32
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 137,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        },
+        "2039": {
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 801, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "condition_1": {
+            "holds": true,
+            "n_equal": 32,
+            "n_tiles": 32
+          },
+          "condition_2": {
+            "held_on": "§25 backlog 801",
+            "holds": null,
+            "kerb_m_read": null,
+            "kerb_max_outer_edge_m": null,
+            "kerb_max_plinth_m": null,
+            "status": "HELD"
+          },
+          "condition_3": {
+            "box_on_street": 0,
+            "holds": true,
+            "n_tiles_derived": 137,
+            "street_through_footprint": 0,
+            "tile_count_agrees_with_reference": true
+          },
+          "conjunction": null
+        }
+      }
+    }
+  },
+  "measured_at_commit": "7fe86d2",
+  "ruled_by": [
+    "decision 2170",
+    "decision 1040",
+    "decision 2217",
+    "decision 986",
+    "§25 backlog 792",
+    "§25 backlog 801",
+    "§23.1104"
+  ],
+  "vertical_exaggeration": 1.0
+}
