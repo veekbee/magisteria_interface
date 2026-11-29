@@ -409,6 +409,8 @@ func _initialize() -> void:
     _run(test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss, "test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss")
     _run(test_the_cut_ground_is_within_the_kerb_and_covers_the_domain, "test_the_cut_ground_is_within_the_kerb_and_covers_the_domain")
     _run(test_the_plinth_exposed_agrees_with_the_references_readout, "test_the_plinth_exposed_agrees_with_the_references_readout")
+    _run(test_the_finest_level_reads_as_one_catmull_rom_field, "test_the_finest_level_reads_as_one_catmull_rom_field")
+    _run(test_the_detail_vanishes_on_every_finest_level_node_in_the_city, "test_the_detail_vanishes_on_every_finest_level_node_in_the_city")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -26207,3 +26209,207 @@ func test_the_plinth_exposed_agrees_with_the_references_readout() -> void:
             % [ran, float(Time.get_ticks_msec() - t_start) / 1000.0])
     check(ran >= 1, "item 5 compared nothing: no city and year reached the comparison, so a "
             + "green result here would mean only that the loop ran")
+
+## §25 backlog 810 item 4 (1 of 3): THE FINEST LEVEL AS A FIELD, with ONE
+## interpolant and ONE decoder.
+##
+## Heading 2.4 wants `S` at its FINEST level with the detail included, evaluated
+## without a camera and not a mesh. The finest data is the pyramid at z = 0
+## (100 m); the only Catmull-Rom field in the tree reads the 1,000 m OVERVIEW;
+## and `TilePyramid.height_at_world` samples the pyramid NEAREST TEXEL by ruling.
+## `PyramidField` is the missing piece, and these checks are about the two ways
+## it could be the wrong piece.
+##
+## ⚠⚠ THE CONTROL IS THE CHECK THAT MATTERS. Every "it agrees at a node" assertion
+## below is also true of a NEAREST-TEXEL implementation -- a node is where
+## interpolation and nearest agree by definition. So one check asserts they
+## DIFFER between nodes. Without it this row would pass on the very
+## implementation the class exists to replace, which is the vacuous-control shape
+## that put a 5 x 5 mesh in my 810 plan.
+##
+## ⚠ AND ONE CHECK RE-DERIVES THE SIXTEEN TAPS HERE, through
+## `Heightfield.catmull`, and compares. That is what proves there is no second
+## interpolant -- not the comment in the class saying so.
+func test_the_finest_level_reads_as_one_catmull_rom_field() -> void:
+    var tp := TilePyramid.load_from()
+    if not tp.is_loaded():
+        print("item 4 field: SKIPPED -- the pyramid is not fetched, which is a fact about "
+                + "this clone and not about the basin")
+        return
+    var pf := PyramidField.over(tp, 0)
+    var finest := tp.pixel_size_of(0)
+    check(pf.is_loaded() and is_equal_approx(pf.pixel_size_m, finest),
+            ("the field says pixel %.3f m and the pin's level 0 says %.3f m (%s). The "
+                    % [pf.pixel_size_m, finest, pf.why_absent])
+                    + "level's size is the pin's to state and a literal here would be this "
+                    + "tree asserting the artefact's value")
+    if not pf.is_loaded():
+        return
+    # A node inside the ground city's own footprint, so the taps are real ground.
+    var node := Vector2i(1200, 10270)
+    var w := pf.world_of_node(node.x, node.y)
+    var datum := tp.height_at_texel(node.x, node.y, 0)
+    var at_node := pf.height_at_world(w.x, w.y)
+    check(not is_nan(datum) and not is_nan(at_node) and at_node == datum,
+            ("at node (%d, %d) the field reads %.9f m and the tile's own decoded texel is "
+                    % [node.x, node.y, at_node])
+                    + ("%.9f m. EXACT, not approximate: Catmull-Rom is INTERPOLATING, so at "
+                            % datum)
+                    + "a node it must reproduce the datum bit for bit -- and the detail "
+                    + "term's exactness at the parent lattice rests on precisely that")
+    var nearest := tp.height_at_world(w.x, w.y, 0)
+    check(at_node == nearest,
+            ("at a node the field reads %.9f m and nearest-texel reads %.9f m. These must "
+                    % [at_node, nearest])
+                    + "agree AT a node; where they must not agree is between nodes, which "
+                    + "the next check is for")
+    # ---- THE CONTROL, and the row is vacuous without it ----
+    var mid := Vector2(w.x + 0.5 * pf.pixel_size_m, w.y - 0.5 * pf.pixel_size_m)
+    var f_mid := pf.height_at_world(mid.x, mid.y)
+    var n_mid := tp.height_at_world(mid.x, mid.y, 0)
+    check(not is_nan(f_mid) and not is_nan(n_mid) and f_mid != n_mid,
+            ("between nodes the field reads %.9f m and nearest-texel reads %.9f m, and they "
+                    % [f_mid, n_mid])
+                    + "are EQUAL. Every other check in this row is also true of a "
+                    + "nearest-texel implementation, because a node is where interpolation "
+                    + "and nearest agree by definition. If this passes with them equal, this "
+                    + "row proves nothing about the field being bicubic at all")
+    # ---- the sixteen taps, re-derived HERE ----
+    var fx := (mid.x - pf.origin_x) / pf.pixel_size_m - 0.5
+    var fy := (pf.origin_y - mid.y) / pf.pixel_size_m - 0.5
+    var x0 := int(floor(fx))
+    var y0 := int(floor(fy))
+    var rows := PackedFloat64Array()
+    rows.resize(4)
+    var taps_ok := true
+    for j: int in 4:
+        var cols := PackedFloat64Array()
+        cols.resize(4)
+        for i: int in 4:
+            var h := tp.height_at_texel(x0 - 1 + i, y0 - 1 + j, 0)
+            if is_nan(h):
+                taps_ok = false
+            cols[i] = h
+        rows[j] = Heightfield.catmull(cols[0], cols[1], cols[2], cols[3], fx - float(x0))
+    var mine := Heightfield.catmull(rows[0], rows[1], rows[2], rows[3], fy - float(y0))
+    check(taps_ok and mine == f_mid,
+            ("the field reads %.9f m where this test's own sixteen taps through "
+                    % f_mid)
+                    + ("`Heightfield.catmull` read %.9f m. EXACT: the field is required to "
+                            % mine)
+                    + "call that one function and define no interpolation of its own, and "
+                    + "this is what proves it rather than the comment that claims it")
+    # ---- a stencil that CROSSES a tile boundary, which the city does ----
+    var edge_node := Vector2i(1200, 512 * (10270 / 512))
+    var we := pf.world_of_node(edge_node.x, edge_node.y)
+    var at_edge := pf.height_at_world(we.x, we.y)
+    check(not is_nan(at_edge),
+            ("the field refuses at texel row %d, which is a tile boundary inside the city's "
+                    % edge_node.y)
+                    + "own footprint. Sixteen taps there reach into the neighbouring tile, "
+                    + "and holding both is the whole reason this field exists for a "
+                    + "measurement rather than for a streaming layer")
+    # ---- and a refusal, named by cause ----
+    var before := pf.n_refused
+    var off := pf.height_at_world(pf.origin_x - 10.0 * pf.pixel_size_m, pf.origin_y)
+    check(is_nan(off),
+            "the field returned %.6f m off the west edge of the grid, where a tap has no "
+                    % off + "texel. Interpolating across a nodata edge invents a slope out "
+                    + "of a sentinel")
+    check(pf.n_refused == before + 1 and not pf.refused_named.is_empty()
+                    and pf.refused_named[pf.refused_named.size() - 1].find("OUTSIDE_GRID") >= 0,
+            ("the refusal counter went %d -> %d and the last named refusal is `%s`. A NaN "
+                    % [before, pf.n_refused,
+                       str(pf.refused_named[pf.refused_named.size() - 1])
+                               if not pf.refused_named.is_empty() else ""])
+                    + "that cannot say WHICH of the four absences produced it is a "
+                    + "measurement nobody can act on")
+
+
+## §25 backlog 810 item 4 (2 of 3): THE DETAIL VANISHES ON EVERY FINEST-LEVEL
+## NODE IN THE CITY -- the guard `near_field_patch.gd` records going green about
+## the wrong lattice, run on the right one.
+##
+## `d = f - P[f]` is zero at a parent node by construction, so the sum is the
+## lattice value bit for bit. That is the one constraint the whole detail method
+## rests on, and it holds AT THE PARENT THE FIELD IS GIVEN. The shipped default
+## is the 1,000 m overview's pixel; `near_field_patch.gd:156` records that the
+## same rows handed to a 100 m patch move 676 of 729 vertices by up to 0.36 m, at
+## 3.55x the amplitude the row means at 100 m, "and the exact-at-parent guard
+## goes on being green about a lattice nobody is drawing".
+##
+## ⚠ SO THIS RUNS ON THE 100 m LATTICE, WITH `==` AND NO TOLERANCE, OVER EVERY
+## NODE IN THE FOOTPRINT. The existing guard compares positions exactly for a
+## stated reason -- an epsilon large enough to cover a few ulp of cell coordinate
+## would be a flat spot around every node, measured at 0.06 m across -- so a
+## tolerance here would be the same defect one level out.
+func test_the_detail_vanishes_on_every_finest_level_node_in_the_city() -> void:
+    var tp := TilePyramid.load_from()
+    var hf := heightfield()
+    if not tp.is_loaded() or hf == null:
+        print("item 4 exact-at-parent: SKIPPED -- pyramid %s, heightfield %s"
+                % [tp.is_loaded(), hf != null])
+        return
+    var pf := PyramidField.over(tp, 0)
+    var base := DetailField.load_from(hf, DetailField.ROWS_PATH, 0.0, null)
+    if not pf.is_loaded() or base == null or not base.is_loaded():
+        print("item 4 exact-at-parent: SKIPPED -- field %s, detail %s"
+                % [pf.is_loaded(), base != null and base.is_loaded()])
+        return
+    var df := base.for_parent(pf.pixel_size_m)
+    check(is_equal_approx(df.parent_spacing_m, pf.pixel_size_m),
+            ("the detail is parented at %.3f m and the field's level is %.3f m. A detail "
+                    % [df.parent_spacing_m, pf.pixel_size_m])
+                    + "term parented elsewhere does not vanish on THESE nodes, and its "
+                    + "amplitude is power-law rescaled as well")
+    # The footprint, DERIVED from the city's own lattice rather than typed.
+    var centres := _city_centres("res://assets/dressing/ga-1503010406/", GROUND_RENDERS)
+    if centres == null or not centres.is_bound():
+        print("item 4 exact-at-parent: SKIPPED -- the city's centres are not bound")
+        return
+    var lo := Vector2i(1 << 30, 1 << 30)
+    var hi := Vector2i(-(1 << 30), -(1 << 30))
+    for k in centres.indices:
+        var gi: Array = centres.indices[k]
+        var w := Vector2(centres.origin_m[0] + (float(gi[0]) + 0.5) * centres.tile_m,
+                centres.origin_m[1] + (float(gi[1]) + 0.5) * centres.tile_m)
+        var n := pf.node_at(w.x, w.y)
+        lo = Vector2i(mini(lo.x, n.x), mini(lo.y, n.y))
+        hi = Vector2i(maxi(hi.x, n.x), maxi(hi.y, n.y))
+    var nx := hi.x - lo.x + 1
+    var ny := hi.y - lo.y + 1
+    # ⚠ NOT A TAUTOLOGY. The first form of this read
+    # `nx * ny == centres.indices.size() * 0 + nx * ny`, which is true of every
+    # possible value -- a check that cannot fail, written while thinking about
+    # something else. The real claim: the level's pixel is the city's tile size,
+    # so every tile centre IS a distinct node, and the bounding rectangle must
+    # therefore hold at least as many nodes as the city has tiles.
+    check(nx > 0 and ny > 0 and nx * ny >= centres.indices.size(),
+            ("the footprint came out %d x %d = %d nodes for a city of %d tiles at a %.1f m "
+                    % [nx, ny, nx * ny, centres.indices.size(), pf.pixel_size_m])
+                    + ("tile and a %.1f m level. Fewer nodes than tiles means the mapping "
+                            % centres.tile_m)
+                    + "from tile centre to node is collapsing distinct tiles onto one node")
+    var t0 := Time.get_ticks_msec()
+    var bad := 0
+    var first := ""
+    for ix: int in range(lo.x, hi.x + 1):
+        for iy: int in range(lo.y, hi.y + 1):
+            var w := pf.world_of_node(ix, iy)
+            var d := df.detail_at(w)
+            if d != 0.0:
+                bad += 1
+                if first == "":
+                    first = "node (%d, %d) at (%.3f, %.3f) reads %s m" % [ix, iy, w.x, w.y,
+                            String.num_scientific(d)]
+    var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+    check(bad == 0,
+            ("the detail term is NON-ZERO on %d of the %d finest-level nodes in the city's "
+                    % [bad, nx * ny])
+                    + ("footprint, first at %s. Exact at the parent is the one constraint "
+                            % first)
+                    + "the method rests on: non-zero here means the sum is not the lattice "
+                    + "value, and every `|H - S|` below is measuring an authored term where "
+                    + "it should be measuring none")
+    print("  item 4 exact-at-parent: %d x %d = %d nodes, %d non-zero, in %.3f s"
+            % [nx, ny, nx * ny, bad, secs])

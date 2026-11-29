@@ -45,6 +45,9 @@ const TILE_PX := 512
 const EMPTY_GROUND := "EMPTY_GROUND"
 const NOT_FETCHED := "NOT_FETCHED"
 const PRESENT := "PRESENT"
+## A fourth value, for a texel off the level's own raster. See
+## `availability_at_texel` for why it is not folded into `EMPTY_GROUND`.
+const OUTSIDE_GRID := "OUTSIDE_GRID"
 
 ## How many decoded tiles to hold. Each is a 512x512 code plane plus its
 ## validity mask, about 1.3 MB, and a walk crosses a handful.
@@ -252,6 +255,72 @@ func _tile(key: String) -> Dictionary:
         var drop: String = _order.pop_front()
         _cache.erase(drop)
     return out
+
+
+## THE LEVEL'S OWN TEXEL, BY TEXEL INDEX RATHER THAN BY WORLD POSITION.
+##
+## WHY THIS EXISTS AND WHY IT IS HERE RATHER THAN IN ITS CALLER. §25 backlog
+## 810 item 4 needs `S` at its finest level with the detail term included, and
+## heading 2.4 defines `S` as a function evaluated without a camera. The detail
+## term is exact at its parent lattice only because it subtracts a coarse
+## component put back through Catmull-Rom, so the lattice half has to be
+## Catmull-Rom too -- sixteen taps, which `height_at_world` deliberately does
+## not do, because deciding when to hold four tiles open is the streaming
+## question and it declined to answer it inside a measurement.
+##
+## `PyramidField` answers it for a MEASUREMENT, which can hold the tiles it
+## needs, and it needs taps addressed by texel. So the texel lookup lives here,
+## with the decode that owns it, and the interpolation lives there with the one
+## `Heightfield.catmull` the detail already uses. ONE DECODER, ONE INTERPOLANT,
+## and neither duplicated to make the other reachable.
+##
+## NAN for every absence, and `availability_at_texel` is how a caller tells them
+## apart -- the same split `height_at_world` keeps, for the same reason: two of
+## them are facts about the basin and one is a fact about this clone.
+func height_at_texel(ix: int, iy: int, z: int = 0) -> float:
+    var lv := _level_of(z)
+    if lv.is_empty():
+        return NAN
+    if ix < 0 or iy < 0 or ix >= int(lv.get("width_px", 0)) or iy >= int(lv.get("height_px", 0)):
+        return NAN
+    var tx := ix / TILE_PX
+    var ty := iy / TILE_PX
+    var tile := _tile("%d/%d_%d.png" % [z, tx, ty])
+    if tile.is_empty():
+        return NAN
+    var inside_x := ix - tx * TILE_PX
+    var inside_y := iy - ty * TILE_PX
+    var i := inside_y * TILE_PX + inside_x
+    var valid: PackedByteArray = tile["valid"]
+    if i < 0 or i >= valid.size() or valid[i] == 0:
+        return NAN
+    var codes: PackedFloat32Array = tile["codes"]
+    return offset_m + float(codes[i]) * scale_m
+
+
+## Which absence applies to one TEXEL, or PRESENT. `OUTSIDE_GRID` is a fourth
+## value and not folded into `EMPTY_GROUND`: off the edge of the basin's own
+## raster is not the same claim as a tile the producer skipped for holding no
+## ground, and a refusal that conflated them would read as a fact about the
+## basin when it is a fact about the request.
+func availability_at_texel(ix: int, iy: int, z: int = 0) -> String:
+    var lv := _level_of(z)
+    if lv.is_empty():
+        return OUTSIDE_GRID
+    if ix < 0 or iy < 0 or ix >= int(lv.get("width_px", 0)) or iy >= int(lv.get("height_px", 0)):
+        return OUTSIDE_GRID
+    return availability("%d/%d_%d.png" % [z, ix / TILE_PX, iy / TILE_PX])
+
+
+## One level's row from the pin, or an empty dictionary. READ, never assumed:
+## the pin carries `width_px`/`height_px` per level and this class holds no
+## second copy of them.
+func _level_of(z: int) -> Dictionary:
+    for lv in levels:
+        var d: Dictionary = lv
+        if int(d.get("z", -1)) == z:
+            return d
+    return {}
 
 
 ## DECODE ONE TILE NOW, or say why not. The whole of the cost is here: a
