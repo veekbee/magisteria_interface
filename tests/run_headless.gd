@@ -353,6 +353,7 @@ func _initialize() -> void:
     _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
     _run(test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex, "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex")
     _run(test_the_citys_boxes_account_for_every_lot_and_invent_none, "test_the_citys_boxes_account_for_every_lot_and_invent_none")
+    _run(test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground, "test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground")
     _run(test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones, "test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones")
     _run(test_the_citys_ground_refuses_by_naming_exactly_what_is_missing, "test_the_citys_ground_refuses_by_naming_exactly_what_is_missing")
     _run(test_the_surface_is_one_function_and_the_ring_is_sampled, "test_the_surface_is_one_function_and_the_ring_is_sampled")
@@ -23401,6 +23402,21 @@ func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void
     # ground", and for "detail included" it is the detail field over the overview.
     # Those are two functions I chose; heading 2's `S` is the design question and
     # neither print claims to settle it.
+    #
+    # ⚠⚠⚠ AND THE TWO STAND-INS ARE NOT SHOWN TO BE COMPARABLE WITH EACH OTHER,
+    # SO THEIR DIFFERENCE IS NOT A QUANTITY AND IS CITED NOWHERE.
+    # The pyramid's native level and the detail field over the overview are
+    # sampled on DIFFERENT GRIDS at different resolutions. Nothing here
+    # establishes that a point read from one corresponds to the same point read
+    # from the other, so subtracting them yields a number with no referent. I
+    # computed such a difference once and reported it with both readings attached;
+    # it was ruled to go nowhere, and the ruling is right for a reason worth
+    # keeping: OFFERING A NUMBER WITH A CAVEAT STILL PUTS THE NUMBER IN FRONT OF
+    # THE READER, and the caveat is what gets dropped when the figure is quoted.
+    # So the two stand-ins are printed SEPARATELY, each labelled as mine, and no
+    # difference, gap, delta or agreement between them is printed, asserted or
+    # published anywhere. Whether they are comparable at all is part of §25
+    # backlog 807, which is design's and not this lane's.
     var pyr := TilePyramid.load_from()
     var tman := _doc_at(TERRAIN_DIR + "terrain_export.json")
     var thf: Heightfield = null
@@ -23415,6 +23431,12 @@ func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void
             + "comparison is a flight measurement). Headless stand-ins available: %s")
             % ("pyramid native level and the 400 m detail field" if have_both
                else "NONE -- the pyramid or the detail field is not fetched"))
+    print("seam: the two stand-ins are NOT shown to be comparable with each other -- "
+            + "different grids at different resolutions, with nothing here establishing "
+            + "that a point read from one is the same point read from the other. So no "
+            + "difference between them is printed, asserted or published, and none is "
+            + "cited anywhere. They are my operationalisations, not heading 2's S, and "
+            + "whether they are comparable at all is part of design's open question.")
 
     var ran := 0
     for c in cities:
@@ -24086,10 +24108,16 @@ func test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex() -> vo
 ## ⚠ WHAT I PLANNED TO CHECK AND COULD NOT. The plan said each base equals the
 ## maximum of the four corner heights "computed against the clip's own samples".
 ## That is wrong, not merely circular: `CityMassing.build` samples a corner with
-## `surface_height_strict`, which is decision 2170's BILINEAR INTERPOLANT
-## BETWEEN CENTRES, and a box corner is almost never at a centre. `clip.sample`
-## at a corner is the cell's own value and the two legitimately differ. A test
-## written as planned would have failed for a correct build.
+## `CitySurface.h_at`, a BILINEAR INTERPOLANT BETWEEN TILE CENTRES, and a box
+## corner is almost never at a centre. `clip.sample` at a corner is the cell's
+## own value and the two legitimately differ. A test written as planned would
+## have failed for a correct build.
+## ⚠ CORRECTED FORWARD AT §25 BACKLOG 803 STEP C: this said
+## `surface_height_strict` until now, which step A stopped calling when decision
+## 2226 withdrew the hull. That function has no caller anywhere in the tree today
+## -- a definition and some prose -- and retires at step D. The reasoning above
+## survives the rename unchanged, because it was never about the hull: it is
+## about a corner not being a centre.
 ##
 ## And `base == max(corners)` is a DEFINITION, so there is nothing in it to
 ## verify: any check of it recomputes the same call. Saying so is better than
@@ -24161,14 +24189,23 @@ func test_the_citys_boxes_account_for_every_lot_and_invent_none() -> void:
         var der := MassingCity.derive(year, seed, starts, rows, frows, rrows, centres,
                 cat, contract, dq)
         var seen := int(der["lots_seen"])
-        var accounted := built.n_boxes() + built.n_refused_nan + built.n_refused_state
+        # ⚠ THE THIRD REFUSAL JOINS THE SUM IN THE SAME COMMIT THAT CREATES IT.
+        # `n_refused_off_domain` arrives at §25 backlog 803 step C. Had it been
+        # added to `Built` without being added here, this check would have gone
+        # red on the first refused box -- correctly, but as a failure of this test
+        # rather than as the measurement the refusal exists to make. The three
+        # refusals are DISJOINT by the order they are tested in `build`, which is
+        # why they can be summed at all.
+        var accounted := built.n_boxes() + built.n_refused_nan + built.n_refused_state \
+                + built.n_refused_off_domain
         check(accounted == seen,
-                "%d: the boxes account for %d lots (%d drawn, %d off-surface, %d with no "
+                "%d: the boxes account for %d lots (%d drawn, %d no height, %d with no "
                         % [year, accounted, built.n_boxes(), built.n_refused_nan,
                            built.n_refused_state]
-                        + "drawing rule) and derive() saw %d. A difference is a lot this "
-                        % seen + "path never reached, which would read as a smaller city "
-                        + "rather than as a defect")
+                        + "drawing rule, %d off the domain) and derive() saw %d. A "
+                        % [built.n_refused_off_domain, seen]
+                        + "difference is a lot this path never reached, which would read "
+                        + "as a smaller city rather than as a defect")
 
         # ---- LEG B: no box is invented -- the ORACLE's own lots ----
         var oracle := {}
@@ -24265,14 +24302,200 @@ func test_the_citys_boxes_account_for_every_lot_and_invent_none() -> void:
                        CitySurface.quantile(spreads, 0.9),
                        float(spreads[spreads.size() - 1]), built.n_refused_nan])
         var ms := CityMassing.predicted_frame_ms(built.n_boxes())
-        print("city massing: %d -- %d boxes drawn, %d off-surface, %d no rule; %d accounted "
+        # ⚠ "off-surface" RELABELLED "no height". `n_refused_nan` is a corner the
+        # CLIP has no datum under, which decision 2226 says is true of none today;
+        # it was never a statement about the surface's extent. Now that a real
+        # off-the-domain counter exists beside it, the old label would point a
+        # reader at the wrong refusal.
+        print("city massing: %d -- %d boxes drawn, %d no height, %d no rule, %d off the "
                 % [year, built.n_boxes(), built.n_refused_nan, built.n_refused_state,
-                   accounted]
+                   built.n_refused_off_domain]
+                + "domain; %d accounted " % accounted
                 + "== %d seen; %d checked against the oracle, %d invented; predicted frame "
                 % [seen, compared, invented]
                 + String.num(ms, 1) + " ms against a 33.3 ms budget (WHOLE CITY IN FRUSTUM, "
                 + "this machine; a real view culls and the look is the measurement)")
     check(ran == 2, "the boxes were built for %d years and 2 are owed" % ran)
+
+
+## ⚠ CLOSED-TILE MEMBERSHIP, IN INTEGERS, AND THE REASON IT IS NOT ONE `floor`.
+##
+## `rel_x`/`rel_y` are the corner's offset from the lattice origin in whole
+## metres. `rel % tile_m == 0` means the corner lies exactly ON a lattice line,
+## and then BOTH tiles sharing that line contain it in their closed squares. A
+## single `floor((cx - ox) / T)` picks only the further one, and at the domain's
+## OUTER edge the further one is not a surface tile -- so `floor` alone reports a
+## false off-domain corner on a perfectly correct box. Four candidates at a corner
+## node, two on a line, one strictly inside.
+##
+## ⚠ AND IT IS INTEGER ARITHMETIC THROUGHOUT, so that a line is a line rather than
+## a rounding. Box coordinates are whole metres and `tile_m` is 100; routing them
+## through a float to find `floor` is how an exact boundary becomes approximate.
+##
+## ⚠ THE NEGATIVE CASE IS HANDLED THOUGH IT CANNOT ARISE TODAY. GDScript's int `/`
+## and `%` truncate toward zero, so for a negative `rel` they do not give a floor
+## and a remainder in `[0, tile_m)`. The city's lattice indices are non-negative,
+## but correcting the sign costs two lines and means this does not quietly become
+## wrong if a dressing ever sits left of its origin.
+func _corner_is_on_a_surface_tile(rel_x: int, rel_y: int, tile_m: int,
+        surface_idx: Dictionary) -> bool:
+    var qx := rel_x / tile_m
+    var rx := rel_x % tile_m
+    if rx < 0:
+        qx -= 1
+        rx += tile_m
+    var qy := rel_y / tile_m
+    var ry := rel_y % tile_m
+    if ry < 0:
+        qy -= 1
+        ry += tile_m
+    var xs: Array = [qx] if rx > 0 else [qx - 1, qx]
+    var ys: Array = [qy] if ry > 0 else [qy - 1, qy]
+    for ax in xs:
+        for ay in ys:
+            if surface_idx.has(Vector2i(int(ax), int(ay))):
+                return true
+    return false
+
+
+## ⚠⚠ §25 BACKLOG 803 STEP C: THE FLOOR AND THE PLINTH, UNDER THE BLENDED GROUND.
+##
+## The step's row, paraphrased and cited by bare number (§25 backlog 803), asks
+## two things of a box: that its floor sit at the highest of its base corners as
+## `H` gives them, and that its plinth meet the ground under each corner.
+##
+## ⚠ HALF OF IT WAS ALREADY BUILT, AND THIS TEST DOES NOT RE-DERIVE IT.
+## `CityMassing.build` has taken `base = max(four corners)` through
+## `CitySurface.h_at` since step A, and the row above already asserts the
+## structural consequences -- `min_plinth == 0`, no negative spread -- and labels
+## them as structural. A second assertion of one fact is not a second opinion.
+##
+## ⚠⚠ WHAT IS ACTUALLY AT ISSUE IS WHICH GROUND THE PLINTH REACHES. Decision 2226
+## puts the ground beyond the domain's edge at `G* = (1 - w)·H + w·S`, while
+## `city_massing.gd` takes every corner from `H`. That is correct only where
+## `G* = H` -- and it is correct there for a reason needing no `S` whatever:
+## `distance_to_domain` is 0 on the CLOSED domain, `t_of(0)` is 0 and `w_of(0)` is
+## 0, so `g_star` returns `h` for every value of `S`. The blend cannot reach a
+## corner at `s = 0`. That is what makes this step possible while §25 backlog 807
+## holds `S` open.
+##
+## ⛔ A CHECK I WROTE AND THEN REJECTED: "every drawn box's corner has `s = 0`".
+## `build` refuses `s > 0`, so that check RECOMPUTES THE CALL IT VERIFIES. It is
+## vacuous -- the same shape as the hole-coverage control shipped and caught at
+## step B, and the suite has now met this shape often enough to name it on sight.
+## Replaced by tile MEMBERSHIP, which reaches the same conclusion by an
+## independent route: if `distance_to_domain` returned 0.0 somewhere off the
+## domain, membership fails where a second distance call could not.
+func test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("floor and plinth: SKIPPED -- contract %s, catalogue %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var taper_m := float(consts.get("ground.taper_m", 10.0))
+
+    # ⚠⚠ THE BLEND'S `S`-INDEPENDENCE AT THE EDGE, PROVED WITH AN ABSURD `S`.
+    # `1.0e9` is not a plausible height, and that is the point: at `s = 0` the
+    # weight is exactly 0, so NO value of `S` can reach the result. The equality
+    # is exact, not within a tolerance, because `(1 - 0) * h + 0 * s` is `h` in
+    # floating point too. A `w_of`/`t_of` miswiring that let any weight through
+    # at the edge would move this by about a billion metres.
+    #
+    # ⚠ NOT A NaN SENTINEL, WHICH WAS THE FIRST IDEA: `h + 0.0 * NAN` is NAN,
+    # since IEEE `0 x NaN` is NaN. A NaN passed as an "unused" `S` would poison
+    # every corner INSIDE the domain rather than being ignored there, which is
+    # why `build` takes `h` directly instead of routing it through `g_star`.
+    check(SeamBlend.g_star(123.456, 1.0e9, 0.0, taper_m) == 123.456,
+            "the blend is not S-independent at s = 0: g_star(123.456, 1e9, 0, %.1f) gives "
+                    % taper_m
+                    + "%.6f and must be exactly 123.456. If S can reach a point on the "
+                    % SeamBlend.g_star(123.456, 1.0e9, 0.0, taper_m)
+                    + "domain, then every box floor inside the city depends on a quantity "
+                    + "design has not yet stated")
+
+    var dress := "res://assets/dressing/ga-1503010406/"
+    var chk := _doc_at("res://assets/dressing_massing/ga-1503010406/massing_check.json")
+    var centres := _city_centres(dress, GROUND_RENDERS)
+    var clip := DemClip.load_from("res://assets/dressing_dem/city/")
+    var man := _doc_at(dress + "manifest.json")
+    if centres == null or not centres.is_bound() or not clip.present or chk.is_empty():
+        print("floor and plinth: SKIPPED -- centres %s, clip %s, check %s"
+                % [centres != null and centres.is_bound(), clip.present, not chk.is_empty()])
+        return
+    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+    var frows := DressingFold.read_rows(dress + "features.jsonl")
+    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+    if rows.is_empty():
+        print("floor and plinth: SKIPPED -- the dressing is not fetched")
+        return
+    var seed := int(man.get("master_seed", 0))
+    var starts: Dictionary = man.get("era_starts", {})
+    var ran := 0
+    for year in [1890, 2039]:
+        var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+        var surface_idx := CitySurface.indices_of(surface, centres)
+        var built := CityMassing.build(year, seed, starts, rows, frows, rrows, centres,
+                clip, cat, contract, DemClip.Mode.BILINEAR, surface, 0.0, 0.0)
+        if not built.problems.is_empty():
+            print("floor and plinth: %d SKIPPED -- %s"
+                    % [year, ", ".join(PackedStringArray(built.problems))])
+            continue
+        ran += 1
+        var outside := 0
+        var degenerate := 0
+        var first_outside := ""
+        for i in built.n_boxes():
+            var tk := built.keys[i]
+            var gi := centres.index_of(tk)
+            # THE SAME RECOVERY LEG B USES, so the local coordinates here and
+            # there cannot differ by provenance: the tile's own origin in whole
+            # metres, subtracted from the box's world metres.
+            var tox := int(centres.origin_m[0] + float(gi.x * tile_m))
+            var toy := int(centres.origin_m[1] + float(gi.y * tile_m))
+            var lx := int(built.box_xz[i * 4]) - tox
+            var lz := int(built.box_xz[i * 4 + 1]) - toy
+            var lx2 := int(built.box_xz[i * 4 + 2]) - tox
+            var lz2 := int(built.box_xz[i * 4 + 3]) - toy
+            if lx2 <= lx or lz2 <= lz:
+                degenerate += 1
+            for corner in [[lx, lz], [lx2, lz], [lx, lz2], [lx2, lz2]]:
+                var ca: Array = corner
+                if not _corner_is_on_a_surface_tile(gi.x * tile_m + int(ca[0]),
+                        gi.y * tile_m + int(ca[1]), tile_m, surface_idx):
+                    outside += 1
+                    if first_outside == "":
+                        first_outside = "%s at local %d,%d" % [tk, int(ca[0]), int(ca[1])]
+        check(outside == 0,
+                "%d: %d corners of DRAWN boxes lie on no surface tile (first: %s). Either "
+                        % [year, outside, first_outside]
+                        + "build's domain refusal let an off-domain box through, or "
+                        + "distance_to_domain reports 0 where it should not. Membership and "
+                        + "the distance function are separate derivations, and here they "
+                        + "disagree")
+        check(degenerate == 0,
+                "%d: %d drawn boxes have no positive area, so their four corners are not "
+                        % [year, degenerate]
+                        + "four points and what sits under them is not a plinth")
+        # ⚠ THE REFUSAL NAMES ITSELF, which §25 backlog 803 row (1) asks of it.
+        # The count is never capped; the naming is, at 20, because a list long
+        # enough to scroll is a list nobody reads. Whether the count SHOULD be
+        # zero is asserted at step D, not here: this commit exists to measure it.
+        var named := ""
+        if built.n_refused_off_domain > 0:
+            named = ": " + ", ".join(built.refused_off_domain_named)
+            if built.n_refused_off_domain > built.refused_off_domain_named.size():
+                named += " (first %d of %d named)" % [
+                        built.refused_off_domain_named.size(),
+                        built.n_refused_off_domain]
+        print("floor and plinth: %d -- %d boxes drawn, every corner on a surface tile by "
+                % [year, built.n_boxes()]
+                + "closed-tile membership; %d refused off the domain%s"
+                % [built.n_refused_off_domain, named])
+    check(ran == 2,
+            "the floor and plinth were measured for %d years and 2 are owed" % ran)
 
 
 ## ⚠⚠ GA-4 ITEM 6: THE NEIGHBOUR STATES THIS CLIENT COMPUTES, AGAINST THE ONES

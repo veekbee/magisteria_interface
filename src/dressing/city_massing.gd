@@ -32,10 +32,21 @@ extends RefCounted
 ## checks hardly any of them. So a refactor that quietly changed the lot set
 ## would have moved item 4's committed numbers with NOTHING to catch it, and the
 ## suite would have stayed green. Extraction was the riskier change.
-## Instead the two paths stay separate and the suite asserts they AGREE -- the
-## box count against `derive()`'s own `lots_seen`, and the whole spread
-## distribution against `plinth_spreads` -- which guards this path AND gives
-## item 4's figures the second opinion they did not have.
+## Instead the two paths stay separate and ONE of the two agreements is asserted:
+## the box count against `derive()`'s own `lots_seen`.
+##
+## ⚠⚠⚠ AND THE OTHER ONE IS NOT, WHICH THIS COMMENT CLAIMED FOR SIX COMMITS.
+## Until §25 backlog 803 step C it read "and the whole spread distribution
+## against `plinth_spreads`". THAT CHECK HAS NEVER EXISTED: `plinth_spreads` is
+## called in exactly one place in this repo, inside the item 4 plinth test, and
+## nothing anywhere compares it with this class's `spread`. The test's own header
+## has said so all along -- "the one gap leg A leaves ... Proposed for a later
+## step rather than dropped" -- so two committed comments contradicted each other
+## and the FALSE one was the reason the refactor above was declined. A reader
+## weighing that refactor was told a guard was in place that was not.
+## ⚠ The cross-check is proposed as step C's second commit and is NOT built here.
+## A comment never claims a check the tree does not run, not even for one commit,
+## which is why this is corrected BEFORE the check exists rather than after.
 
 class Built extends RefCounted:
     var base_h: PackedFloat64Array = PackedFloat64Array()      ## box base, world metres
@@ -46,6 +57,13 @@ class Built extends RefCounted:
     var keys: PackedStringArray = PackedStringArray()          ## the tile each box sits on
     var n_refused_nan := 0        ## a corner with no surface height
     var n_refused_state := 0      ## a lot whose state has no drawing rule here
+    var n_refused_off_domain := 0 ## a corner OUTSIDE the surface's domain
+    ## ⚠ THE REFUSAL NAMES ITSELF, which §25 backlog 803's first row requires of
+    ## a corner off the surface: it is to be refused BY NAMING, not merely tallied.
+    ## A count alone says how many and never which, and the first thing anyone
+    ## asks of a refusal is which box. Capped at 20 because an unbounded list in a
+    ## suite log is a way of not being read; the COUNT above is never capped.
+    var refused_off_domain_named: PackedStringArray = PackedStringArray()
     var problems: Array = []
 
     func n_boxes() -> int:
@@ -69,6 +87,12 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
     var ground_kind: Dictionary = contract.get("ground_kind", {})
     var lot_classes: Array = contract.get("lot_classes", [])
     var tile_m := int(consts.get("dressing.tile_m", 100))
+    # ⚠⚠ `surface` IS READ AGAIN, AND FOR THE DOMAIN RATHER THAN FOR A HULL.
+    # Step A left this parameter unread when the hull went, and decision 2226's
+    # seam gives it a new and different job: the ground beyond the domain's edge
+    # is `G* = (1 - w)·H + w·S`, so a corner's ground is `H` only where that
+    # corner is IN the domain. This is the tile set the domain is the union of.
+    var surface_idx := CitySurface.indices_of(surface, centres)
     var widths := {}
     for cls in ground_kind:
         widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
@@ -135,17 +159,36 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
             var lo := INF
             var hi := -INF
             var nan_corner := false
+            var off_domain := false
             for corner in [[0, 1], [2, 1], [0, 3], [2, 3]]:
                 var ca: Array = corner
                 var cx := ox + float(int(box[int(ca[0])]))
                 var cy := oy + float(int(box[int(ca[1])]))
+                # ⚠⚠ THE DOMAIN IS TESTED BEFORE THE HEIGHT, AND THE ORDER IS WHAT
+                # KEEPS THE TWO COUNTERS DISJOINT. A corner can be both off the
+                # domain and over a clip hole. Giving the off-domain refusal
+                # precedence means `n_boxes` plus the three refusals sum to
+                # `lots_seen` exactly, with no box counted twice -- and an
+                # accounting whose terms overlap reads as a dropped lot rather
+                # than as a defect.
+                #
+                # ⚠ `reach` IS 1: ENOUGH FOR THE DECISION, NOT FOR A DISTANCE.
+                # `distance_to_domain` returns 0.0 the moment the point lies in or
+                # ON a surface tile's closed square, so one ring of tiles settles
+                # whether `s = 0`. It does NOT settle how far out an off-domain
+                # corner lies, which would need a wider search. That is why this
+                # refusal NAMES the box and reports no distance: a capped distance
+                # printed as a distance is a wrong figure.
+                if SeamBlend.distance_to_domain(cx, cy, centres.origin_m[0],
+                        centres.origin_m[1], tile_m, surface_idx, 1) > 0.0:
+                    off_domain = true
+                    break
                 var q: Array = []
                 # ⚠ `CitySurface.h_at`, NOT `surface_height_strict`. Decision 2226
                 # withdraws the hull: `H` is bilinear between the centres of ANY
                 # lattice tiles, so a corner over a non-surface tile has a height
-                # and the 39,224 boxes the hull refused are measured. The `mode`
-                # and `surface` parameters are now unread for the height and stay
-                # only so the caller's signature does not change in this step.
+                # and the 39,224 boxes the hull refused are measured. `mode` is
+                # unread for the height; `surface` IS read, above, for the domain.
                 var zz := CitySurface.h_at(cx, cy, centres.origin_m[0], centres.origin_m[1],
                         tile_m, clip, zc, q)
                 if is_nan(zz):
@@ -153,6 +196,18 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
                     break
                 lo = minf(lo, zz)
                 hi = maxf(hi, zz)
+            if off_domain:
+                # ⚠⚠ NOT DRAWN, AND SPECIFICALLY NOT DRAWN AGAINST `H` EITHER.
+                # Where a corner is outside the domain the ground is `G*`, and
+                # `G*` needs the `S` that §25 backlog 807 holds -- so a height
+                # here would be a construal of design's open question wearing the
+                # look of a measurement. `H` at such a corner is a defined number
+                # and the WRONG one, which is the dangerous kind.
+                out.n_refused_off_domain += 1
+                if out.refused_off_domain_named.size() < 20:
+                    out.refused_off_domain_named.append("%s[%d,%d,%d,%d]"
+                            % [key, int(box[0]), int(box[1]), int(box[2]), int(box[3])])
+                continue
             if nan_corner:
                 out.n_refused_nan += 1
                 continue
