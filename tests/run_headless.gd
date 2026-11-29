@@ -21960,12 +21960,28 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
         # below; the first is a FILTER and gets no counter, because asserting it
         # zero would assert that every tile in every year carries a feature,
         # which is false and would fail on correct data.
-        # ⚠⚠ §25 BACKLOG 806: THIS LOOP HAD FOUR BARE `continue`s AND THEY ARE NOT
-        # FOUR OF A KIND. Three are REFUSALS and are counted and asserted zero
-        # below; the first is a FILTER and gets no counter, because asserting it
-        # zero would assert that every tile in every year carries a feature,
-        # which is false and would fail on correct data.
-        var o_no_footprint := 0
+        # ⚠⚠⚠ THE CATALOGUE MISS IS NOT A DEFECT AND IS NOT A PASS -- IT IS A
+        # DECLARED EXEMPTION, AND THIS CHECKS THE DECLARATION. §25 backlog 806 (c).
+        #
+        # I first asserted this counter ZERO and it went red on da6-compact: 8
+        # feature-years naming `canal headgate` and `packing shed`. I reported that
+        # as a silent false pass on a published value. IT IS NOT, AND THE
+        # WITHDRAWAL MATTERS MORE THAN THE FINDING. da6 is built on the catalogue
+        # at v1 (decision 2096), where the authored kind is written verbatim WITH
+        # ITS SPACE and v1 carries no row for either spelling. The producer
+        # EXCLUDES those features and DECLARES the exclusion, so no published
+        # figure is wrong as the rules stand -- and my counter agreed with that
+        # exclusion only because the spelling happened to match.
+        #
+        # So the guard is kept and pointed at the right question: EVERY TYPE THIS
+        # EXCLUDES MUST APPEAR IN THAT DRESSING-YEAR'S DECLARED EXCLUSION. An
+        # undeclared exclusion stays red.
+        #
+        # ⚠ ONE-DIRECTIONAL, AND THE DIRECTION IS THE POINT. The check artefact's
+        # tiles are a SAMPLE of the producer's, so this may legitimately exclude
+        # FEWER types than the readout declares -- never more. Asserting equality
+        # would fail on a correct sample that happens to miss one.
+        var o_excluded_types := {}      ## year -> {type: count}
         var o_no_tiles := 0
         var o_unplaceable := 0
         for e in (chk.get("tiles", []) as Array):
@@ -21984,7 +22000,11 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
             # `oracle_under` smaller -- so the comparison downstream gets MORE
             # LENIENT and the failure mode is a silent false PASS, not a miss.
             if foot.is_empty() or foot.get("l_m") == null:
-                o_no_footprint += 1
+                if not o_excluded_types.has(y):
+                    o_excluded_types[y] = {}
+                var ft := str(st.get("feature_type", ""))
+                var per: Dictionary = o_excluded_types[y]
+                per[ft] = int(per.get(ft, 0)) + 1
                 continue
             var fid := str(st["feature"])
             # ⚠ NO TILE SET, NO BOX, AND THEREFORE NO JUDGEMENT. A feature the
@@ -22004,14 +22024,35 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
         # ⚠ PRINTED FIRST, SO A FAILURE IS READ WITH ITS NEIGHBOURS. All three are
         # zero today; each is asserted separately because the three have different
         # causes and a conjunction would name none of them.
-        print("  oracle recount refusals: %s -- no catalogue footprint %d, no dressing tile "
-                % [dress, o_no_footprint]
-                + "set %d, unplaceable box %d" % [o_no_tiles, o_unplaceable])
-        check(o_no_footprint == 0,
-                "%s: %d feature-years name a type the catalogue has no footprint for, so they "
-                        % [dress, o_no_footprint] + "were dropped from the oracle. That makes "
-                        + "`oracle_under` SMALLER and the comparison below MORE LENIENT -- a "
-                        + "silent false pass, not a silent miss")
+        var o_excluded_total := 0
+        for yk in o_excluded_types:
+            o_excluded_total += (o_excluded_types[yk] as Dictionary).size()
+        print("  oracle recount refusals: %s -- catalogue-miss types over %d years %d, no "
+                % [dress, o_excluded_types.size(), o_excluded_total]
+                + "dressing tile set %d, unplaceable box %d" % [o_no_tiles, o_unplaceable])
+        # ONE CHECK PER DECLARED YEAR, so a year the producer declared nothing for
+        # cannot hide behind a year that declared everything.
+        for y in [1890, 1940, 1990, 2039]:
+            var mine: Dictionary = o_excluded_types.get(y, {})
+            var ry: Dictionary = (readout.get("years", {}) as Dictionary).get(str(y), {})
+            var fwf: Dictionary = ry.get("features_without_footprint", {})
+            var declared := {}
+            for t in (fwf.get("types", []) as Array):
+                declared[str(t)] = true
+            var undeclared: Array = []
+            for t in mine:
+                if not declared.has(str(t)):
+                    undeclared.append(str(t))
+            undeclared.sort()
+            check(undeclared.is_empty(),
+                    ("%s at %d: the oracle excluded %s for having no catalogue footprint, and "
+                            + "the producer's readout does not declare %s in "
+                            + "`features_without_footprint.types` (it declares %s). An exclusion "
+                            + "the producer did not declare is not an exemption -- it means this "
+                            + "client and the reference are reading different catalogues, and "
+                            + "the published count would be short by whatever it dropped.")
+                            % [dress, y, str(mine.keys()), str(undeclared),
+                               str(declared.keys())])
         check(o_no_tiles == 0,
                 "%s: %d feature-years name a feature the dressing does not carry tiles for, so "
                         % [dress, o_no_tiles] + "no box could be built and no judgement made")
