@@ -25,6 +25,68 @@ GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 cd "$(dirname "$0")/.."
 fail=0
 
+# ⚠⚠ THE HEADER: WHAT TREE THIS RUN IS ABOUT, BECAUSE THE LOG COULD NOT SAY.
+#
+# MEASURED, AND IT IS WHY THIS EXISTS: gate13's log and gate14's are
+# BYTE-IDENTICAL -- 90,779 bytes, one sha256, zero differing lines -- across two
+# different commits and two different contract versions. This log carried no
+# timestamp, no commit, no version and no digest, so it could not name its own
+# subject, and the only thing tying a kept log to a tree was a hand-written
+# `.meta` beside it. A digest asserts self-consistency and never provenance;
+# an evidence file that is identical for two different trees is that same gap
+# one level out.
+#
+# ⚠ EVERY FIGURE IS READ HERE, AT RUN TIME, AND NONE IS PASSED IN. A header
+# whose values arrive as arguments records what the caller believed, which is
+# the defect it would exist to fix.
+#
+# ⚠⚠ IT GATES NOTHING AND HAS NO CONTROL, DELIBERATELY. `fail` is untouched
+# below. A control proves that a guard DISCRIMINATES, and there is nothing here
+# to discriminate: a wrong figure shows up as a figure that does not match the
+# tree, which is visible to the reader rather than absorbed. Adding a selftest
+# would assert that `git rev-parse` works.
+#
+# ⚠ "massing PIN file" IS THE ARTEFACT PIN AND NOT THE CHECK-COUNT PIN. A kept
+# log's `.meta` already carries a "pin sha", and that one is
+# `tests/check_counts.json`. Two different files, both called a pin in this
+# tree, so each is named by its file here rather than by the word alone.
+#
+# ⚠ AND IT NAMES NO HOST AND NO PATH OUTSIDE THIS REPO. The host variable is
+# not even mentioned: a gate log is grepped for that name to prove a run was not
+# host-starved, and a header that printed it would make every green log answer
+# that grep. The same reason keeps `-- ` off these lines: it is the failure
+# prefix the log is counted on.
+echo "== this run =="
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  echo "  tip:              $(git rev-parse HEAD)"
+  if [ -z "$(git status --porcelain)" ]; then
+    echo "  working tree:     clean"
+  else
+    echo "  working tree:     DIRTY, so the tip above does not describe what ran"
+  fi
+else
+  echo "  tip:              not a git checkout, so no commit can be named"
+  echo "  working tree:     unknown"
+fi
+echo "  massing PIN file: $(python3 - <<'PIN_SHA'
+import hashlib, pathlib
+p = pathlib.Path("assets/dressing_massing/PIN")
+print(hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else "absent")
+PIN_SHA
+)"
+echo "  contract:         $(python3 - <<'CONTRACT_V'
+import json, pathlib
+p = pathlib.Path("assets/dressing_massing/massing_contract.json")
+if not p.is_file():
+    print("absent -- a clone may lack a fetched artefact and a gate may not")
+else:
+    try:
+        print("version %s" % json.loads(p.read_text())["version"])
+    except Exception as e:
+        print("unreadable (%s)" % type(e).__name__)
+CONTRACT_V
+)"
+
 # ⚠⚠ PRE-FLIGHT: REFUSE AT SECOND ZERO FOR WHAT IS KNOWABLE AT SECOND ZERO.
 #
 # The transport step below makes eighteen `fetch_artefacts.py --require` calls,
