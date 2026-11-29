@@ -25,6 +25,48 @@ GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 cd "$(dirname "$0")/.."
 fail=0
 
+# ⚠⚠ PRE-FLIGHT: REFUSE AT SECOND ZERO FOR WHAT IS KNOWABLE AT SECOND ZERO.
+#
+# The transport step below makes eighteen `fetch_artefacts.py --require` calls,
+# every one of which refuses when `MAGISTERIA_ARTEFACT_HOST` is unset. They are
+# cheap and they are early, but the suite runs LAST and nothing stops it, so an
+# unset variable is discovered in the first minute and then paid for with a full
+# suite pass before `FAILED` is printed. MEASURED: one gate cost 620 s to report
+# a variable that was already unset when it started.
+#
+# ⚠ AND THE REASON THIS IS A REFUSAL RATHER THAN A NOTE WRITTEN DOWN SOMEWHERE.
+# The recurrence is the author's: a shell does not carry an export between tool
+# calls, and that was recorded -- with this exact fix, and with the words "it
+# will recur" -- before it recurred. A hazard in a document only works if the
+# document is read at the moment of the action. A refusal IS that reading.
+#
+# ⚠⚠ ITS CONTROL TESTS THE FUNCTION'S ARGUMENT AND NEVER THE LIVE VARIABLE.
+# A control that read the real value would prove nothing on a run where the real
+# value happens to be set -- which is every run this guard is not needed on, so
+# the control would pass exactly when it was useless. Both directions are
+# asserted, because "refuses an empty host" alone would be satisfied by a
+# function that refuses everything.
+host_is_set() {
+  [ -n "${1:-}" ]
+}
+if host_is_set "" || ! host_is_set "file:///control"; then
+  echo "-- the host pre-flight does not discriminate, so its verdict below means nothing"
+  fail=1
+else
+  echo "  host pre-flight selftest: an empty host is refused and a set one is not"
+fi
+if ! host_is_set "${MAGISTERIA_ARTEFACT_HOST:-}"; then
+  echo "REFUSED before any step: MAGISTERIA_ARTEFACT_HOST is unset."
+  echo "  Every pin's \`host_base\` reads it, so all eighteen --require calls below would"
+  echo "  refuse and this gate would spend a full suite pass to tell you so."
+  echo "  Set it to the base your artefact host serves from, WITH NO TRAILING SLASH"
+  echo "  (a local host is a \`file://\` URL), in the SAME command as this script --"
+  echo "  a shell does not carry an export between invocations:"
+  echo "    export MAGISTERIA_ARTEFACT_HOST=<base> && bash tools/verify.sh"
+  echo "  It is an environment value and belongs in no committed file."
+  exit 2
+fi
+
 echo "== contract pin =="
 # THE SELFTEST FIRST, because the comparison it guards agrees on every artefact
 # in the tree: a green content-digest check and one that cannot fire print the

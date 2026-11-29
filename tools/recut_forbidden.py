@@ -621,7 +621,19 @@ def cmd_scan(args):
             if fixture_exemption_holds(text):
                 fixture_exempt += 1
                 continue
-            print("-- THE FIXTURE EXEMPTION HAS LAPSED for %s: it carries a compound name "
+            # ⚠ THE TWO-SPACE INDENT AND NOT `-- `, WHICH IS verify.sh's FAILURE
+            # PREFIX. This is a NOTICE: the next statement scans the file like any
+            # other, so a lapsed exemption makes the scan STRICTER, and nothing
+            # here sets a failure. It fires thirteen times on a green gate.
+            #
+            # IT COST A READING, WHICH IS WHY THE PREFIX MOVED. Diagnosing a red
+            # gate, the first search for the cause was a grep for failure lines.
+            # It returned these thirteen -- none of them failures -- while the
+            # real cause, eighteen lines carrying no `-- ` at all, was absent from
+            # the output, and the search went to the wrong steps. A log convention
+            # that lies to a grep costs exactly the readings it misleads.
+            # The words are unchanged; only the prefix is.
+            print("  THE FIXTURE EXEMPTION HAS LAPSED for %s: it carries a compound name "
                   "that is not %s-prefixed, so it is scanned like any other file."
                   % (rel, FIXTURE_PREFIX))
         scanned += 1

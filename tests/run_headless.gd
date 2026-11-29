@@ -23254,11 +23254,43 @@ func test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines()
             # points. The SET of points visited is unchanged -- every corner of
             # every surface tile is still sampled -- so nothing is traded away.
             #
-            # ⚠ IT WAS WORTH MEASURING RATHER THAN ASSUMING: with the first cut
-            # one suite run took 564 s against about 193 s at b55c2f7, which would
-            # have made every future gate roughly 29 minutes instead of 9m39s,
-            # since verify.sh runs the suite three times. A test's cost is paid on
-            # every run by everyone sharing the machine.
+            # ⚠ A test's cost is paid on every run by everyone sharing the
+            # machine, which is why the dedup was worth doing. What it SAVED is a
+            # separate question and the answer is: nothing measurable.
+            #
+            # ⚠⚠⚠ THIS COMMENT CARRIED THREE FALSE CLAIMS AND THEY WERE ONE ERROR.
+            # It said: "one suite run took 564 s against about 193 s at b55c2f7,
+            # which would have made every future gate roughly 29 minutes instead
+            # of 9m39s, since verify.sh runs the suite three times."
+            #
+            #   * verify.sh DOES NOT RUN THE SUITE THREE TIMES. It invokes the
+            #     script three times, and two of those pass the control flags that
+            #     SKIP the suite -- verify.sh's own comment says so, in words, in
+            #     the file this sentence was describing.
+            #   * THE 193 s WAS NEVER MEASURED. The gate at b55c2f7 ran 579 s, and
+            #     579 / 3 = 193.0 EXACTLY. No baseline suite was timed; a gate time
+            #     was DIVIDED BY THREE and the quotient called a measurement.
+            #   * THE 29 MINUTES IS THE SAME PREMISE RUN BACKWARDS: 564 x 3 is
+            #     1,692 s, or 28.2 minutes.
+            #
+            # ⚠⚠ SO ONE FALSE PREMISE PRODUCED BOTH FIGURES, IN OPPOSITE
+            # DIRECTIONS -- dividing a gate to invent a baseline, then multiplying
+            # a measurement to project a gate. That is why it survived review: the
+            # two numbers were CONSISTENT WITH EACH OTHER, and consistency with a
+            # shared premise reads like corroboration. A figure derived from an
+            # assumption is not evidence for the assumption.
+            #
+            # MEASURED SINCE, on this machine: whole gates at 595 s, 606 s and
+            # 642 s, and a standalone re-pin -- ONE suite pass with no gate around
+            # it -- at 609 s. The gate is the suite plus cheap steps, not three
+            # suites, so a test's cost is paid ONCE per gate and not three times.
+            #
+            # ⚠ AND THE DEDUP'S OWN SAVING, CORRECTED: the commit that made this
+            # change claims in its subject that it "bought 9 seconds". It did not.
+            # Three runs of this suite spread 24 s while the evaluation count moved
+            # by 81,316, so the effect is BELOW THE NOISE FLOOR and no saving can
+            # be read off it. That strengthens rather than weakens the point: the
+            # domain test was never the bottleneck it was blamed for being.
             #
             # ⚠ `q` IS HOISTED AND CLEARED, not allocated per sample. 155,720
             # single-use Arrays was the other half of the cost.
