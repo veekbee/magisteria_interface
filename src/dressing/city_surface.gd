@@ -495,8 +495,8 @@ static func surface_max(tris: Array, z_of: Callable, tile_in_domain: Callable) -
                 if d00 and d10 and d01 and d11:
                     parts.append(piece)
                 else:
-                    for qu in [0, 1]:
-                        for qv in [0, 1]:
+                    for qu: int in [0, 1]:
+                        for qv: int in [0, 1]:
                             var gx := i + qu
                             var gy := j + qv
                             if not bool(tile_in_domain.call(Vector2i(gx, gy))):

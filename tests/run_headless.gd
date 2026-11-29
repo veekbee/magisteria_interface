@@ -25550,7 +25550,7 @@ func test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule() -> void
     var s1: Array = [1.0, 0.0, 1.0]
     var s2: Array = [1.0, 1.0, 0.0]
     var s3: Array = [0.0, 1.0, 1.0]
-    for diag in [0, 1]:
+    for diag: int in [0, 1]:
         var tris: Array = [[s0, s1, s2], [s0, s2, s3]] if diag == 0 \
                 else [[s0, s1, s3], [s1, s2, s3]]
         var r: Dictionary = CitySurface.surface_max(tris, z_saddle, all_in)
@@ -25694,7 +25694,7 @@ func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void
         var ox := centres.origin_m[0]
         var oy := centres.origin_m[1]
         var ryears: Dictionary = readout.get("years", {})
-        for year in [1890, 2039]:
+        for year: int in [1890, 2039]:
             var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
             if surface.is_empty():
                 continue
