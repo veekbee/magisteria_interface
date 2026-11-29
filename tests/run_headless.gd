@@ -408,6 +408,7 @@ func _initialize() -> void:
     _run(test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule, "test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule")
     _run(test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss, "test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss")
     _run(test_the_cut_ground_is_within_the_kerb_and_covers_the_domain, "test_the_cut_ground_is_within_the_kerb_and_covers_the_domain")
+    _run(test_the_plinth_exposed_agrees_with_the_references_readout, "test_the_plinth_exposed_agrees_with_the_references_readout")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -25801,16 +25802,25 @@ func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void
 ## mine, because ONE STRAY TRIANGLE A CELL SATISFIES A COUNT. Both are asserted,
 ## and neither is a tolerance: the areas are integers on the sub-lattice.
 ##
-## ⚠⚠ THE MAXIMUM IS MEASURED CHEAPLY AND THE CHEAP ROUTE IS CROSS-CHECKED.
+## ⚠⚠ BOTH ROUTES RUN AT EVERY SETTLEMENT-YEAR, AND THAT IS A CORRECTION.
 ## `Built.max_miss_m` is the largest two-triangle miss over the sub-quads
 ## actually emitted -- exact, because a bilinear restricted to an axis-aligned
 ## sub-rectangle is bilinear. `CitySurface.surface_max` is the independent
-## instrument item 1 validated against eight of design's figures, and it is run
-## over the WHOLE cut mesh only where that is affordable: the cut city reaches
-## nearly a million triangles at 2039, and re-clipping each against the cell
-## lines would add minutes to a ten-minute gate. So the two routes are compared
-## on the small years and the cheap one carries the large ones. THE THRESHOLD IS
-## A COST RULE, STATED, not a claim about correctness.
+## instrument item 1 validated against eight of design's figures.
+##
+## ⚠⚠⚠ THIS TEST USED TO SKIP THE SECOND ROUTE ABOVE 60,000 TRIANGLES, AND THE
+## REASON GIVEN WAS WRONG. The comment here and `4239ee0`'s message both said
+## re-clipping the city's 686,292 triangles "would add minutes to a ten-minute
+## gate". MEASURED, under the manager's clearance, at 2026-11-29 07:29 MST:
+## 2.5's rule over all 686,292 triangles costs **8.690 s**, the mesh build 0.787
+## s and the conversion to cell coordinates 0.443 s. The two routes agreed to
+## 7.1e-15 m, and `n_pieces` came back as exactly 686,292 -- one piece a
+## triangle, which is the claim the equivalence rests on. The log is
+## `godot_interface_patches/2026-11-29-measure-25-cost-49d9c93.log`.
+## THE COST WAS ASSERTED BEFORE IT WAS MEASURED, by me, in committed prose, four
+## hours after I wrote down that a correction which does not reach the committed
+## prose has not landed. So the threshold is gone and the declaration's
+## `kerb_surface_max_m` comes from 2.5's rule at every settlement-year.
 func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
     var cities := [
         ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
@@ -25946,49 +25956,218 @@ func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
                     ("%s at %d: the cut ground still misses `H` by %.6f m against a kerb of "
                             % [name, year, cut.max_miss_m])
                             + ("%.6f m, worst at %s" % [kerb_m, cut.max_miss_at]))
-            # ---- and the independent instrument, where it is affordable ----
+            # ---- and the independent instrument, at every year ----
             var n_tris := cut.indices.size() / 3
-            if n_tris <= 60000:
-                var tris: Array = []
-                var kk := 0
-                while kk + 2 < cut.indices.size():
-                    var tri: Array = []
-                    for m: int in 3:
-                        var vi := int(cut.indices[kk + m])
-                        tri.append([float(cut.lat_u[vi]) / float(CityGround.SUB),
-                                float(cut.lat_v[vi]) / float(CityGround.SUB),
-                                float(cut.heights[vi])])
-                    tris.append(tri)
-                    kk += 3
-                var idx2 := CitySurface.indices_of(surface, centres)
-                var cox := centres.origin_m[0]
-                var coy := centres.origin_m[1]
-                var z_of := func(gi: Vector2i) -> float:
-                    var q: Array = []
-                    return CitySurface.z_at_tile(gi, cox, coy, tile_m, clip, {}, q)
-                var in_domain := func(gi: Vector2i) -> bool:
-                    return idx2.has(gi)
-                var r: Dictionary = CitySurface.surface_max(tris, z_of, in_domain)
-                check(absf(float(r["max_m"]) - cut.max_miss_m) < 1e-9,
-                        ("%s at %d: the sub-quad route reads %.9f m and 2.5's rule over the "
-                                % [name, year, cut.max_miss_m])
-                                + ("same mesh reads %.9f m. These are two routes to one "
-                                        % float(r["max_m"]))
-                                + "number: the sub-quad miss IS the maximum on a sub-quad "
-                                + "because `H` restricted to it is bilinear, and if that is "
-                                + "wrong then every large year's figure is wrong too")
-                print(("  item 2 %s %d: cut max %.6f m (kerb %.6f), CROSS-CHECKED against "
-                        % [name, year, cut.max_miss_m, kerb_m])
-                        + ("2.5's rule over %d triangles at %.6f m"
-                                % [n_tris, float(r["max_m"])]))
-            else:
-                print(("  item 2 %s %d: cut max %.6f m (kerb %.6f) over %d triangles -- the "
-                        % [name, year, cut.max_miss_m, kerb_m, n_tris])
-                        + "cross-check against 2.5's rule is SKIPPED at this size by the cost "
-                        + "rule in this test's header, not because it would disagree")
+            # ⚠ NO CONDITION HERE ANY MORE: both routes run at every
+            # settlement-year. The threshold that used to sit here rested on a
+            # cost I had asserted and not measured -- 8.690 s, not minutes.
+            var tris: Array = []
+            var kk := 0
+            while kk + 2 < cut.indices.size():
+                var tri: Array = []
+                for m: int in 3:
+                    var vi := int(cut.indices[kk + m])
+                    tri.append([float(cut.lat_u[vi]) / float(CityGround.SUB),
+                            float(cut.lat_v[vi]) / float(CityGround.SUB),
+                            float(cut.heights[vi])])
+                tris.append(tri)
+                kk += 3
+            var idx2 := CitySurface.indices_of(surface, centres)
+            var cox := centres.origin_m[0]
+            var coy := centres.origin_m[1]
+            var z_of := func(gi: Vector2i) -> float:
+                var q: Array = []
+                return CitySurface.z_at_tile(gi, cox, coy, tile_m, clip, {}, q)
+            var in_domain := func(gi: Vector2i) -> bool:
+                return idx2.has(gi)
+            var r: Dictionary = CitySurface.surface_max(tris, z_of, in_domain)
+            check(absf(float(r["max_m"]) - cut.max_miss_m) < 1e-9,
+                    ("%s at %d: the sub-quad route reads %.9f m and 2.5's rule over the "
+                            % [name, year, cut.max_miss_m])
+                            + ("same mesh reads %.9f m. These are two routes to one "
+                                    % float(r["max_m"]))
+                            + "number: the sub-quad miss IS the maximum on a sub-quad "
+                            + "because `H` restricted to it is bilinear, and if that is "
+                            + "wrong then every large year's figure is wrong too")
+            print(("  item 2 %s %d: cut max %.6f m (kerb %.6f), CROSS-CHECKED against "
+                    % [name, year, cut.max_miss_m, kerb_m])
+                    + ("2.5's rule over %d triangles at %.6f m"
+                            % [n_tris, float(r["max_m"])]))
             print(("     coverage: %d of %d cells, 2A %d == %d, and the cut matches the "
                     % [cut.n_cells_meshed, cut.n_cells_meeting_domain, cut.area2_sum,
                        cut.area2_expected])
                     + ("readout's `n_needed` over %d distinct values" % hist.size()))
     check(ran >= 1, "item 2 on the cut ground asserted nothing: no city and year reached the "
             + "comparison, so a green result here would mean only that the loop ran")
+
+## §25 backlog 810 item 5: `plinth_exposed_m` COMPARED WITH THE REFERENCE'S OWN,
+## which is the comparison 2.8 asks for and the one this tree did not have.
+##
+## WHAT CHANGED, AND IT IS THE WHOLE ITEM. Step C2 built a cross-check of MY TWO
+## PATHS -- `CityMassing.build`'s `spread` against `MassingCity.plinth_spreads`
+## -- and `test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground`
+## still holds it, exactly, bit for bit, because both take `minf`/`maxf` over the
+## same four corners from the same `h_at`. Two paths of mine agreeing is worth
+## having and is not evidence about the reference. CONTRACT VERSION 6 PUBLISHES
+## `statistics.plinth_exposed_m`, so the figure can now be compared with design's
+## independent derivation instead -- which decision 2234 reads as equal to mine,
+## and this is what tests that reading rather than citing it.
+##
+## ⚠ THE ALLOWANCE IS PUBLICATION ROUNDING AND NOT A PHYSICAL TOLERANCE. The
+## readout publishes six decimals, so a figure of mine may differ from it by up
+## to half of the last published digit -- 5e-7 m -- for no reason but the
+## rounding. THE COUNTS ARE COMPARED EXACTLY, because an integer is published
+## whole: `count`, `over_kerb.num` and `over_kerb.den` admit no rounding, and a
+## tolerance on them would be a tolerance on nothing.
+##
+## ⚠⚠ `p10` AND `distinct` ARE PUBLISHED AND NOT ASSERTED, deliberately.
+## `plinth_spreads` returns `max`, `p50`, `p90` and `over_kerb`; getting `p10`
+## and `distinct` would mean a SECOND derivation of the same distribution in this
+## file, and this tree already carries a note about what duplicated
+## state-building costs. They are printed beside the readout's so a reader can
+## see them agree or not, WITHOUT a check claiming they were asserted.
+##
+## ⚠ FOUR YEARS, NOT TWO. Step C measured 1890 and 2039; 1940 and 1990 have never
+## been compared with anything, and the readout publishes all four. Both ga-*
+## dressings, as row 810's acceptance names them; da6-compact stays out by the
+## manager's ruling, since `is_ground_arc_settlement` is false for it.
+func test_the_plinth_exposed_agrees_with_the_references_readout() -> void:
+    var contract := _doc_at(MASSING_CONTRACT)
+    var cat := CatalogueContract.load_from()
+    if contract.is_empty() or not cat.present:
+        print("item 5 plinth: SKIPPED -- contract %s, catalogue %s"
+                % [not contract.is_empty(), cat.present])
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 0))
+    var kerb_m := float(consts.get("ground.kerb_m", 0.0))
+    if tile_m <= 0 or kerb_m <= 0.0:
+        print("item 5 plinth: SKIPPED -- the contract carries no `dressing.tile_m` or "
+                + "`ground.kerb_m`, and a literal here would assert the artefact's values")
+        return
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                "res://assets/dressing_dem/city/",
+                "res://assets/dressing_readout/ga-1503010406/massing_readout.json"],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/",
+                "res://assets/dressing_readout/ga-1504000507/massing_readout.json"],
+    ]
+    var t_start := Time.get_ticks_msec()
+    var ran := 0
+    for c in cities:
+        var ca: Array = c
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var centres := _city_centres(dress, str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
+        var readout: Dictionary = _doc_at(str(ca[4]))
+        var man := _doc_at(dress + "manifest.json")
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("item 5 plinth: SKIPPED for %s -- an artefact is absent" % name)
+            continue
+        if readout.is_empty():
+            print("item 5 plinth: SKIPPED for %s -- no readout fetched, so there is nothing "
+                    % name + "to compare the figure WITH, which is the whole item")
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var seed := int(man.get("master_seed", 0))
+        var starts: Dictionary = man.get("era_starts", {})
+        var ryears: Dictionary = readout.get("years", {})
+        for year: int in [1890, 1940, 1990, 2039]:
+            var ry: Dictionary = ryears.get(str(year), {})
+            var stats: Dictionary = ry.get("statistics", {})
+            var want: Dictionary = stats.get("plinth_exposed_m", {})
+            check(not want.is_empty(),
+                    ("%s at %d: the readout carries no `statistics.plinth_exposed_m`, so "
+                            % [name, year])
+                            + "every comparison below would be against nothing -- contract "
+                            + "version 6 is what published it, and before that this item's "
+                            + "other side was design's figures quoted in a message")
+            if want.is_empty():
+                continue
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
+                continue
+            var psq: Array = []
+            var ps := MassingCity.plinth_spreads(year, seed, starts, rows, frows, rrows,
+                    centres, clip, cat, contract, DemClip.Mode.BILINEAR, true, surface, psq)
+            if int(ps["boxes"]) == 0:
+                print("item 5 plinth: %s at %d measured no boxes, so nothing is compared"
+                        % [name, year])
+                continue
+            ran += 1
+            var w_count := int(want.get("count", -1))
+            var w_max := float(want.get("max", -1.0))
+            var w_p50 := float(want.get("p50", -1.0))
+            var w_p90 := float(want.get("p90", -1.0))
+            var ok: Dictionary = want.get("over_kerb", {})
+            var w_num := int(ok.get("num", -1))
+            var w_den := int(ok.get("den", -1))
+            var w_share := float(ok.get("share", -1.0))
+            # ---- the integers, EXACTLY: a published whole number cannot round ----
+            check(int(ps["boxes"]) == w_count,
+                    ("%s at %d: this path measured %d plinthed boxes and the readout "
+                            % [name, year, int(ps["boxes"])])
+                            + ("publishes %d. The population is the fabric boxes on both "
+                                    % w_count)
+                            + "sides; a difference here is a lot one derivation reached and "
+                            + "the other did not, and every figure below would then be "
+                            + "comparing two different populations")
+            check(w_den == w_count,
+                    ("%s at %d: the readout's `over_kerb.den` is %d and its `count` is %d. "
+                            % [name, year, w_den, w_count])
+                            + "Those are the same population in its own publication, so this "
+                            + "reads the ARTEFACT for self-consistency before my figure is "
+                            + "compared with it")
+            var mine_over := 0
+            for sp in psq:
+                if float(sp) > kerb_m:
+                    mine_over += 1
+            check(mine_over == w_num,
+                    ("%s at %d: %d of my %d boxes stand more than %.6f m above the ground "
+                            % [name, year, mine_over, psq.size(), kerb_m])
+                            + ("and the readout publishes %d. THIS IS THE FIGURE A READER "
+                                    % w_num)
+                            + "QUOTES, so it is compared exactly and not as a share")
+            # ---- the metres, within the published rounding ----
+            check(absf(float(ps["max"]) - w_max) <= 5.0e-7,
+                    ("%s at %d: worst plinth -- mine %.6f m, the readout %.6f m, apart by "
+                            % [name, year, float(ps["max"]), w_max])
+                            + ("%s m. The allowance is half of the last published decimal "
+                                    % String.num_scientific(absf(float(ps["max"]) - w_max)))
+                            + "and nothing more: the quantity itself is exact on both sides")
+            check(absf(float(ps["p50"]) - w_p50) <= 5.0e-7,
+                    ("%s at %d: p50 -- mine %.6f m, the readout %.6f m. Both are the LOWER "
+                            % [name, year, float(ps["p50"]), w_p50])
+                            + "NEAREST RANK, which is the one place that rule lives in this "
+                            + "tree (`CitySurface.quantile`), so a disagreement is about the "
+                            + "distribution and not about the convention")
+            check(absf(float(ps["p90"]) - w_p90) <= 5.0e-7,
+                    "%s at %d: p90 -- mine %.6f m, the readout %.6f m"
+                            % [name, year, float(ps["p90"]), w_p90])
+            # ---- and the readout's own share, against its own integers ----
+            # ⚠ ANNOTATED: an unannotated `:=` over a ternary is tonight's parse
+            # fault, and it compiled here only because both branches are float.
+            var share_of_theirs: float = float(w_num) / float(w_den) if w_den > 0 else -1.0
+            check(absf(w_share - share_of_theirs) <= 1.0e-12,
+                    ("%s at %d: the readout's `over_kerb.share` is %.16f and its own "
+                            % [name, year, w_share])
+                            + ("num/den is %.16f. This checks the ARTEFACT against itself, "
+                                    % share_of_theirs)
+                            + "which is worth one check: a share that did not follow from the "
+                            + "pair would mean the three were derived separately")
+            print(("  item 5 %s %d: %d boxes, max %.6f, p50 %.6f, p90 %.6f, %d over the kerb "
+                    % [name, year, int(ps["boxes"]), float(ps["max"]), float(ps["p50"]),
+                       float(ps["p90"]), mine_over])
+                    + "-- ALL AGREEING WITH THE READOUT")
+            print(("     published and NOT asserted: p10 %.6f, distinct %d (a second "
+                    % [float(want.get("p10", -1.0)), int(want.get("distinct", -1))])
+                    + "derivation of the same distribution is what asserting them would cost)")
+    print("  item 5 plinth: %d comparisons in %.3f s"
+            % [ran, float(Time.get_ticks_msec() - t_start) / 1000.0])
+    check(ran >= 1, "item 5 compared nothing: no city and year reached the comparison, so a "
+            + "green result here would mean only that the loop ran")
