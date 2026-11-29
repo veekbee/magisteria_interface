@@ -21960,6 +21960,11 @@ func test_the_whole_city_derives_condition_threes_counts() -> void:
         # below; the first is a FILTER and gets no counter, because asserting it
         # zero would assert that every tile in every year carries a feature,
         # which is false and would fail on correct data.
+        # ⚠⚠ §25 BACKLOG 806: THIS LOOP HAD FOUR BARE `continue`s AND THEY ARE NOT
+        # FOUR OF A KIND. Three are REFUSALS and are counted and asserted zero
+        # below; the first is a FILTER and gets no counter, because asserting it
+        # zero would assert that every tile in every year carries a feature,
+        # which is false and would fail on correct data.
         var o_no_footprint := 0
         var o_no_tiles := 0
         var o_unplaceable := 0
@@ -23199,30 +23204,61 @@ func test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines()
             # Taken at every surface tile's four CORNERS and its centre --
             # the corners are where the old hull refused, since a corner's cell
             # reaches the diagonal neighbour.
-            var bad := 0
-            var zc := {}
+            # ⚠⚠ THE CORNERS ARE DEDUPLICATED, AND IT IS A RUNTIME FIX AND NOT A
+            # WEAKER TEST. A LATTICE NODE IS A CORNER OF UP TO FOUR TILES, so the
+            # first cut of this evaluated every corner about four times: 87,490
+            # samples for the city at 2039 where there are about 40,000 distinct
+            # points. The SET of points visited is unchanged -- every corner of
+            # every surface tile is still sampled -- so nothing is traded away.
+            #
+            # ⚠ IT WAS WORTH MEASURING RATHER THAN ASSUMING: with the first cut
+            # one suite run took 564 s against about 193 s at b55c2f7, which would
+            # have made every future gate roughly 29 minutes instead of 9m39s,
+            # since verify.sh runs the suite three times. A test's cost is paid on
+            # every run by everyone sharing the machine.
+            #
+            # ⚠ `q` IS HOISTED AND CLEARED, not allocated per sample. 155,720
+            # single-use Arrays was the other half of the cost.
+            var nodes := {}
             for k in idx:
                 var gi: Vector2i = k
-                for d in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.5, 0.5]]:
-                    var da: Array = d
-                    var px := ox + (float(gi.x) + float(da[0])) * float(tile_m)
-                    var py := oy + (float(gi.y) + float(da[1])) * float(tile_m)
-                    var q: Array = []
-                    var z := CitySurface.h_at(px, py, ox, oy, tile_m, clip, zc, q)
-                    if not q.is_empty() or is_nan(z):
-                        bad += 1
+                nodes[gi] = true
+                nodes[Vector2i(gi.x + 1, gi.y)] = true
+                nodes[Vector2i(gi.x, gi.y + 1)] = true
+                nodes[Vector2i(gi.x + 1, gi.y + 1)] = true
+            var bad := 0
+            var zc := {}
+            var q: Array = []
+            for k in nodes:
+                var gn: Vector2i = k
+                q.clear()
+                var zn := CitySurface.h_at(ox + float(gn.x) * float(tile_m),
+                        oy + float(gn.y) * float(tile_m), ox, oy, tile_m, clip, zc, q)
+                if not q.is_empty() or is_nan(zn):
+                    bad += 1
+            # The centres, which are shared by nothing and so are not deduplicated.
+            for k in idx:
+                var gc: Vector2i = k
+                q.clear()
+                var zm := CitySurface.h_at(ox + (float(gc.x) + 0.5) * float(tile_m),
+                        oy + (float(gc.y) + 0.5) * float(tile_m), ox, oy, tile_m, clip, zc, q)
+                if not q.is_empty() or is_nan(zm):
+                    bad += 1
+            var sampled := nodes.size() + idx.size()
             check(bad == 0,
-                    "%s %d: %d of %d sampled domain points (4 corners and the centre of each "
-                            % [name, year, bad, idx.size() * 5]
-                            + "of %d surface tiles) are refused or read NaN. The hull is "
-                            % idx.size() + "withdrawn, so a corner over a non-surface tile must "
-                            + "have a height -- this is 2226's claim that nothing is "
-                            + "extrapolated failing on real ground")
+                    "%s %d: %d of %d distinct sampled domain points (%d corner nodes shared "
+                            % [name, year, bad, sampled, nodes.size()]
+                            + "between the %d surface tiles, plus each tile's centre) are "
+                            % idx.size() + "refused or read NaN. The hull is withdrawn, so a "
+                            + "corner over a non-surface tile must have a height -- this is "
+                            + "2226's claim that nothing is extrapolated failing on real "
+                            + "ground")
             print("domain edge: %s %d -- %d surface tiles, %d boundary segments (perimeter "
                     % [name, year, idx.size(), edges.size()]
-                    + "%d), %d odd nodes, %d declared edge points, %d of %d domain samples "
-                    % [perim, odd, pts.size(), bad, idx.size() * 5]
-                    + "refused" )
+                    + "%d), %d odd nodes, %d declared edge points, %d of %d distinct domain "
+                    % [perim, odd, pts.size(), bad, sampled]
+                    + "samples refused (%d corner nodes + %d centres; 5 x tiles would be %d)"
+                    % [nodes.size(), idx.size(), idx.size() * 5])
     check(ran == 8,
             "the domain was built for %d (city, year) pairs and 8 are owed, so the figures "
                     % ran + "above cover less than they read")
