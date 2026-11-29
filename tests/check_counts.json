@@ -266,6 +266,7 @@
     "test_the_scatter_measurement_verifies_in_pixels_not_primitives": 4,
     "test_the_scatter_reports_what_it_could_not_draw": 21,
     "test_the_schema_refuses_an_undeclared_name_at_every_level": 32,
+    "test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds": 55,
     "test_the_seam_measurement_separates_the_tint_from_the_null": 20,
     "test_the_seam_metric_fails_the_bad_frame": 21,
     "test_the_seat_agrees_with_the_check_tiles_feature_rects": 6,
