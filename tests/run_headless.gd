@@ -24558,9 +24558,15 @@ func test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground() ->
         # `mode`, which is a different function over a wider domain -- comparing
         # against it would compare two surfaces and report the difference as a
         # defect in one of them.
-        var psq: Array = []
+        # ⚠ NAMED FOR WHAT IT IS. This was `psq`, and item 5 read that name as
+        # "plinth spreads, quantised" and iterated it as a list of spreads. It is
+        # `plinth_spreads`' `problems` out-parameter. The name cost a 600-second
+        # run; a comment warning about a wrong name would not have been read, and
+        # the right name cannot be misread.
+        var problems: Array = []
         var ps := MassingCity.plinth_spreads(year, seed, starts, rows, frows, rrows,
-                centres, clip, cat, contract, DemClip.Mode.BILINEAR, true, surface, psq)
+                centres, clip, cat, contract, DemClip.Mode.BILINEAR, true, surface,
+                problems)
         var fab: Array = []
         for i in built.n_boxes():
             if int(built.on_fabric_tile[i]) == 1:
@@ -26092,9 +26098,18 @@ func test_the_plinth_exposed_agrees_with_the_references_readout() -> void:
             var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
             if surface.is_empty():
                 continue
-            var psq: Array = []
+            # ⚠⚠ THE LAST ARGUMENT IS `problems`, NOT A LIST OF SPREADS, AND I
+            # READ IT AS SPREADS ON THE FIRST ATTEMPT. The neighbouring test calls
+            # it `psq`, which is what misled me: I copied a variable NAME without
+            # reading the parameter it fills. `plinth_spreads`' signature ends
+            # `surface: Dictionary, problems: Array`. Iterating it gave 0 boxes
+            # over the kerb at every year against the readout's 404 / 11,420 /
+            # 63,189 / 109,318 -- a figure of ZERO out of an EMPTY list, which is
+            # a vacuous measurement and not a disagreement about plinths.
+            var problems: Array = []
             var ps := MassingCity.plinth_spreads(year, seed, starts, rows, frows, rrows,
-                    centres, clip, cat, contract, DemClip.Mode.BILINEAR, true, surface, psq)
+                    centres, clip, cat, contract, DemClip.Mode.BILINEAR, true, surface,
+                    problems)
             if int(ps["boxes"]) == 0:
                 print("item 5 plinth: %s at %d measured no boxes, so nothing is compared"
                         % [name, year])
@@ -26123,13 +26138,22 @@ func test_the_plinth_exposed_agrees_with_the_references_readout() -> void:
                             + "Those are the same population in its own publication, so this "
                             + "reads the ARTEFACT for self-consistency before my figure is "
                             + "compared with it")
-            var mine_over := 0
-            for sp in psq:
-                if float(sp) > kerb_m:
-                    mine_over += 1
+            # `plinth_spreads` counts this itself, off `ground.kerb_m` from the
+            # same contract -- so this reads ITS figure rather than recounting a
+            # distribution it does not return.
+            var mine_over := int(ps["over_kerb"])
+            var first_problem := ""
+            if not problems.is_empty():
+                first_problem = str(problems[0])
+            check(problems.is_empty(),
+                    ("%s at %d: `plinth_spreads` reported %d problems, first `%s`. Every "
+                            % [name, year, problems.size(), first_problem])
+                            + "figure below compares POPULATIONS, so a refusal on my side "
+                            + "makes them different populations and the comparison would "
+                            + "read as a disagreement about plinths")
             check(mine_over == w_num,
                     ("%s at %d: %d of my %d boxes stand more than %.6f m above the ground "
-                            % [name, year, mine_over, psq.size(), kerb_m])
+                            % [name, year, mine_over, int(ps["boxes"]), kerb_m])
                             + ("and the readout publishes %d. THIS IS THE FIGURE A READER "
                                     % w_num)
                             + "QUOTES, so it is compared exactly and not as a share")
@@ -26160,10 +26184,22 @@ func test_the_plinth_exposed_agrees_with_the_references_readout() -> void:
                                     % share_of_theirs)
                             + "which is worth one check: a share that did not follow from the "
                             + "pair would mean the three were derived separately")
+            # ⚠⚠ THE VERDICT IN THIS LINE IS COMPUTED, NOT ASSERTED. It used to
+            # end "ALL AGREEING WITH THE READOUT" unconditionally, and on the
+            # first run it printed exactly that for all eight years while the
+            # over-kerb check was FAILING eight times in the same suite. `check`
+            # does not abort, so a print that states a conclusion is a claim
+            # nothing tested. This one re-reads the same comparisons.
+            var agrees: bool = (int(ps["boxes"]) == w_count and mine_over == w_num
+                    and absf(float(ps["max"]) - w_max) <= 5.0e-7
+                    and absf(float(ps["p50"]) - w_p50) <= 5.0e-7
+                    and absf(float(ps["p90"]) - w_p90) <= 5.0e-7)
+            # ⚠ ANNOTATED: a `:=` over a ternary is tonight's parse fault.
+            var verdict: String = "AGREEING WITH" if agrees else "DISAGREEING WITH"
             print(("  item 5 %s %d: %d boxes, max %.6f, p50 %.6f, p90 %.6f, %d over the kerb "
                     % [name, year, int(ps["boxes"]), float(ps["max"]), float(ps["p50"]),
                        float(ps["p90"]), mine_over])
-                    + "-- ALL AGREEING WITH THE READOUT")
+                    + ("-- %s the readout" % verdict))
             print(("     published and NOT asserted: p10 %.6f, distinct %d (a second "
                     % [float(want.get("p10", -1.0)), int(want.get("distinct", -1))])
                     + "derivation of the same distribution is what asserting them would cost)")
