@@ -25565,8 +25565,8 @@ func test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule() -> void
                 "one cell cut as two triangles is 2 pieces by 2.5's own words, not %d"
                         % int(r["n_pieces"]))
         check(float(r["algebra_residual"]) < 1e-12,
-                "the quadratic expansion disagrees with a direct `G - H` by %.3e on the saddle, "
-                        % float(r["algebra_residual"])
+                "the quadratic expansion disagrees with a direct `G - H` by %s on the saddle, "
+                        % String.num_scientific(float(r["algebra_residual"]))
                         + "so the side coefficients are wrong and any maximum they produce is "
                         + "arithmetic rather than measurement")
 
@@ -25596,8 +25596,8 @@ func test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule() -> void
                 ("2.5's rule reads %.9f on a checkerboard tile cut %d x %d and heading 5 reads "
                         % [float(r["max_m"]), n, n]) + ("%.5f. " % expect) + why)
         check(float(r["algebra_residual"]) < 1e-9,
-                "the side expansion disagrees with a direct `G - H` by %.3e at %d x %d"
-                        % [float(r["algebra_residual"]), n, n])
+                "the side expansion disagrees with a direct `G - H` by %s at %d x %d"
+                        % [String.num_scientific(float(r["algebra_residual"])), n, n])
 
     # ---- the piece count, against design's three figures ----
     # ⚠ A tile is crossed by exactly ONE vertical and ONE horizontal cell line,
@@ -25622,8 +25622,8 @@ func test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule() -> void
     var pcut: Array = tile_cut.call(10, 10, 5, z_plane)
     var rp: Dictionary = CitySurface.surface_max(pcut, z_plane, all_in)
     check(float(rp["max_m"]) < 1e-9,
-            "2.5's rule reads %.3e on a PLANE cut 5 x 5, where every mesh is exact because a "
-                    % float(rp["max_m"])
+            "2.5's rule reads %s on a PLANE cut 5 x 5, where every mesh is exact because a "
+                    % String.num_scientific(float(rp["max_m"]))
                     + "plane has no twist and so no crease. A non-zero here is the rule "
                     + "inventing error, and heading 5 reads 0 to rounding")
 
@@ -25756,8 +25756,8 @@ func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void
                             + "wholly inside one cell, so the piece count is twice the cell "
                             + "count or the two sides are not measuring the same cells")
             check(float(r["algebra_residual"]) < 1e-6,
-                    "%s at %d: the side expansion disagrees with a direct `G - H` by %.3e"
-                            % [name, year, float(r["algebra_residual"])])
+                    "%s at %d: the side expansion disagrees with a direct `G - H` by %s"
+                            % [name, year, String.num_scientific(float(r["algebra_residual"]))])
             # ⚠ REPORTED, NOT ASSERTED: the kerb multiple. It is the point of the
             # measurement and it is not a pass/fail until item 2 has cut the mesh.
             print("  2.5 on the drawn ground %s %d: kerb_surface_max_m %.6f m over %d pieces "
