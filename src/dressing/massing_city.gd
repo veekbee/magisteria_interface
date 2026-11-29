@@ -874,6 +874,29 @@ static func plinth_spreads(year: int, seed: int, era_starts: Dictionary, rows: A
     for k in order:
         var key := str(k)
         var st: Dictionary = states[key]
+        # ⚠⚠ FABRIC-ONLY, AND DELIBERATELY SO: THIS MEASURES THE READOUT'S OWN
+        # POPULATION. `order` above admits a tile with a feature OR with fabric,
+        # and this drops the feature ones again -- which looks like a mistake and
+        # is not. `derive()`'s `n_lots_fabric` carries the identical distinction
+        # with the reason: `massing_readout.json`'s `lots` is taken over tiles
+        # whose input has NO feature, so a count over every derived tile is a
+        # SUPERSET of what the readout reports, and comparing them "is how a
+        # population difference gets mistaken for a derivation one -- and it
+        # nearly was".
+        #
+        # ⚠ THE COMMENT WAS MISSING HERE UNTIL §25 BACKLOG 803 STEP C2, AND ITS
+        # ABSENCE COST SOMETHING. Reading this filter with no stated reason, I
+        # took `CityMassing.build`'s box count to be comparable with this one --
+        # the superset-against-subset error the sibling comment warns about,
+        # made because the warning was next door instead of here. The filter is
+        # ruled deliberate; `git log -S` on this line returns only `cc6c772`,
+        # the commit that introduced the function, so it has always been the
+        # readout's population and no published figure is in question.
+        #
+        # ⚠ `has_fabric` RETURNS FALSE WHENEVER A FEATURE IS PRESENT (its own
+        # first line), so within `order` this condition and `feature != null` are
+        # the same test. They cannot diverge, which is why the two functions'
+        # different-looking predicates describe one population and not two.
         if not MassingFold.has_fabric(st, lot_classes):
             continue
         # ⚠ `MassingSlice.lots_for`, QUALIFIED. An unqualified call resolves only

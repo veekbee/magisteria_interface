@@ -32,21 +32,33 @@ extends RefCounted
 ## checks hardly any of them. So a refactor that quietly changed the lot set
 ## would have moved item 4's committed numbers with NOTHING to catch it, and the
 ## suite would have stayed green. Extraction was the riskier change.
-## Instead the two paths stay separate and ONE of the two agreements is asserted:
-## the box count against `derive()`'s own `lots_seen`.
+## Instead the two paths stay separate and the suite asserts BOTH agreements:
+## the box count against `derive()`'s own `lots_seen`, and the spread
+## distribution against `plinth_spreads` on the boxes both paths measure --
+## reconciled by count, then by max, p50, p90 and the count over the kerb, in
+## `test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground`.
 ##
-## ⚠⚠⚠ AND THE OTHER ONE IS NOT, WHICH THIS COMMENT CLAIMED FOR SIX COMMITS.
-## Until §25 backlog 803 step C it read "and the whole spread distribution
-## against `plinth_spreads`". THAT CHECK HAS NEVER EXISTED: `plinth_spreads` is
-## called in exactly one place in this repo, inside the item 4 plinth test, and
-## nothing anywhere compares it with this class's `spread`. The test's own header
-## has said so all along -- "the one gap leg A leaves ... Proposed for a later
-## step rather than dropped" -- so two committed comments contradicted each other
-## and the FALSE one was the reason the refactor above was declined. A reader
-## weighing that refactor was told a guard was in place that was not.
-## ⚠ The cross-check is proposed as step C's second commit and is NOT built here.
-## A comment never claims a check the tree does not run, not even for one commit,
-## which is why this is corrected BEFORE the check exists rather than after.
+## ⚠⚠⚠ AND THAT SECOND CLAIM WAS FALSE IN THIS COMMENT FOR SIX COMMITS BEFORE IT
+## WAS TRUE. It asserted the distribution cross-check while no such check existed
+## anywhere in the tree -- `plinth_spreads` was called in exactly one place, the
+## item 4 plinth test, and nothing compared it with this class's `spread`. The
+## other test's header had said so all along, calling it "the one gap leg A
+## leaves". So two committed comments contradicted each other, and the FALSE one
+## was the stated reason the refactor above was declined: a reader weighing it was
+## told a guard was in place that was not.
+## §25 backlog 803 step C1 corrected the words BEFORE the check existed, rather
+## than leaving a public comment claiming a check the tree did not run; step C2
+## built the check and restored the claim. The history is kept here because the
+## lesson is not about this file -- A COMMENT IS AS MUCH A DELIVERABLE AS THE
+## CODE, and this one carried a false guarantee for six commits without anything
+## failing.
+##
+## ⚠ THE CROSS-CHECK COMPARES ONLY WHERE BOTH PATHS MEASURE. `plinth_spreads`
+## takes fabric tiles alone, which is the population `massing_readout.json`'s
+## `lots` counts and is deliberate; this class measures every tile in `order`.
+## Hence the `on_fabric_tile` tag below. It guards a divergence of the lots or of
+## the corner pass -- NOT the choice of population, where both sides would agree
+## and be wrong together.
 
 class Built extends RefCounted:
     var base_h: PackedFloat64Array = PackedFloat64Array()      ## box base, world metres
@@ -64,6 +76,25 @@ class Built extends RefCounted:
     ## asks of a refusal is which box. Capped at 20 because an unbounded list in a
     ## suite log is a way of not being read; the COUNT above is never capped.
     var refused_off_domain_named: PackedStringArray = PackedStringArray()
+
+    ## ⚠⚠⚠ A SUBSET OF `n_boxes`, NOT A FOURTH REFUSAL, AND THE DISTINCTION IS
+    ## LOAD-BEARING. The three `n_refused_*` counters above are DISJOINT refusals
+    ## that sum with `n_boxes()` to `derive()`'s `lots_seen` exactly -- a committed
+    ## check asserts it. These two describe a PARTITION OF THE DRAWN BOXES: every
+    ## box is on a fabric tile or on a feature-only one, and both are already
+    ## counted in `n_boxes()`.
+    ## ⚠ ADDING `n_boxes_on_feature_only_tiles` TO THAT ACCOUNTING SUM WOULD BREAK
+    ## AN INVARIANT THAT HOLDS EXACTLY, and it would read as a dropped lot rather
+    ## than as the double count it is. The names say `n_boxes_` and not
+    ## `n_refused_` for exactly that reason.
+    ##
+    ## WHY THE TAG EXISTS: `MassingCity.plinth_spreads` measures only tiles with
+    ## fabric -- the population `massing_readout.json`'s `lots` counts -- while
+    ## this class measures every tile in `order`. Comparing the two distributions
+    ## without the tag would be a superset against a subset, which is how a
+    ## population difference gets read as a derivation one.
+    var on_fabric_tile: PackedByteArray = PackedByteArray()  ## 1 per box, parallel to base_h
+    var n_boxes_on_feature_only_tiles := 0
     var problems: Array = []
 
     func n_boxes() -> int:
@@ -135,6 +166,13 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
     for k in order:
         var key := str(k)
         var st: Dictionary = states[key]
+        # ⚠ ONE CALL, ON A STATE ALREADY IN HAND, AND HOISTED OUT OF THE LOT LOOP
+        # because it is a property of the TILE and not of the box. `has_fabric`
+        # returns false whenever the state carries a feature (its own first line),
+        # so within `order` -- whose membership is `feature != null or has_fabric`
+        # -- this is exactly the complement of "feature-only", and the two
+        # readings cannot drift apart.
+        var on_fabric := MassingFold.has_fabric(st, lot_classes)
         var lq: Array = []
         var lots: Array = MassingSlice.lots_for(st,
                 MassingCity._neighbours(key, states, centres), seed,
@@ -222,6 +260,9 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
                 ox + float(int(box[0])) - origin_x, oy + float(int(box[1])) - origin_y,
                 ox + float(int(box[2])) - origin_x, oy + float(int(box[3])) - origin_y])
             out.keys.append(key)
+            out.on_fabric_tile.append(1 if on_fabric else 0)
+            if not on_fabric:
+                out.n_boxes_on_feature_only_tiles += 1
     return out
 
 

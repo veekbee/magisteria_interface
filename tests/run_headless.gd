@@ -24386,6 +24386,33 @@ func _corner_is_on_a_surface_tile(rel_x: int, rel_y: int, tile_m: int,
 ## Replaced by tile MEMBERSHIP, which reaches the same conclusion by an
 ## independent route: if `distance_to_domain` returned 0.0 somewhere off the
 ## domain, membership fails where a second distance call could not.
+##
+## ⚠⚠ §25 BACKLOG 803 STEP C2 ADDS THE CROSS-CHECK AGAINST
+## `MassingCity.plinth_spreads`, WHICH `city_massing.gd` CLAIMED FOR SIX COMMITS
+## AND NOBODY HAD BUILT. It compares the two paths' spread distributions where
+## BOTH measure: `plinth_spreads` takes only fabric tiles -- the population
+## `massing_readout.json`'s `lots` counts -- so the comparison is made on
+## `build`'s fabric-tile boxes, reconciled by count first and then by max, p50,
+## p90 and the count over the kerb.
+##
+## ⚠⚠⚠ WHAT THIS GUARDS, AND WHAT IT DOES NOT. The tag it compares on is read by
+## `has_fabric` on BUILD'S OWN STATE. So it catches a divergence of the LOTS or of
+## the CORNER PASS on fabric tiles -- two paths deriving different boxes, or the
+## same boxes with different spreads, which is exactly the silent failure the
+## declined refactor would have caused. It does NOT guard the CHOICE of
+## population: if `plinth_spreads` filters on the wrong set, both sides agree and
+## are wrong together. That question is settled separately -- the filter is ruled
+## deliberate and `git log -S` on it returns only the commit that introduced the
+## function -- and this check must not be read as re-answering it.
+##
+## ⚠⚠ A NON-ZERO `build` REFUSAL REDDENS THE BOX EQUALITY BY DESIGN, AND THAT IS
+## THE INTENDED BEHAVIOUR RATHER THAN A FRAGILITY. `plinth_spreads` refuses only
+## NaN corners, while `build` also refuses a non-standing lot and an off-domain
+## corner. So the counts are equal only while all three of `build`'s refusals are
+## zero on fabric tiles, which they measure today. When one becomes non-zero this
+## goes red -- correctly, because the populations really have diverged -- and
+## every failure message below prints all three counts beside both box totals, so
+## the red names its cause instead of reading as a lost box.
 func test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground() -> void:
     var contract := _doc_at(MASSING_CONTRACT)
     var cat := CatalogueContract.load_from()
@@ -24479,6 +24506,79 @@ func test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground() ->
                 "%d: %d drawn boxes have no positive area, so their four corners are not "
                         % [year, degenerate]
                         + "four points and what sits under them is not a plinth")
+
+        # ---- THE CROSS-CHECK: the two paths compared WHERE BOTH MEASURE ----
+        #
+        # ⚠⚠ `strict = true`, AND THAT IS NOT A PREFERENCE. Only the strict branch
+        # of `plinth_spreads` calls `CitySurface.h_at` with the same arguments
+        # `CityMassing.build` uses. The lax branch calls `surface_height` with a
+        # `mode`, which is a different function over a wider domain -- comparing
+        # against it would compare two surfaces and report the difference as a
+        # defect in one of them.
+        var psq: Array = []
+        var ps := MassingCity.plinth_spreads(year, seed, starts, rows, frows, rrows,
+                centres, clip, cat, contract, DemClip.Mode.BILINEAR, true, surface, psq)
+        var fab: Array = []
+        for i in built.n_boxes():
+            if int(built.on_fabric_tile[i]) == 1:
+                fab.append(float(built.spread[i]))
+        fab.sort()
+        var drawn_on_fabric := built.n_boxes() - built.n_boxes_on_feature_only_tiles
+        # ⚠ THE REFUSALS TRAVEL IN EVERY FAILURE MESSAGE BELOW, because the box
+        # equality is exact only while all three are zero ON FABRIC TILES, and a
+        # reader meeting a red here must not have to guess which.
+        var refs := "state %d, off-domain %d, no-height %d" % [built.n_refused_state,
+                built.n_refused_off_domain, built.n_refused_nan]
+        check(int(ps["boxes"]) == drawn_on_fabric and drawn_on_fabric > 0,
+                "%d: plinth_spreads measured %d boxes; this path drew %d on fabric tiles "
+                        % [year, int(ps["boxes"]), drawn_on_fabric]
+                        + "(%d drawn less %d on feature-only tiles). Build's refusals: %s. "
+                        % [built.n_boxes(), built.n_boxes_on_feature_only_tiles, refs]
+                        + "ANY of those non-zero on a fabric tile reddens this BY DESIGN, "
+                        + "since plinth_spreads refuses only NaN corners -- read the counts "
+                        + "before reading this as a lost box. With all three at zero a "
+                        + "difference IS a lot one path reached and the other did not. A "
+                        + "zero on the right would mean no fabric box was compared at all")
+        check(int(ps["nan_boxes"]) == 0,
+                "%d: plinth_spreads refused %d boxes for a NaN corner and this path refused "
+                        % [year, int(ps["nan_boxes"])]
+                        + "%d. Both call the same h_at on the same corners, so two paths are "
+                        % built.n_refused_nan
+                        + "making one claim about the clip and disagreeing (refusals: %s)" % refs)
+        # ⚠ EXACT EQUALITY, NOT A TOLERANCE, AND IT IS SOUND FOR A MEASURED
+        # REASON: both paths take `minf`/`maxf` over the SAME four corners in the
+        # same order from the same `h_at`, so `hi - lo` is bit-identical per box.
+        # A tolerance here would hide precisely the divergence this exists to
+        # catch. The quantile is the reference's lower nearest rank on both sides
+        # -- `CitySurface.quantile` is `v[int(p * (size - 1))]` and
+        # `plinth_spreads` computes `spreads[int(0.5 * (n - 1))]`, the same
+        # arithmetic -- so a correct build cannot fail on the rule.
+        check(float(ps["max"]) == float(fab[fab.size() - 1]),
+                "%d: worst spread disagrees -- plinth_spreads %.6f, this path %.6f over %d "
+                        % [year, float(ps["max"]), float(fab[fab.size() - 1]), fab.size()]
+                        + "fabric boxes (refusals: %s)" % refs)
+        check(float(ps["p50"]) == CitySurface.quantile(fab, 0.5),
+                "%d: p50 disagrees -- plinth_spreads %.6f, this path %.6f (refusals: %s)"
+                        % [year, float(ps["p50"]), CitySurface.quantile(fab, 0.5), refs])
+        check(float(ps["p90"]) == CitySurface.quantile(fab, 0.9),
+                "%d: p90 disagrees -- plinth_spreads %.6f, this path %.6f (refusals: %s)"
+                        % [year, float(ps["p90"]), CitySurface.quantile(fab, 0.9), refs])
+        var kerb_m := float(consts.get("ground.kerb_m", 0.3))
+        var mine_over := 0
+        for sp in fab:
+            if float(sp) > kerb_m:
+                mine_over += 1
+        check(int(ps["over_kerb"]) == mine_over,
+                "%d: the count over %.2f m disagrees -- plinth_spreads %d, this path %d of "
+                        % [year, kerb_m, int(ps["over_kerb"]), mine_over]
+                        + "%d (refusals: %s). This is the figure a reader quotes"
+                        % [fab.size(), refs])
+        print("plinth cross-check: %d -- %d fabric boxes both ways, %d on feature-only tiles "
+                % [year, drawn_on_fabric, built.n_boxes_on_feature_only_tiles]
+                + "(excluded from plinth_spreads BY ITS DESIGN, not dropped); max %.3f p50 "
+                % float(ps["max"])
+                + "%.3f p90 %.3f over %.2f m %d; build refusals %s"
+                % [float(ps["p50"]), float(ps["p90"]), kerb_m, mine_over, refs])
         # ⚠ THE REFUSAL NAMES ITSELF, which §25 backlog 803 row (1) asks of it.
         # The count is never capped; the naming is, at 20, because a list long
         # enough to scroll is a list nobody reads. Whether the count SHOULD be
