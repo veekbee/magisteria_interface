@@ -354,6 +354,8 @@ func _initialize() -> void:
     _run(test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex, "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex")
     _run(test_the_citys_boxes_account_for_every_lot_and_invent_none, "test_the_citys_boxes_account_for_every_lot_and_invent_none")
     _run(test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground, "test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground")
+    _run(test_the_views_offer_and_its_words_are_derivable_with_no_window, "test_the_views_offer_and_its_words_are_derivable_with_no_window")
+    _run(test_the_explorer_refuses_headless_before_anything_starts, "test_the_explorer_refuses_headless_before_anything_starts")
     _run(test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones, "test_the_computed_neighbour_states_agree_with_the_oracles_recorded_ones")
     _run(test_the_citys_ground_refuses_by_naming_exactly_what_is_missing, "test_the_citys_ground_refuses_by_naming_exactly_what_is_missing")
     _run(test_the_surface_is_one_function_and_the_ring_is_sampled, "test_the_surface_is_one_function_and_the_ring_is_sampled")
@@ -24628,6 +24630,182 @@ func test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground() ->
                 % [built.n_refused_off_domain, named])
     check(ran == 2,
             "the floor and plinth were measured for %d years and 2 are owed" % ran)
+
+
+## ⚠⚠ §25 BACKLOG 795's SEAM, OPTION (b): THE VIEW'S FOUR CHOICES, REACHED WITH NO
+## WINDOW, NO TREE AND NO FETCHED DRESSING.
+##
+## ⚠ THE ROW IS SMALLER THAN IT READS, AND THE SHRINKAGE IS NOT THIS TEST'S DOING.
+## It was written when the view held the year filter's rules. They have since moved
+## into `CatalogueContract` -- `offerable_among`, `unnamed_among`, `no_filter_reason`
+## -- which the suite exercises many times over. What was left unreachable is the
+## view's own four CHOICES, and those are what this covers.
+##
+## ⚠⚠ AND IT DOES NOT CLOSE THE ROW. `_draw`, the tool state machine and the click
+## paths still need a tree, so "verify.sh cannot build this class" remains true
+## after this test exists. It covers the row's (i), (ii) and (iii). Calling it
+## closed would be the overstatement the row's own history is full of.
+##
+## ⚠ THE `+ 1` IS ASSERTED ONCE, AS DECISION 2149 (3)'s CLIENT RESTRICTION, AND IS
+## NOT REPEATED AS THIS TEST'S OWN PREMISE. 2149 (3) allows any `from >= Y + 1`;
+## offering only the next year is this client's first-version narrowing. Writing
+## `+ 1` into several checks would turn a restriction that design may widen into a
+## fact the suite enforces.
+##
+## WHY THE YEAR MATTERS AT ALL: it had TWO COPIES, the offer's and the commit's,
+## and nothing compared them. One function serves both now, so they cannot drift;
+## this pins the function's contract so an edit to IT is caught.
+func test_the_views_offer_and_its_words_are_derivable_with_no_window() -> void:
+    # ---- the year, pinned once and cited ----
+    check(ExplorerView.offer_from_year(true, 1877, 1900) == 1878,
+            "with a session at 1877 the offer asks about %d; decision 2149 (3) restricts this "
+                    % ExplorerView.offer_from_year(true, 1877, 1900)
+                    + "client to the next year, and the commit stamps the same value from this "
+                    + "same function -- a difference here is the offer and the commit drifting")
+    # ⚠ THE FALLBACK IS THE VIEW'S YEAR, NOT THE SESSION'S AND NOT PLUS ONE. With
+    # no session there is nothing to date a placement from, and the offer still
+    # has to be computed for the committed dressing.
+    check(ExplorerView.offer_from_year(false, 1877, 1900) == 1900,
+            "with no session the offer asks about %d and the view's own year is 1900. A "
+                    % ExplorerView.offer_from_year(false, 1877, 1900)
+                    + "session-derived answer here would date the committed dressing's offer "
+                    + "from a session that is not open")
+
+    # ---- which observed set, and the fallback is ALL-OR-NOTHING ----
+    var sess: Array = [{"type": "mill"}, {"type": "mill"}, {"type": "wharf"}]
+    var comm: Array = [{"type": "chapel"}]
+    var from_sess := ExplorerView.observed_types_of(sess, comm)
+    check(from_sess.size() == 2 and from_sess.has("mill") and from_sess.has("wharf")
+                    and not from_sess.has("chapel"),
+            "with session rows present the observed set is %s; it must be the session's two "
+                    % str(from_sess) + "distinct types and must NOT mix in the committed "
+                    + "dressing's, because with a session open the committed city is not drawn")
+    var from_comm := ExplorerView.observed_types_of([], comm)
+    check(from_comm.size() == 1 and from_comm.has("chapel"),
+            "with no session rows the observed set is %s and should fall back entirely to the "
+                    % str(from_comm) + "committed dressing's types")
+    var blanks := ExplorerView.observed_types_of(
+            [{"type": ""}, {"nothing": 1}, {"type": "kiln"}], comm)
+    check(blanks.size() == 1 and blanks.has("kiln"),
+            "a blank type and a row with no type key gave %s; neither is a type and an empty "
+                    % str(blanks) + "string offered as one would reach the catalogue as a name")
+
+    # ---- an absent contract NAMES NOTHING, which is not "nothing is named" ----
+    # ⚠ THE DISTINCTION THIS CHECK EXISTS FOR: an absent contract has not named
+    # any observed type, so every one of them is unnamed BY IT. Reporting them all
+    # as unnamed would tell the owner the catalogue rejected them when it never
+    # spoke. Empty is the honest answer and the notice below is what covers it.
+    var absent := CatalogueContract.new()
+    check(ExplorerView.unnamed_among_observed(absent, ["mill", "wharf"]).is_empty(),
+            "an absent contract reported unnamed types, so the view would tell the owner the "
+                    + "catalogue rejected types it was never able to read")
+    check(ExplorerView.unnamed_among_observed(null, ["mill"]).is_empty(),
+            "a null contract reported unnamed types rather than none")
+
+    # ---- the notice and the pass-through go together, which is (ii) ----
+    # ⚠ A FILTER THAT IS NOT RUNNING MUST NOT LOOK LIKE ONE THAT FOUND NOTHING.
+    # These two are one fact from two sides: when the offer is unfiltered the words
+    # must be there to say so.
+    check(ExplorerView.filter_notice_for(absent) != "",
+            "an absent contract produced no no-filter notice, so a complete offer would be "
+                    + "shown with nothing saying the year filter never ran")
+    var passed := absent.offerable_among(["mill", "wharf"], 1900)
+    check(passed.size() == 2,
+            "an absent contract filtered the offer down to %d of 2, so the view would show a "
+                    % passed.size() + "narrowed list while reporting that no filter is in force")
+
+    var cat := CatalogueContract.load_from()
+    if not cat.present:
+        print("explorer offer: SKIPPED the contract half -- the catalogue is not fetched")
+        return
+    check(ExplorerView.filter_notice_for(cat) == "",
+            "a PRESENT contract still produced a no-filter notice (%s), so the owner would be "
+                    % ExplorerView.filter_notice_for(cat)
+                    + "told no filter is running while one is -- row 795's (ii) exactly")
+    # ⚠ A SYNTHETIC NAME THE CONTRACT CANNOT KNOW, so this needs no `available_from`
+    # and builds no proxy for one. A type the contract does not NAME is excluded by
+    # `offerable_among` regardless of any date, so the filter is shown to filter.
+    var unknown := "zz_not_a_type_any_catalogue_names"
+    var offered := cat.offerable_among([unknown], 1900)
+    check(not offered.has(unknown),
+            "the offer contains %s, a type no catalogue names, so the list the owner picks "
+                    % unknown + "from is not the filtered one -- row 795's (i)")
+    check(ExplorerView.unnamed_among_observed(cat, [unknown]).has(unknown),
+            "%s is absent from the unnamed set while also being absent from the offer, so the "
+                    % unknown + "view would drop a type silently instead of naming it -- which "
+                    + "is the whole of §25 backlog 753's lesson, and row 795's (iii)")
+
+
+## ⚠⚠ THE EXPLORER'S HEADLESS REFUSAL, TESTED AS TEXT AND NOT BY RUNNING IT.
+##
+## ⛔ THE SUITE STAYS PROCESS-FREE, BY RULING, AND THE REASON IS AN INCIDENT. On
+## 2026-11-28 the explorer opened on the owner's screen for about two minutes
+## during a by-hand test of this very refusal: a zsh loop passed an argument list
+## through an UNQUOTED parameter, zsh did not word-split it, the list arrived as
+## one argument, matched neither flag under an equality test, and the script fell
+## through and started a window. A gate that can spawn a tool whose fall-through
+## opens a window is that hazard with a schedule attached, so `OS.execute` is not
+## introduced here.
+##
+## SO THIS READS THE SCRIPT, as the audit-set check reads `tools/audit.sh`. It
+## asserts the SHAPE that makes the refusal reachable before anything starts. The
+## BEHAVIOUR is a by-hand check, run once with literal arguments one call at a
+## time, and its four results are recorded in the hand-back rather than here.
+##
+## ⚠ WHAT A TEXT CHECK CANNOT DO, SAID PLAINLY: it cannot prove the script refuses.
+## It proves the decision exists, matches by substring, and sits before every
+## engine start. A shape that permits the refusal is weaker than the refusal, and
+## it is what can be had without putting a window behind a gate.
+func test_the_explorer_refuses_headless_before_anything_starts() -> void:
+    var f := FileAccess.open("res://tools/explorer.sh", FileAccess.READ)
+    check(f != null, "tools/explorer.sh is missing, so the owner's look has no driver")
+    if f == null:
+        return
+    var lines := f.get_as_text().split("\n")
+    var i_def := -1
+    var i_call := -1
+    var i_engine := -1
+    var i_checkonly_exit := -1
+    var n_engine := 0
+    for i in lines.size():
+        var ln := str(lines[i])
+        if ln.begins_with("refusal_for_args()"):
+            i_def = i
+        if ln.begins_with("if refusal_for_args "):
+            i_call = i
+        if ln.find("\"$GODOT\"") >= 0 and not ln.strip_edges().begins_with("#"):
+            n_engine += 1
+            if i_engine < 0:
+                i_engine = i
+        if ln.find("CHECK_ONLY") >= 0 and ln.find("-eq 1") >= 0:
+            i_checkonly_exit = i
+    check(i_def >= 0, "tools/explorer.sh defines no `refusal_for_args`, so the decision is "
+            + "inline again and cannot be reasoned about as one thing")
+    check(i_call >= 0, "tools/explorer.sh never calls `refusal_for_args`, so it is defined and "
+            + "unused -- a refusal that does not run")
+    check(i_engine >= 0, "tools/explorer.sh never invokes $GODOT, so it no longer starts the "
+            + "view at all")
+    check(n_engine == 1,
+            "tools/explorer.sh invokes $GODOT %d times; with more than one, a refusal placed "
+                    % n_engine + "before the first does not guard the others")
+    check(i_call < i_engine,
+            "`refusal_for_args` is called at line %d and the engine starts at line %d, so "
+                    % [i_call + 1, i_engine + 1] + "--headless would reach the renderer before "
+                    + "anything refused it")
+    check(i_checkonly_exit > i_call,
+            "the --check-args exit is at line %d and the refusal at line %d; with the exit "
+                    % [i_checkonly_exit + 1, i_call + 1] + "first, `--check-args --headless` "
+                    + "would report success instead of refusing")
+    # ⚠ SUBSTRING MATCHING IS THE INCIDENT'S FIX AND IS CHECKED AS SUCH. An
+    # equality test is what let a mis-split argument list through.
+    var text := f.get_as_text()
+    check(text.find("*--headless*") >= 0,
+            "tools/explorer.sh no longer matches --headless by substring, so an argument list "
+                    + "that arrives as ONE word (the zsh no-word-split case) falls through to a "
+                    + "window, which is exactly what happened on 2026-11-28")
+    check(text.find("*--check-args*") >= 0,
+            "tools/explorer.sh no longer refuses a mis-split --check-args, so a list arriving "
+                    + "as one word without --headless in it would start the view")
 
 
 ## ⚠⚠ GA-4 ITEM 6: THE NEIGHBOUR STATES THIS CLIENT COMPUTES, AGAINST THE ONES

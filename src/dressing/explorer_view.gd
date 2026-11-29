@@ -754,8 +754,12 @@ func _chrome(vp: Vector2) -> void:
     # ⚠ A FILTER THAT IS NOT RUNNING MUST NOT LOOK LIKE ONE THAT FOUND NOTHING.
     # Said whenever the contract is absent or unusable, so a complete offer is
     # never mistaken for a narrowed one.
-    if _contract != null and not _contract.present:
-        _text(Vector2(20, line_y), "no year filter: %s" % _contract.no_filter_reason(),
+    # ⚠ THE CONDITION IS NOW THE NOTICE ITSELF BEING NON-EMPTY, which is one fact
+    # instead of two agreeing ones: `filter_notice_for` returns "" exactly when a
+    # filter is in force, so the line is drawn iff there are words to draw.
+    var filter_notice := ExplorerView.filter_notice_for(_contract)
+    if filter_notice != "":
+        _text(Vector2(20, line_y), "no year filter: %s" % filter_notice,
                 Color(0.9, 0.6, 0.2))
         line_y += 18.0
     if _tool != "":
@@ -986,9 +990,98 @@ func _tool_choices() -> Array:
 ## described the interim after 2177 had replaced it. Reading the prose found the
 ## behaviour, not the other way round.
 ##
-## With no contract at all, nothing is removed and nothing is named: the year
-## filter is simply not running, and the view says that in words rather than
+## ⚠ WHICH BRANCH IS LIVE, STATED PRECISELY, BECAUSE THIS PROSE USED TO NAME THE
+## WRONG ONE. The reachable case is a contract that is PRESENT == FALSE: nothing
+## is removed, nothing is named, the year filter is simply not running, and the
+## view says that in words -- `no_filter_reason` supplies them -- rather than
 ## leaving a narrowed-looking list that was never narrowed.
+## The `_contract == null` branch below is DEFENSIVE AND UNREACHABLE once the load
+## path has run: `CatalogueContract.load_from` never returns null, it returns a
+## constructed object even when the file is absent, and `_contract` is assigned
+## from nothing else. It is kept because a null here would otherwise crash the
+## offer, not because it is a case the owner can reach.
+## ⚠ The earlier wording said the view "says that in words" of the NULL case,
+## while the drawing guard deliberately excludes it -- a comment describing an
+## unreachable branch as the live one, which is the same class of defect as the
+## false guarantee `city_massing.gd` carried for six commits. It reads as a bug
+## until you check, and then it is only prose. Checked, and corrected here.
+## ⚠⚠ THE OFFER'S YEAR AND THE COMMIT'S YEAR, FROM ONE FUNCTION, SO THEY CANNOT
+## DRIFT. §25 backlog 795's seam, option (b).
+##
+## This rule had TWO COPIES -- `_types_offered` asked one year and `_commit_place`
+## stamped another -- and nothing in the tree compared them. They agreed, but
+## agreement maintained by hand is a coincidence with a maintenance schedule: an
+## edit to either would have offered a type the session then refused, or withheld
+## one it would have accepted, with no check able to see it. Both sites now call
+## this.
+##
+## ⚠ `from` IS Y + 1, AND THAT IS THIS CLIENT'S RESTRICTION RATHER THAN THE RULE.
+## Decision 2149 (3) allows any `from >= Y + 1`; the first version offers only the
+## next year, because the owner is playing year by year and a later date has no
+## use yet. A pin dated at or before Y is refused by the session with `rewind to
+## from - 1 first`. (This paragraph travelled here from `_commit_place`, where it
+## was written; it belongs with the rule it describes.)
+##
+## ⚠ WITH NO SESSION THE ANSWER IS THE VIEW'S OWN YEAR AND NOT `session + 1`.
+## That asymmetry is deliberate and is the only reason this takes three arguments:
+## the offer still has to be computed for the committed dressing, where there is
+## no session to date a placement from, while `_commit_place` returns before
+## reaching here when no session is present. So the fallback is the offer's
+## business alone -- it is not a default for the commit.
+##
+## STATIC, SO THE GATE CAN REACH IT. `ExplorerView` is a scene node needing a tree
+## and a fetched dressing, which is row 795's complaint and is still true; a static
+## function on it needs none of that, and `class_name ExplorerView` already makes
+## it addressable without an import pass.
+static func offer_from_year(session_present: bool, session_year: int, view_year: int) -> int:
+    if not session_present:
+        return view_year
+    return session_year + 1
+
+
+## The distinct feature types in whichever row set the view is drawing.
+##
+## ⚠ THE SESSION'S ROWS WIN WHENEVER IT HAS ANY, AND THE FALLBACK IS ALL-OR-
+## NOTHING. With a session open the committed dressing is not drawn at all -- one
+## city on screen, never two -- so the two sets are never mixed. A session with
+## zero rows falls back entirely, which is the case that is invisible on screen:
+## it looks the same as a session whose rows happen to carry no types.
+static func observed_types_of(session_rows: Array, committed_rows: Array) -> Array:
+    var seen := {}
+    for f: Dictionary in (session_rows if session_rows.size() > 0 else committed_rows):
+        var ty := str(f.get("type", ""))
+        if ty != "":
+            seen[ty] = true
+    return seen.keys()
+
+
+## Which observed types the contract does not name, as a set.
+##
+## ⚠ EMPTY WHEN THERE IS NO USABLE CONTRACT, AND THAT IS NOT THE SAME CLAIM AS
+## "every type is named". An absent contract names nothing, so every type is
+## unnamed by it -- but printing all of them as unnamed would tell the owner the
+## catalogue rejected them, when in fact it never spoke. The no-filter notice is
+## what covers that case, which is why this returns empty rather than everything.
+static func unnamed_among_observed(cat: CatalogueContract, observed: Array) -> Dictionary:
+    var out := {}
+    if cat == null or not cat.present:
+        return out
+    for t in cat.unnamed_among(observed):
+        out[str(t)] = true
+    return out
+
+
+## The words for the no-year-filter notice, or "" when a filter IS running.
+##
+## ⚠ A FILTER THAT IS NOT RUNNING MUST NOT LOOK LIKE ONE THAT FOUND NOTHING, which
+## is the whole reason this string exists. Empty means "a filter is in force and
+## the offer you see is narrowed"; non-empty means "nothing was narrowed".
+static func filter_notice_for(cat: CatalogueContract) -> String:
+    if cat == null or cat.present:
+        return ""
+    return cat.no_filter_reason()
+
+
 func _types_offered(observed: Array) -> Array:
     if _contract == null:
         return observed.duplicate()
@@ -1001,19 +1094,19 @@ func _types_offered(observed: Array) -> Array:
     # is struck and carries only the lesson), so
     # a rule written here is a rule nothing tests; what is left here is the one
     # thing only the view knows, which year to ask about.
-    var from_year := (_session.year + 1) if (_session != null and _session.is_present()) else _year
+    # ⚠ THE SAME FUNCTION `_commit_place` USES. The guard is computed once and
+    # `session_year` is only read when it holds, so a null session cannot reach
+    # `.year` here.
+    var present := _session != null and _session.is_present()
+    var from_year := ExplorerView.offer_from_year(present,
+            _session.year if present else 0, _year)
     return _contract.offerable_among(observed, from_year)
 
 
 ## The distinct feature types this view has observed — the session's own rows
 ## when it has them, the committed dressing's otherwise.
 func _observed_types() -> Array:
-    var seen := {}
-    for f: Dictionary in (_session_features if _session_features.size() > 0 else _features):
-        var ty := str(f.get("type", ""))
-        if ty != "":
-            seen[ty] = true
-    return seen.keys()
+    return ExplorerView.observed_types_of(_session_features, _features)
 
 
 ## Recompute which observed types the contract does not name.
@@ -1027,11 +1120,7 @@ func _observed_types() -> Array:
 ## names anything**, and §25 backlog 753's whole lesson was that an unknown class
 ## must be named on screen rather than left to be noticed.
 func _refresh_unnamed_types() -> void:
-    _types_unnamed = {}
-    if _contract == null or not _contract.present:
-        return
-    for t in _contract.unnamed_among(_observed_types()):
-        _types_unnamed[str(t)] = true
+    _types_unnamed = ExplorerView.unnamed_among_observed(_contract, _observed_types())
 
 
 ## One click or release with a tool active.
@@ -1070,12 +1159,13 @@ func _commit_place() -> void:
         _notice = "%s: nothing placed yet" % _tool
         queue_redraw()
         return
-    # ⚠ `from` IS Y + 1, AND THAT IS THIS CLIENT'S RESTRICTION RATHER THAN THE
-    # RULE. Decision 2149 (3) allows any `from >= Y + 1`; the first version
-    # offers only the next year, because the owner is playing year by year and a
-    # later date has no use yet. A pin dated at or before Y is refused by the
-    # session with `rewind to from - 1 first`.
-    var from_year := _session.year + 1
+    # ⚠⚠ THE SAME FUNCTION THE OFFER USES, WHICH IS THE POINT. This was a second
+    # copy of `_session.year + 1`, and the paragraph explaining it now lives with
+    # `offer_from_year`. `true` is passed because the guard at the top of this
+    # function has already returned when no session is present -- so the offer's
+    # view-year fallback is unreachable from here, and that is stated rather than
+    # relied on silently.
+    var from_year := ExplorerView.offer_from_year(true, _session.year, _year)
     var fields := {}
     var choices := _tool_choices()
     var choice := str(choices[_tool_choice]) if _tool_choice < choices.size() else ""

@@ -81,13 +81,74 @@ set -uo pipefail
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 cd "$(dirname "$0")/.."
 
-for a in "$@"; do
-  if [ "$a" = "--headless" ]; then
-    echo "explorer.sh: --headless draws nothing and would report a clean run." >&2
-    echo "The owner's look is a person's step. Refusing." >&2
-    exit 2
-  fi
-done
+# ⚠⚠ THE REFUSAL AS A PURE FUNCTION OF THE ARGUMENT LIST, AND WHY IT STAYS IN THE
+# SHELL. It has to fire BEFORE the engine starts, because starting the engine with
+# --headless is the very thing being refused -- so it cannot live in GDScript and
+# be asked, since asking would mean starting what it exists to prevent.
+#
+# It prints and returns 0 when it refuses, so there is ONE copy of the decision
+# and ONE copy of the words.
+# ⚠⚠⚠ IT MATCHES BY SUBSTRING, AND THAT IS THE FIX FOR A REAL INCIDENT ON
+# 2026-11-28: THE EXPLORER OPENED ON THE OWNER'S SCREEN DURING A TEST OF THIS
+# VERY REFUSAL.
+#
+# The cause was zsh, where an UNQUOTED PARAMETER DOES NOT WORD-SPLIT. A test loop
+# passed `$args` holding "--check-args --headless", and it arrived as ONE
+# argument. It equalled neither flag, so an equality test refused nothing, and the
+# script fell through and started a window that stayed up for about two minutes.
+#
+# So an argument CONTAINING `--headless` is refused however it is spelled, and an
+# argument containing `--check-args` that is not EXACTLY that is refused as a
+# mis-split list. A list that arrived as one word now refuses instead of drawing.
+#
+# ⚠ NARROW ON PURPOSE, BY RULING. This does NOT refuse every unrecognised flag:
+# the script forwards "$@" to the engine, so a general refusal would change the
+# owner's ordinary use of their own tool. It closes the incident's shape and
+# nothing else.
+refusal_for_args() {
+  for a in "$@"; do
+    case "$a" in
+      *--headless*)
+        echo "explorer.sh: --headless draws nothing and would report a clean run." >&2
+        echo "The owner's look is a person's step. Refusing." >&2
+        return 0
+        ;;
+    esac
+    case "$a" in
+      --check-args) ;;
+      *--check-args*)
+        echo "explorer.sh: the argument [$a] contains --check-args but is not exactly it," >&2
+        echo "so an argument list has arrived as ONE word -- the zsh no-word-split case." >&2
+        echo "Refusing rather than falling through to a window." >&2
+        return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
+# ⚠⚠ `--check-args` EXISTS SO THE GATE CAN TEST BOTH DIRECTIONS WITHOUT OPENING A
+# WINDOW ON THE OWNER'S SCREEN. Until now no test exercised this refusal at all,
+# in either direction -- §25 backlog 795's complaint, and the reason is plain: the
+# only way to reach the ordinary path was to START THE VIEW, which during a gate
+# would put a window in front of whoever is at the machine. This mode decides and
+# exits, touching no renderer and no engine, so the untested direction becomes the
+# cheap one. It mirrors `--selftest` on the python tools and `--control-*` on the
+# suite runner: this repo's way of making a decision reachable without its
+# consequences.
+CHECK_ONLY=0
+if [ "${1:-}" = "--check-args" ]; then
+  CHECK_ONLY=1
+  shift
+fi
+
+if refusal_for_args "$@"; then
+  exit 2
+fi
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  echo "explorer.sh: these arguments would start a WINDOWED look; --check-args starts nothing."
+  exit 0
+fi
 
 before=$(git diff --quiet -- project.godot 2>/dev/null; echo $?)
 
