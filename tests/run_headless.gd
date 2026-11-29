@@ -400,6 +400,10 @@ func _initialize() -> void:
     # matters -- but a comment pointing at the wrong line is how the next
     # person inserts a test BELOW the control and takes the control's reach
     # away without a red gate. Moved back to the line it describes.
+    # §25 BACKLOG 810 ITEM 1: the surface maximum by heading 2.5's exact rule,
+    # and the same rule over the ground this client actually draws.
+    _run(test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule, "test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule")
+    _run(test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss, "test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -25055,14 +25059,14 @@ func test_the_citys_ground_refuses_by_naming_exactly_what_is_missing() -> void:
 ## client's two domains become one.
 ##
 ## ⚠ WHAT IS ASSERTED AND WHAT IS ONLY REPORTED, and the line matters.
-## Heading 5 publishes the ring counts and the twist distribution as DESIGN-SIDE
+## Heading 5 publishes the ring counts and the two-triangle-miss distribution as DESIGN-SIDE
 ## READS, and says in so many words that they are "a design-side reproduction …
 ## not to be quoted as measured until" the humans lane pins them at §25 backlog
 ## 802. 802 has not landed (checked: the dispatch names it as theirs).
 ##
 ## So this test ASSERTS only what is true of my own geometry independently --
 ## that `H` is exact at a tile centre, that every ring centre is inside the clip,
-## that the twist formula agrees with a hand-computed saddle -- and REPORTS the
+## that the two-triangle-miss formula agrees with a hand-computed saddle -- and REPORTS the
 ## comparison against the note's figures without asserting it. Asserting equality
 ## against an unpinned read would turn a disagreement into a red gate when the
 ## plan says to report the difference and not adjust.
@@ -25078,8 +25082,11 @@ func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
     # independently recorded 0.50 of the corner spread for the same case at item
     # 4. Two derivations agreeing is why this is asserted and not merely printed.
     check(absf(absf(0.0 + 0.0 - 1.0 - 1.0) / 4.0 - 0.5) < 1e-12,
-            "the twist of a 0,1,1,0 saddle is not 0.5, so the formula read from heading 5 "
-                    + "has been transcribed wrongly")
+            "the TWO-TRIANGLE MISS of a 0,1,1,0 saddle is not 0.5, so the formula read from "
+                    + "heading 5 has been transcribed wrongly. ⚠ THE MISS, NOT THE TWIST: the "
+                    + "corners' twist of that saddle is 2.0 and the miss is a QUARTER of it. This "
+                    + "check's number was always right and its words named the wrong quantity, "
+                    + "which is the factor of four decision 2232 traced back to this tree")
 
     # ⚠ §25 BACKLOG 802's PIN, PRE-MERGE. These sit on the humans branch and are
     # NOT on main, so they are compared against and labelled as such, never
@@ -25123,7 +25130,7 @@ func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
         var ox := centres.origin_m[0]
         var oy := centres.origin_m[1]
         var ring_pin: Dictionary = ca[4]
-        var twist_pin: Dictionary = ca[5]
+        var miss_pin: Dictionary = ca[5]
         for year in [1890, 1940, 1990, 2039]:
             var want_ring := int(ring_pin.get(year, -1))
             var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
@@ -25214,8 +25221,8 @@ func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
                             + "is undefined at the surface's own outer tiles and decision "
                             + "2226's claim that nothing is extrapolated does not hold here")
 
-            # ---- THE TWIST, REPORTED AGAINST THE NOTE AND NOT ASSERTED ----
-            var tw := CitySurface.twists(idx, ox, oy, tile_m, clip, zc, problems)
+            # ---- THE TWO-TRIANGLE MISS, REPORTED AGAINST THE NOTE, NOT ASSERTED ----
+            var tw := CitySurface.two_triangle_misses(idx, ox, oy, tile_m, clip, zc, problems)
             tw.sort()
             var over := 0
             var kerb := float((contract.get("constants", {}) as Dictionary).get("ground.kerb_m", 0.3))
@@ -25228,13 +25235,13 @@ func test_the_surface_is_one_function_and_the_ring_is_sampled() -> void:
                     + "ring8 %d (note's design-side read %d, delta %+d), ring4 %d; %d cells, "
                     % [ring8.size(), want_ring, ring8.size() - want_ring, ring4.size(),
                        tw.size()]
-                    + "twist over %.2f m on %d (%.1f%%), p50 %.3f p90 %.3f worst %.3f"
+                    + "miss over %.2f m on %d (%.1f%%), p50 %.3f p90 %.3f worst %.3f"
                     % [kerb, over, share, CitySurface.quantile(tw, 0.5),
                        CitySurface.quantile(tw, 0.9),
                        0.0 if tw.is_empty() else float(tw[tw.size() - 1])])
-            if twist_pin.has(year):
-                var tp: Dictionary = twist_pin[year]
-                print("  twist vs 802's pin (pre-merge) %s %d: cells %d/%d (%+d), over %d/%d "
+            if miss_pin.has(year):
+                var tp: Dictionary = miss_pin[year]
+                print("  miss vs 802's pin (pre-merge) %s %d: cells %d/%d (%+d), over %d/%d "
                         % [name, year, tw.size(), int(tp["cells"]),
                            tw.size() - int(tp["cells"]), over, int(tp["over"])]
                         + "(%+d), worst %.6f/%.6f (%+.6f)"
@@ -25469,3 +25476,296 @@ func test_the_exactly_on_threshold_features_are_measured_not_assumed() -> void:
                     "" if on_edge.is_empty() else " -- " + ", ".join(on_edge)])
     check(looked > 0, "no feature-year was examined for the threshold, so the measurement above "
             + "reports an empty set because nothing ran rather than because nothing is on the edge")
+
+
+## §25 backlog 810 ITEM 1 — `kerb_surface_max_m` BY HEADING 2.5's EXACT RULE.
+##
+## ⚠⚠ WHAT MAKES THIS ASSERTABLE RATHER THAN REPORTED, AND IT IS NEW AT v6. The
+## reference's readout now publishes `surface.cells` and `surface.worst_m` per
+## settlement-year, so the figures this lane used to compare against DESIGN-SIDE
+## PROSE are now ARTEFACT DATA. Heading 5's own basis note called its reads "a
+## design-side reproduction … not to be quoted as measured"; at contract version
+## 6 the humans lane has pinned them, so an equality here is like for like.
+##
+## ⚠ AND THE EQUALITY IS NOT A COINCIDENCE, WHICH IS WHY IT IS EXACT. Today's
+## ground is one quad a cell with its vertices AT tile centres (decision 2170),
+## so each vertex is exactly on `H`, each triangle lies inside one cell and
+## crosses no cell line, and the largest `|G - H|` over a cell is the
+## TWO-TRIANGLE MISS at its centre. The reference computes that miss from the
+## clip alone. Two different routes to one number, and they must agree to the
+## digit or one of them is wrong.
+##
+## ⚠⚠⚠ AND THIS IS THE MEASUREMENT THAT CONDEMNS THE MESH, DELIBERATELY TAKEN
+## BEFORE THE MESH IS FIXED. The 25 declared sample points read 0 on this ground
+## because a 4 x 4-commensurate set lands a vertex on each. 2.5's rule reads
+## 16.577268 m at the city's 2039 -- FIFTY-FIVE TIMES `ground.kerb_m`. The
+## instrument lands first (item 1) and the mesh is cut to pass it second (item
+## 2), so the failure is MEASURED rather than predicted and one instrument reads
+## the ground either side of the change.
+##
+## THE SYNTHETIC HALF CHECKS THE RULE ITSELF against heading 5's own
+## hand-computed cases, which exist because 2.5's rule was tested before it was
+## written down. All five are asserted; the 5 x 5 figure is the one that matters
+## most, because 0.18 follows from no formula -- an aligned cut reads the miss
+## over `n squared`, and 5 x 5 is not aligned, so only an implementation that
+## actually cuts at the cell lines can produce it.
+func test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule() -> void:
+    # ---- a tile cut n x n with its vertices on `H`, two triangles a sub-quad ----
+    var z_checker := func(gi: Vector2i) -> float:
+        return float(posmod(gi.x + gi.y, 2))
+    var z_plane := func(gi: Vector2i) -> float:
+        return 3.0 + 2.0 * float(gi.x) - 1.0 * float(gi.y)
+    var all_in := func(_gi: Vector2i) -> bool:
+        return true
+    var h_of := func(u: float, v: float, zf: Callable) -> float:
+        var i := int(floor(u))
+        var j := int(floor(v))
+        return CitySurface._h_local(u - float(i), v - float(j),
+                float(zf.call(Vector2i(i, j))), float(zf.call(Vector2i(i + 1, j))),
+                float(zf.call(Vector2i(i, j + 1))), float(zf.call(Vector2i(i + 1, j + 1))))
+    var tile_cut := func(gx: int, gy: int, n: int, zf: Callable) -> Array:
+        var out: Array = []
+        for p in n:
+            for q in n:
+                var u0 := float(gx) - 0.5 + float(p) / float(n)
+                var u1 := float(gx) - 0.5 + float(p + 1) / float(n)
+                var v0 := float(gy) - 0.5 + float(q) / float(n)
+                var v1 := float(gy) - 0.5 + float(q + 1) / float(n)
+                var c0: Array = [u0, v0, float(h_of.call(u0, v0, zf))]
+                var c1: Array = [u1, v0, float(h_of.call(u1, v0, zf))]
+                var c2: Array = [u1, v1, float(h_of.call(u1, v1, zf))]
+                var c3: Array = [u0, v1, float(h_of.call(u0, v1, zf))]
+                out.append([c0, c1, c2])
+                out.append([c0, c2, c3])
+        return out
+
+    # ---- heading 5's case 1: one cell, corners 0,1,1,0, either diagonal ----
+    var z_saddle := func(gi: Vector2i) -> float:
+        if gi == Vector2i(0, 0) or gi == Vector2i(1, 1):
+            return 0.0
+        if gi == Vector2i(1, 0) or gi == Vector2i(0, 1):
+            return 1.0
+        return 0.0
+    var s0: Array = [0.0, 0.0, 0.0]
+    var s1: Array = [1.0, 0.0, 1.0]
+    var s2: Array = [1.0, 1.0, 0.0]
+    var s3: Array = [0.0, 1.0, 1.0]
+    for diag in [0, 1]:
+        var tris: Array = [[s0, s1, s2], [s0, s2, s3]] if diag == 0 \
+                else [[s0, s1, s3], [s1, s2, s3]]
+        var r: Dictionary = CitySurface.surface_max(tris, z_saddle, all_in)
+        check(absf(float(r["max_m"]) - 0.5) < 1e-12,
+                ("2.5's rule reads %.9f on one cell with corners 0,1,1,0 cut on diagonal %d, "
+                        % [float(r["max_m"]), diag])
+                        + "and heading 5 -- which tested the rule before writing it down -- reads "
+                        + "0.5. The miss is a quarter of the corners' twist, which is 2.0 here, "
+                        + "so a reading of 2.0 would be the twist/miss confusion and one of 0.25 "
+                        + "would be a second quartering")
+        check(int(r["n_pieces"]) == 2,
+                "one cell cut as two triangles is 2 pieces by 2.5's own words, not %d"
+                        % int(r["n_pieces"]))
+        check(float(r["algebra_residual"]) < 1e-12,
+                "the quadratic expansion disagrees with a direct `G - H` by %.3e on the saddle, "
+                        % float(r["algebra_residual"])
+                        + "so the side coefficients are wrong and any maximum they produce is "
+                        + "arithmetic rather than measurement")
+
+    # ---- heading 5's cases 2-4: a checkerboard tile cut 2, 4 and 5 ----
+    # ⚠ THE CHECKERBOARD'S CELL TWIST IS 2.0 AND ITS MISS 0.5, every cell, so an
+    # ALIGNED cut must read 0.5 / n squared exactly and an unaligned one must not.
+    var want: Array = [[2, 0.125], [4, 0.03125], [5, 0.18]]
+    for w in want:
+        var wa: Array = w
+        var n := int(wa[0])
+        var expect := float(wa[1])
+        var cut: Array = tile_cut.call(10, 10, n, z_checker)
+        var r: Dictionary = CitySurface.surface_max(cut, z_checker, all_in)
+        # ⚠ AN `if`, NOT A TERNARY, AND NOT FOR STYLE: a ternary's type is not
+        # inferred here, and one spanning a concatenation has failed to parse in
+        # this file before. A parse fault in this file kills the WHOLE suite.
+        var why := ""
+        if n % 2 == 0:
+            why = ("An EVEN cut lands an edge on the cell lines, where `H` is creased, so it "
+                    + "must read the miss over n squared, 0.5/%d = %.5f."
+                    % [n * n, 0.5 / float(n * n)])
+        else:
+            why = ("A 5 x 5 cut lands NO edge on the cell lines, so it cuts the creases off, "
+                    + "and 0.18 follows from no formula -- only from actually cutting at the "
+                    + "cell lines.")
+        check(absf(float(r["max_m"]) - expect) < 1e-9,
+                ("2.5's rule reads %.9f on a checkerboard tile cut %d x %d and heading 5 reads "
+                        % [float(r["max_m"]), n, n]) + ("%.5f. " % expect) + why)
+        check(float(r["algebra_residual"]) < 1e-9,
+                "the side expansion disagrees with a direct `G - H` by %.3e at %d x %d"
+                        % [float(r["algebra_residual"]), n, n])
+
+    # ---- the piece count, against design's three figures ----
+    # ⚠ A tile is crossed by exactly ONE vertical and ONE horizontal cell line,
+    # at its centre, so an even cut straddles nothing and an odd one does. These
+    # per-tile counts are design's 3,008 / 6,580 / 12,032 divided by its 94 tiles.
+    var counts: Array = [[4, 32], [5, 70], [8, 128]]
+    for c in counts:
+        var cc: Array = c
+        var n := int(cc[0])
+        var per := int(cc[1])
+        var cut: Array = tile_cut.call(10, 10, n, z_checker)
+        var r: Dictionary = CitySurface.surface_max(cut, z_checker, all_in)
+        check(int(r["n_pieces"]) == per,
+                ("a tile cut %d x %d gives %d pieces by 2.5's count and design's figure is %d "
+                        % [n, n, int(r["n_pieces"]), per])
+                        + ("(its %d over 94 tiles). A piece is ONE (triangle, cell) "
+                                % (per * 94)
+                                + "intersection, and this is the arithmetic that pins that "
+                                + "reading rather than leaving it to taste"))
+
+    # ---- a plane is drawn exactly, even cut 5 x 5 ----
+    var pcut: Array = tile_cut.call(10, 10, 5, z_plane)
+    var rp: Dictionary = CitySurface.surface_max(pcut, z_plane, all_in)
+    check(float(rp["max_m"]) < 1e-9,
+            "2.5's rule reads %.3e on a PLANE cut 5 x 5, where every mesh is exact because a "
+                    % float(rp["max_m"])
+                    + "plane has no twist and so no crease. A non-zero here is the rule "
+                    + "inventing error, and heading 5 reads 0 to rounding")
+
+    # ---- the domain clip: a triangle wholly outside is not a piece ----
+    # ⚠ THE HALF DESIGN'S FIGURES DO NOT TEST, said in the plan and tested here:
+    # its 94 tiles are interior, so no figure of its own exercises the clip.
+    var only_origin := func(gi: Vector2i) -> bool:
+        return gi == Vector2i(0, 0)
+    var far: Array = [[[40.1, 40.1, 0.0], [40.9, 40.1, 0.0], [40.9, 40.9, 0.0]]]
+    var rf: Dictionary = CitySurface.surface_max(far, z_checker, only_origin)
+    check(int(rf["n_pieces"]) == 0 and float(rf["max_m"]) == 0.0
+                    and int(rf["n_tris_off_domain"]) == 1,
+            ("a triangle entirely off the domain gave %d pieces, max %.6f and %d counted off "
+                    % [int(rf["n_pieces"]), float(rf["max_m"]), int(rf["n_tris_off_domain"])])
+                    + "domain. 2.5 measures triangles that MEET the domain, so one that does "
+                    + "not must contribute nothing AND be counted, because a maximum over "
+                    + "triangles that were silently dropped is the absence-read-as-a-pass shape")
+
+
+## §25 backlog 810 ITEM 1, THE REAL GROUND — and it reads 55x the kerb today.
+##
+## Builds the ground `CityGround` actually draws and measures it by 2.5's rule,
+## then asserts the figure against the REFERENCE'S OWN `surface.worst_m`.
+##
+## ⚠ THE CONVERSION TO CELL COORDINATES IS EXACT AND USES NO FLOAT PATH. Every
+## vertex of this mesh sits AT a tile centre, and an integer `u` IS a tile
+## centre, so a vertex's cell coordinate is its LATTICE INDEX -- read from the
+## centres file, not computed from a narrowed local metre. `CityGround` narrows
+## to float32 for the renderer; this reads `heights`, which is the float64 before
+## narrowing, so the measurement is not of the narrowing.
+func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void:
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                "res://assets/dressing_dem/city/",
+                "res://assets/dressing_readout/ga-1503010406/massing_readout.json"],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/",
+                "res://assets/dressing_readout/ga-1504000507/massing_readout.json"],
+    ]
+    # ⚠ `tile_m` COMES FROM THE CONTRACT, as it does in every other test here,
+    # and never from a literal: `dressing.tile_m` is the artefact's to state.
+    var contract := _doc_at(MASSING_CONTRACT)
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 0))
+    if tile_m <= 0:
+        print("2.5 on the drawn ground: SKIPPED -- the contract carries no `dressing.tile_m`, "
+                + "and a literal 100 here would be this tree asserting the artefact's value")
+        return
+    var ran := 0
+    for c in cities:
+        var ca: Array = c
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var centres := _city_centres(dress, str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var readout: Dictionary = _doc_at(str(ca[4]))
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("2.5 on the drawn ground: SKIPPED for %s -- an artefact is absent" % name)
+            continue
+        if readout.is_empty():
+            print("2.5 on the drawn ground: SKIPPED for %s -- no readout fetched, so there is "
+                    % name + "nothing to assert the figure against")
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var ox := centres.origin_m[0]
+        var oy := centres.origin_m[1]
+        var ryears: Dictionary = readout.get("years", {})
+        for year in [1890, 2039]:
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
+                continue
+            var idx := CitySurface.indices_of(surface, centres)
+            var first := str((surface.keys() as Array)[0])
+            var o := centres.centre_of(first)
+            if o.size() != 2:
+                continue
+            var built := CityGround.build(surface, centres, clip, tile_m,
+                    DemClip.Mode.BILINEAR, o[0], o[1])
+            check(built.n_refused_no_centre == 0 and built.n_refused_no_height == 0,
+                    ("%s at %d: the ground refused %d tiles for no centre and %d for no height. "
+                            % [name, year, built.n_refused_no_centre,
+                               built.n_refused_no_height])
+                            + "The cell counts below can only be compared like for like while "
+                            + "both sides see the same tiles")
+            # ---- the mesh's triangles, in cell coordinates, exactly ----
+            var tris: Array = []
+            var n_idx := built.indices.size()
+            var k := 0
+            while k + 2 < n_idx:
+                var tri: Array = []
+                for m in 3:
+                    var vi := int(built.indices[k + m])
+                    var gi := centres.index_of(str(built.keys[vi]))
+                    tri.append([float(gi.x), float(gi.y), float(built.heights[vi])])
+                tris.append(tri)
+                k += 3
+            var z_of := func(gi: Vector2i) -> float:
+                var q: Array = []
+                return CitySurface.z_at_tile(gi, ox, oy, tile_m, clip, {}, q)
+            var in_domain := func(gi: Vector2i) -> bool:
+                return idx.has(gi)
+            var r: Dictionary = CitySurface.surface_max(tris, z_of, in_domain)
+            # ---- the reference's own figure for the same cells ----
+            var ry: Dictionary = ryears.get(str(year), {})
+            var sf: Dictionary = ry.get("surface", {})
+            var want_worst := float(sf.get("worst_m", -1.0))
+            var want_cells := int(sf.get("cells", -1))
+            check(want_worst >= 0.0 and want_cells >= 0,
+                    "%s at %d: the readout carries no `surface.worst_m`/`cells`, so this "
+                            % [name, year] + "equality would be vacuous -- version 6 is what "
+                            + "put them there")
+            if want_worst < 0.0:
+                continue
+            ran += 1
+            check(absf(float(r["max_m"]) - want_worst) < 1e-6,
+                    ("%s at %d: 2.5's rule over the DRAWN ground reads %.6f m and the "
+                            % [name, year, float(r["max_m"])])
+                            + ("reference's `surface.worst_m` is %.6f m. " % want_worst)
+                            + "These must agree exactly: this mesh is one quad a cell with its "
+                            + "vertices AT tile centres, so each vertex is on `H`, each triangle "
+                            + "crosses no cell line, and the largest `|G - H|` on a cell IS the "
+                            + "two-triangle miss the reference computes from the clip alone. A "
+                            + "factor near 4 either way is the twist/miss confusion again")
+            check(int(r["n_pieces"]) == 2 * want_cells,
+                    ("%s at %d: %d pieces against 2 x %d cells. Two triangles a cell, each "
+                            % [name, year, int(r["n_pieces"]), want_cells])
+                            + "wholly inside one cell, so the piece count is twice the cell "
+                            + "count or the two sides are not measuring the same cells")
+            check(float(r["algebra_residual"]) < 1e-6,
+                    "%s at %d: the side expansion disagrees with a direct `G - H` by %.3e"
+                            % [name, year, float(r["algebra_residual"])])
+            # ⚠ REPORTED, NOT ASSERTED: the kerb multiple. It is the point of the
+            # measurement and it is not a pass/fail until item 2 has cut the mesh.
+            print("  2.5 on the drawn ground %s %d: kerb_surface_max_m %.6f m over %d pieces "
+                    % [name, year, float(r["max_m"]), int(r["n_pieces"])]
+                    + "(%d sides, %d turning points used), %.1fx ground.kerb_m -- the 25 "
+                    % [int(r["n_sides"]), int(r["n_turning"]),
+                       float(r["max_m"]) / 0.3]
+                    + "declared sample points read 0 on this same ground")
+    check(ran >= 1,
+            "2.5's rule was not measured against the reference's figure on a single "
+                    + "settlement-year, so every equality above is vacuous")
