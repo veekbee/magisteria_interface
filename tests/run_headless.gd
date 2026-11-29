@@ -357,6 +357,7 @@ func _initialize() -> void:
     _run(test_the_citys_ground_refuses_by_naming_exactly_what_is_missing, "test_the_citys_ground_refuses_by_naming_exactly_what_is_missing")
     _run(test_the_surface_is_one_function_and_the_ring_is_sampled, "test_the_surface_is_one_function_and_the_ring_is_sampled")
     _run(test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines, "test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines")
+    _run(test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds, "test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds")
     # GA-4 ITEM 4: the v4 re-pin's two constants and the scoping that keeps
     # the slice's integer discipline true after the contract stopped being
     # all integers.
@@ -23303,6 +23304,328 @@ func test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines()
     check(ran == 8,
             "the domain was built for %d (city, year) pairs and 8 are owed, so the figures "
                     % ran + "above cover less than they read")
+
+
+## ⚠⚠ §25 BACKLOG 803 STEP B: THE SEAM, `G* = (1 − w)·H + w·S`.
+##
+## Decision 2226's seam, paraphrased: beyond the domain's edge the ground is a
+## declared blend over `ground.taper_m`, with `s` the distance to the domain,
+## `t = min(1, s/taper_m)`, `w = 3t² − 2t³` and `G* = (1 − w)·H + w·S`.
+##
+## ⚠ WHAT THIS TEST DOES NOT TOUCH, AND WHY THAT IS THE POINT. `S` is ambiguous in
+## heading 2's own sentence -- "as it draws it, detail included" names the mesh's
+## drawn height AND the lattice-plus-detail function, which `ground_surface.gd`
+## keeps deliberately apart with the comment that a consumer wanting one must
+## never take the other by accident. That is a DESIGN question, filed and not
+## resolved here. So every CHECK below is one that does not read `S` at all, and
+## the two readings are PRINTED side by side, labelled, and gated by nothing.
+##
+## ⚠ AND THE BAND IS WHERE BOTH READINGS DIFFER, NOT BEYOND IT. The contract
+## declares `kerb_seam_max_m` in the taper band and on its outer boundary, so
+## nothing is measured past `taper_m`; an earlier draft of this plan argued that a
+## third of the maximum went vacuous out there, which was arguing about a region
+## the contract never samples. `G* = S` at `s = taper_m` is `w(1) = 1` -- a
+## property of the WEIGHT and not of `S` -- so it is one of the hand-computed
+## cases below rather than a per-pair-year check.
+##
+## ⚠ THE OUTWARD SAMPLES ARE WITHHELD WHERE THE NORMAL IS NOT ONE DIRECTION, and
+## counted. Measured over the eight pairs: of 22,848 boundary nodes, 9,644 are
+## STRAIGHT (collinear sides, one normal, usable), 7,780 CONVEX, 5,012 CONCAVE and
+## 412 PINCH -- so 13,204, or 57.8%, have no single normal. At a concave node,
+## stepping along either side's own normal lands ON THE OTHER LEG, giving `s = 0`
+## instead of the intended offset; along the complement wedge's bisector it gives
+## `d·sin45°`. Neither is the declared offset and the text does not choose, so
+## this test skips and COUNTS them rather than guessing a direction.
+func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void:
+    # ---- THE WEIGHT, HAND-COMPUTED BEFORE ANY ARTEFACT IS OPENED ----
+    # w(0) = 0 and w(1) = 1 are the stepless meeting at each end; w(0.5) = 0.5 is
+    # the midpoint; and w'(0) = w'(1) = 0 is what makes the meeting SMOOTH rather
+    # than merely continuous -- a wrong polynomial can pass the first three and
+    # fail these two, which is why they are separate checks.
+    check(absf(SeamBlend.w_of(0.0)) < 1e-12,
+            "w(0) = %s and must be 0, or the blend steps at the edge"
+                    % String.num_scientific(SeamBlend.w_of(0.0)))
+    check(absf(SeamBlend.w_of(1.0) - 1.0) < 1e-12,
+            "w(1) = %s and must be 1, or the blend never reaches the terrain"
+                    % String.num_scientific(SeamBlend.w_of(1.0)))
+    check(absf(SeamBlend.w_of(0.5) - 0.5) < 1e-12,
+            "w(0.5) = %s and must be 0.5" % String.num_scientific(SeamBlend.w_of(0.5)))
+    var e := 1e-6
+    var d0 := (SeamBlend.w_of(e) - SeamBlend.w_of(0.0)) / e
+    var d1 := (SeamBlend.w_of(1.0) - SeamBlend.w_of(1.0 - e)) / e
+    check(absf(d0) < 1e-4,
+            "w'(0) is about %s and must be 0: a blend with a slope at the edge meets H "
+                    % String.num_scientific(d0) + "continuously but not smoothly")
+    check(absf(d1) < 1e-4,
+            "w'(1) is about %s and must be 0, for the same reason at the far end"
+                    % String.num_scientific(d1))
+    var rising := true
+    var prev := -1.0
+    for i in range(0, 101):
+        var wv := SeamBlend.w_of(float(i) / 100.0)
+        if wv < prev - 1e-12:
+            rising = false
+        prev = wv
+    check(rising, "w is not monotone on [0, 1] over a 101-point ladder, so the blend "
+            + "would move back toward H somewhere inside the band")
+
+    var contract := _doc_at(MASSING_CONTRACT)
+    if contract.is_empty():
+        print("seam: SKIPPED -- the massing contract is not fetched")
+        return
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 100))
+    var taper_m := float(consts.get("ground.taper_m", 10))
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                "res://assets/dressing_dem/city/"],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/"],
+    ]
+    # ---- THE TWO READINGS OF `S`, AND WHY ONE OF THEM IS NOT A HEADLESS QUANTITY ----
+    #
+    # ⚠⚠ THE COMPARISON "WHERE THE DRAWN PATCH EXISTS" HAS AN EMPTY DOMAIN HERE,
+    # AND THAT IS A FINDING RATHER THAN A GAP IN THIS TEST. `GroundSurface.patch`
+    # is ASSIGNED BY THE VIEW -- it is a `NearFieldPatch` built by streaming around
+    # a camera -- so in a headless run there is no patch at any point, and
+    # `surface_y` falls through to the coarse mesh everywhere. So the count of
+    # points where the patch exists is 0 BY CONSTRUCTION, not by absence of data,
+    # and a patch-conditioned comparison of the two readings is a FLIGHT
+    # measurement. This lane's standing rule already says where that belongs:
+    # flights are a person's step and never headless.
+    #
+    # ⚠ WHAT IS PRINTED INSTEAD IS LABELLED AS MINE AND NOT AS THE TWO READINGS.
+    # The nearest headless stand-in for "as it draws it" is the tile pyramid's
+    # NATIVE level, which `tools/measure_two_grounds.gd` already calls "the mesh's
+    # ground", and for "detail included" it is the detail field over the overview.
+    # Those are two functions I chose; heading 2's `S` is the design question and
+    # neither print claims to settle it.
+    var pyr := TilePyramid.load_from()
+    var tman := _doc_at(TERRAIN_DIR + "terrain_export.json")
+    var thf: Heightfield = null
+    var tdf: DetailField = null
+    if not tman.is_empty():
+        thf = Heightfield.load_from(tman, TERRAIN_DIR + "heightfield_overview.png")
+        if thf != null and thf.is_loaded():
+            tdf = DetailField.load_from(thf, DetailField.ROWS_PATH, 400.0, null)
+    var have_both := pyr != null and pyr.is_loaded() and tdf != null and tdf.is_loaded()
+    print(("seam: the two readings of S -- patch points 0 BY CONSTRUCTION (no camera, no "
+            + "streaming, so GroundSurface.patch is null headless; a patch-conditioned "
+            + "comparison is a flight measurement). Headless stand-ins available: %s")
+            % ("pyramid native level and the 400 m detail field" if have_both
+               else "NONE -- the pyramid or the detail field is not fetched"))
+
+    var ran := 0
+    for c in cities:
+        var ca: Array = c
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var centres := _city_centres(dress, str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("seam: SKIPPED for %s" % name)
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var ox := centres.origin_m[0]
+        var oy := centres.origin_m[1]
+        for year in [1890, 1940, 1990, 2039]:
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
+                continue
+            ran += 1
+            var idx := CitySurface.indices_of(surface, centres)
+            var edges := CitySurface.domain_edges(idx)
+            var pts := SeamBlend.sample_points(edges, idx, tile_m, ox, oy, taper_m)
+            var on_edge: Dictionary = pts["on_edge"]
+            var outward: Array = pts["outward"]
+            var skipped: Dictionary = pts["skipped"]
+
+            # ---- `s = 0` ON THE EDGE, SO `G* = H` THERE ----
+            # This tests the DISTANCE function against the geometry, not the
+            # weight: w(0) = 0 is already asserted above, so what can fail here is
+            # `distance_to_domain` returning something other than 0 at a point the
+            # boundary construction placed ON the domain.
+            var off_edge := 0
+            var worst_edge := 0.0
+            for k in on_edge:
+                var pa: Array = on_edge[k]
+                var sd := SeamBlend.distance_to_domain(float(pa[0]), float(pa[1]),
+                        ox, oy, tile_m, idx, 1)
+                if sd > 1e-9:
+                    off_edge += 1
+                    worst_edge = maxf(worst_edge, sd)
+            check(off_edge == 0,
+                    "%s %d: %d of %d declared edge points are a positive distance from the "
+                            % [name, year, off_edge, on_edge.size()]
+                            + "domain, worst %s m, so `s` is not 0 on the edge and G* does "
+                            % String.num_scientific(worst_edge)
+                            + "not meet H there")
+
+            # ---- THE OUTWARD SAMPLES SIT AT THEIR INTENDED OFFSET ----
+            # ⚠⚠ THIS IS THE NO-OVERLAP CLAIM, TESTED RATHER THAN ASSUMED. I argued
+            # bands cannot overlap because a tile is 100 m and the taper 10 m, so a
+            # band reaches a tenth of a tile while the narrowest hole is a whole
+            # tile. That is an argument from two constants, and an argument of
+            # exactly that shape is what kept a hull round this surface.
+            # ⚠ AND IT IS TESTED WITHOUT LABELLING CURVES, deliberately: counting
+            # "curves within taper_m" needs a decomposition, and at a pinch the
+            # decomposition is the very thing heading 2 leaves open, so that test
+            # would inherit the open question. Instead -- if another component's
+            # band reaches the sample, or the sample has stepped INTO another
+            # island, then the nearest domain point is not the one it was stepped
+            # from and the measured distance is SHORTER than intended. One-sided in
+            # the useful direction, and it reuses the contract's own `s`.
+            var off_offset := 0
+            var worst_offset := 0.0
+            for o in outward:
+                var oa: Array = o
+                var want := float(oa[2])
+                var got := SeamBlend.distance_to_domain(float(oa[0]), float(oa[1]),
+                        ox, oy, tile_m, idx, 1)
+                var err := absf(got - want)
+                if err > 1e-6:
+                    off_offset += 1
+                    worst_offset = maxf(worst_offset, err)
+            check(off_offset == 0,
+                    ("%s %d: %d of %d outward seam samples are not at their intended "
+                            + "offset, worst error %s m. Either two bands meet where the "
+                            + "100 m tile against the %.0f m taper says they cannot, or a "
+                            + "sample stepped into another island.")
+                            % [name, year, off_offset, outward.size(),
+                               String.num_scientific(worst_offset), taper_m])
+
+            # ---- THE NODE CENSUS, BY TWO ROUTES ----
+            # `node_census` classifies by the four tiles incident to a node;
+            # the degree census counts boundary sides meeting at it. Independent
+            # routes to one classification, so the agreement could have failed.
+            var cen := SeamBlend.node_census(idx)
+            var deg := {}
+            for e2 in edges:
+                var ea2: Array = e2
+                var ax := int(ea2[0])
+                var ln := int(ea2[1])
+                var ps := int(ea2[2])
+                var a := Vector2i(ln, ps) if ax == 0 else Vector2i(ps, ln)
+                var b := Vector2i(ln, ps + 1) if ax == 0 else Vector2i(ps + 1, ln)
+                deg[a] = int(deg.get(a, 0)) + 1
+                deg[b] = int(deg.get(b, 0)) + 1
+            var d2 := 0
+            var d4 := 0
+            for k in deg:
+                if int(deg[k]) == 2:
+                    d2 += 1
+                elif int(deg[k]) == 4:
+                    d4 += 1
+            var c_perp: int = int(cen[SeamBlend.NodeKind.CONVEX]) \
+                    + int(cen[SeamBlend.NodeKind.STRAIGHT]) \
+                    + int(cen[SeamBlend.NodeKind.CONCAVE])
+            check(c_perp == d2 and int(cen[SeamBlend.NodeKind.PINCH]) == d4,
+                    ("%s %d: the node census says %d degree-2-equivalent and %d pinches, "
+                            + "and the boundary sides say %d and %d. Two routes to one "
+                            + "classification disagree, so one of them is not classifying "
+                            + "what it says it is.")
+                            % [name, year, c_perp, int(cen[SeamBlend.NodeKind.PINCH]), d2, d4])
+
+            # ---- THE EULER IDENTITY, LIVE ----
+            # V = T + B/2 + (c − h) ties five quantities together, so a miscount in
+            # any one breaks it. Checked live rather than against a pinned figure,
+            # because `c` and `h` are THIS client's measurements and not the
+            # reference's -- pinning them would dress a local read as an external
+            # fact.
+            var ch := SeamBlend.components_and_holes(idx)
+            var nodes_all := {}
+            for k in idx:
+                var gi: Vector2i = k
+                nodes_all[gi] = true
+                nodes_all[Vector2i(gi.x + 1, gi.y)] = true
+                nodes_all[Vector2i(gi.x, gi.y + 1)] = true
+                nodes_all[Vector2i(gi.x + 1, gi.y + 1)] = true
+            var b_sides := edges.size()
+            var euler: int = idx.size() + b_sides / 2 \
+                    + int(ch["components"]) - int(ch["holes"])
+            check(nodes_all.size() == euler,
+                    ("%s %d: the domain has %d distinct lattice nodes and "
+                            + "T + B/2 + (c − h) = %d + %d + (%d − %d) = %d. The Euler "
+                            + "identity does not hold, so one of the five is miscounted.")
+                            % [name, year, nodes_all.size(), idx.size(), b_sides / 2,
+                               int(ch["components"]), int(ch["holes"]), euler])
+
+            # ---- A HOLE BOUNDARY IS VISITED WHERE THERE IS ONE ----
+            # ⚠ ASSERTED AS AN EQUALITY AND NOT AS `> 0`. The city at 1890 has ZERO
+            # holes, so `> 0` would fail on correct data there, and a check scoped
+            # to "the years that have holes" would be a guard written where the
+            # answer was already known. The equality makes 1890's zero a POSITIVE
+            # claim about an absence.
+            # ⛔ THE FIRST VERSION OF THIS CHECK WAS VACUOUS AND I WROTE IT WHILE
+            # QUOTING THE RULE AGAINST IT. It called `components_and_holes` twice
+            # and asserted the two results agreed -- which a deterministic function
+            # always does. It could not have failed on any input.
+            # What coverage needs is whether the seam's own samples EVER VISIT A
+            # HOLE's boundary: an edge segment whose outward side lands in a hole
+            # cell is a hole-boundary segment. Asserted as an EQUIVALENCE with the
+            # hole count, so the city at 1890 -- which has zero holes -- makes a
+            # POSITIVE claim that it visited none, and a year with holes must have
+            # visited at least one.
+            var holes_now := int(ch["holes"])
+            var hcells := SeamBlend.hole_cells(idx)
+            var hole_segments := 0
+            for e3 in edges:
+                var ea3: Array = e3
+                var ax3 := int(ea3[0])
+                var ln3 := int(ea3[1])
+                var ps3 := int(ea3[2])
+                var sg3 := int(ea3[3])
+                # The cell on the OUTWARD side of this segment.
+                var outside_cell: Vector2i = (
+                        Vector2i(ln3 if sg3 > 0 else ln3 - 1, ps3) if ax3 == 0
+                        else Vector2i(ps3, ln3 if sg3 > 0 else ln3 - 1))
+                if hcells.has(outside_cell):
+                    hole_segments += 1
+            check((hole_segments > 0) == (holes_now > 0),
+                    ("%s %d: %d of %d boundary segments face into a hole while the domain "
+                            + "has %d holes. A year with holes whose seam never visits one "
+                            + "is a seam tested on half its topology; a year with none that "
+                            + "reports some is a hole detector disagreeing with itself.")
+                            % [name, year, hole_segments, edges.size(), holes_now])
+
+            # ---- THE MISMATCH IS MEASURED UNDER BOTH READINGS OF `S` ----
+            # ⚠ PRINTED AND GATED BY NOTHING, under BOTH readings, labelled. Neither
+            # is chosen here. `seam_mismatch_m` is also not published anywhere --
+            # measured and printed is the only form it is cleared in.
+            check(on_edge.size() > 0 and outward.size() > 0,
+                    "%s %d: the seam has %d edge samples and %d outward samples, so an empty "
+                            % [name, year, on_edge.size(), outward.size()]
+                            + "band would read as a pass")
+            # The stand-in difference over this pair-year's edge points, PRINTED.
+            var sdiff := 0.0
+            var sn := 0
+            if have_both:
+                for k in on_edge:
+                    var pb: Array = on_edge[k]
+                    var a_native := pyr.height_at_world(float(pb[0]), float(pb[1]), 0)
+                    var b_fun := tdf.height_at(Vector2(float(pb[0]), float(pb[1])))
+                    if is_nan(a_native) or is_nan(b_fun):
+                        continue
+                    sn += 1
+                    sdiff = maxf(sdiff, absf(a_native - b_fun))
+            print(("seam: %s %d -- the two S stand-ins differ by at most %.3f m over %d of "
+                    + "%d edge points (pyramid native against the 400 m detail field; MY "
+                    + "operationalisation, gating nothing, and not a reading of heading 2)")
+                    % [name, year, sdiff, sn, on_edge.size()])
+            print(("seam: %s %d -- %d edge points, %d outward samples; skipped nodes "
+                    + "convex %d, concave %d, pinch %d; T %d B %d V %d c %d h %d; "
+                    + "off-edge %d, off-offset %d")
+                    % [name, year, on_edge.size(), outward.size(),
+                       int(skipped[SeamBlend.NodeKind.CONVEX]),
+                       int(skipped[SeamBlend.NodeKind.CONCAVE]),
+                       int(skipped[SeamBlend.NodeKind.PINCH]),
+                       idx.size(), b_sides, nodes_all.size(),
+                       int(ch["components"]), int(ch["holes"]), off_edge, off_offset])
+    check(ran == 8,
+            "the seam was built for %d (city, year) pairs and 8 are owed" % ran)
 
 
 ## ⚠⚠ GA-4 ITEM 5: THE PUBLISHED SETTLEMENT GATE — decision 2170's declaration.
