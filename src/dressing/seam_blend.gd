@@ -44,15 +44,30 @@ extends RefCounted
 ## Neither is the declared offset, and neither is wrong under the text — the text
 ## does not say which direction "the edge's normal" means where there are two.
 ##
-## ⚠ THIS FILE THEREFORE CHOOSES NOTHING. It samples the two outward points only
-## where the normal is unique — the interior of a side, and straight nodes — and
-## it COUNTS AND RETURNS every node it skipped, by class. A skipped-and-counted
-## sample is a refusal; a sample placed on a guessed normal would be a construal,
-## and construals are the design side's to mint.
+## ⚠ THIS FILE THEREFORE CHOOSES NOTHING, AND NOW IT STEPS NOWHERE EITHER.
+## It used to sample the two outward points where the normal is unique — the
+## interior of a side, and straight nodes — and to count and return every node it
+## skipped. **§25 backlog 810 item 3 retired that half**, because the figures
+## above are the argument against it: a point set that is withheld at 57.8% of
+## the boundary's nodes is not heading 2.8's point set, it is the part of it the
+## geometry happened to allow. **Decision 2233 settles the question the other way
+## round — no direction is taken from the edge anywhere** — so the seam's surface
+## is measured on the BAND'S OWN TRIANGLES, which are corner-complete and need no
+## normal at all.
+##
+## ⚠⚠ THE FIGURES ABOVE STAND, AND SO DOES THE CLAIM THE RETIRED HALF CARRIED.
+## Those points were also the no-overlap test: one-sided, by the contract's own
+## `s`, because a band reaching another component makes the measured distance
+## SHORTER than the intended offset. **That comparison moved to
+## `CityGround.build`, over every band vertex, as `n_band_s_short`** — a denser
+## and corner-complete point set — and a synthetic pair closer than `2 · taper_m`
+## shows it still fires. Retiring the points without rebuilding the claim would
+## have traded a measurement back for an argument from two constants, and an
+## argument of that shape is what kept a hull round this surface once.
 ##
 ## ⚠ The ON-EDGE sample needs no normal at all (`s = 0`, so `G* = H` there
-## whatever the geometry), so it is taken at EVERY declared edge point, corners
-## included. Only the outward pair is withheld.
+## whatever the geometry), so it is still taken at EVERY declared edge point,
+## corners included. That is the whole of what this function returns now.
 
 
 ## The node classes. `OFF` is a node no tile of the domain touches.
@@ -163,15 +178,30 @@ static func distance_to_domain(px: float, py: float, origin_x: float, origin_y: 
     return best
 
 
-## THE SEAM'S SAMPLE POINTS, with the skipped nodes counted by class.
+## THE SEAM'S ON-EDGE SAMPLE POINTS. The outward half is retired: see the class
+## header, and `CityGround`'s band for where the seam is measured now.
 ##
 ## Returns:
 ##   `on_edge`  -- `[[x, y], …]` every declared edge point, corners included,
 ##                 because `s = 0` there needs no normal
-##   `outward`  -- `[[x, y, s_intended], …]` the two offsets, ONLY where the
-##                 normal is unique: the interior of a side, and STRAIGHT nodes
-##   `skipped`  -- `{CONVEX: n, CONCAVE: n, PINCH: n}`, the nodes whose outward
-##                 pair was withheld
+##
+## ⚠⚠ THE OUTWARD HALF IS RETIRED, §25 backlog 810 item 3. It returned two
+## NORMAL-BASED offsets per edge point and withheld them wherever the normal is
+## not one direction -- and the normal is undefined at **13,204 of 22,848
+## boundary nodes, 57.8%**, which is the finding that retired it. Decision 2233
+## settles it the other way round: no direction is taken from the edge anywhere,
+## so the seam's surface is measured on the BAND'S OWN TRIANGLES, which are
+## corner-complete and need no normal at all.
+##
+## ⚠ AND THE CLAIM THAT HALF CARRIED IS NOT RETIRED WITH IT. Those points tested
+## that bands DO NOT OVERLAP -- one-sided, by the contract's own `s`: if another
+## component's band reaches a sample, the nearest domain point is not the one it
+## was stepped from and the measured distance is SHORTER than intended. That
+## comparison now runs over every band vertex in `CityGround.build`, counted as
+## `n_band_s_short`, and a synthetic pair closer than `2 · taper_m` shows it
+## still fires. Retiring the points without rebuilding the claim would have
+## traded a measurement back for an argument from two constants, which is what
+## kept a hull round this surface once.
 ##
 ## ⚠ `edges` CARRIES THE OUTWARD SIGN FROM STEP A, so the direction is read from
 ## the boundary's own construction rather than re-derived here. A second
@@ -180,17 +210,14 @@ static func sample_points(edges: Array, surface_idx: Dictionary, tile_m: int,
         origin_x: float, origin_y: float, taper_m: float) -> Dictionary:
     var t := float(tile_m)
     var on_edge := {}
-    var outward: Array = []
-    var skipped := {NodeKind.CONVEX: 0, NodeKind.CONCAVE: 0, NodeKind.PINCH: 0}
-    var seen_node := {}
     for e in edges:
         var ea: Array = e
         var axis := int(ea[0])
         var line := int(ea[1])
         var pos := int(ea[2])
-        # ⚠ `outward_sign` and not `sign`: `sign()` is a global function and a
-        # local of that name shadows it for the rest of the scope.
-        var outward_sign := float(ea[3])
+        # ⚠ `ea[3]`, THE OUTWARD SIGN, IS DELIBERATELY NOT READ. It is still in
+        # `domain_edges`' rows and `CityGround`'s band reads it to step the
+        # collar; what is gone is this function stepping anywhere.
         for q in range(0, 5):
             # The declared quarter-grid point, keyed on integers in quarter-tile
             # units so two paths to one corner cannot differ in a float's last bit.
@@ -203,37 +230,13 @@ static func sample_points(edges: Array, surface_idx: Dictionary, tile_m: int,
             var py := origin_y + (along if axis == 0 else on)
             if not on_edge.has(key):
                 on_edge[key] = [px, py]
-            # Is this point a NODE? Only q = 0 and q = 4 land on lattice nodes.
-            var is_node := (q == 0 or q == 4)
-            if is_node:
-                var bump := 1 if q == 4 else 0
-                var nx: int = line if axis == 0 else pos + bump
-                var ny: int = pos + bump if axis == 0 else line
-                var nk := Vector2i(nx, ny)
-                if seen_node.has(nk):
-                    continue
-                seen_node[nk] = true
-                var cls := node_class(nx, ny, surface_idx)
-                if cls != NodeKind.STRAIGHT:
-                    # ⚠ WITHHELD AND COUNTED, NOT GUESSED. The normal is not one
-                    # direction here and heading 2 does not say which to take.
-                    if skipped.has(cls):
-                        skipped[cls] = int(skipped[cls]) + 1
-                    continue
-                # A STRAIGHT node's two sides are collinear, so the side's own
-                # outward normal is the node's, and the nearest break in the edge
-                # is a whole tile away -- 100 m against a 10 m taper.
-            # ⚠ EXPLICIT `: float` AND NOT `:=`. GDScript cannot infer a type
-            # through a ternary whose branches it has not resolved, and the parse
-            # error it raises -- "cannot infer the type" -- names the variable
-            # rather than the ternary, so it reads as a problem with the
-            # assignment instead of with the expression.
-            for d in [taper_m * 0.5, taper_m]:
-                var step := float(d)
-                var ox2: float = px + (outward_sign * step if axis == 0 else 0.0)
-                var oy2: float = py + (0.0 if axis == 0 else outward_sign * step)
-                outward.append([ox2, oy2, step])
-    return {"on_edge": on_edge, "outward": outward, "skipped": skipped}
+            # ⚠ THE NODE CLASSIFICATION IS NOT CONSULTED HERE ANY MORE. It
+            # existed to decide whether a point's outward normal was one
+            # direction, and nothing outward is computed now. `node_class` is
+            # unchanged and still tested on its own -- it is the census the
+            # Euler identity rests on -- so retiring this caller does not retire
+            # it.
+    return {"on_edge": on_edge}
 
 
 ## COMPONENTS AND HOLES OF THE DOMAIN, with the connectivities the geometry

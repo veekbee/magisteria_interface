@@ -23508,8 +23508,6 @@ func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void
             var edges := CitySurface.domain_edges(idx)
             var pts := SeamBlend.sample_points(edges, idx, tile_m, ox, oy, taper_m)
             var on_edge: Dictionary = pts["on_edge"]
-            var outward: Array = pts["outward"]
-            var skipped: Dictionary = pts["skipped"]
 
             # ---- `s = 0` ON THE EDGE, SO `G* = H` THERE ----
             # This tests the DISTANCE function against the geometry, not the
@@ -23531,39 +23529,6 @@ func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void
                             + "domain, worst %s m, so `s` is not 0 on the edge and G* does "
                             % String.num_scientific(worst_edge)
                             + "not meet H there")
-
-            # ---- THE OUTWARD SAMPLES SIT AT THEIR INTENDED OFFSET ----
-            # ⚠⚠ THIS IS THE NO-OVERLAP CLAIM, TESTED RATHER THAN ASSUMED. I argued
-            # bands cannot overlap because a tile is 100 m and the taper 10 m, so a
-            # band reaches a tenth of a tile while the narrowest hole is a whole
-            # tile. That is an argument from two constants, and an argument of
-            # exactly that shape is what kept a hull round this surface.
-            # ⚠ AND IT IS TESTED WITHOUT LABELLING CURVES, deliberately: counting
-            # "curves within taper_m" needs a decomposition, and at a pinch the
-            # decomposition is the very thing heading 2 leaves open, so that test
-            # would inherit the open question. Instead -- if another component's
-            # band reaches the sample, or the sample has stepped INTO another
-            # island, then the nearest domain point is not the one it was stepped
-            # from and the measured distance is SHORTER than intended. One-sided in
-            # the useful direction, and it reuses the contract's own `s`.
-            var off_offset := 0
-            var worst_offset := 0.0
-            for o in outward:
-                var oa: Array = o
-                var want := float(oa[2])
-                var got := SeamBlend.distance_to_domain(float(oa[0]), float(oa[1]),
-                        ox, oy, tile_m, idx, 1)
-                var err := absf(got - want)
-                if err > 1e-6:
-                    off_offset += 1
-                    worst_offset = maxf(worst_offset, err)
-            check(off_offset == 0,
-                    ("%s %d: %d of %d outward seam samples are not at their intended "
-                            + "offset, worst error %s m. Either two bands meet where the "
-                            + "100 m tile against the %.0f m taper says they cannot, or a "
-                            + "sample stepped into another island.")
-                            % [name, year, off_offset, outward.size(),
-                               String.num_scientific(worst_offset), taper_m])
 
             # ---- THE NODE CENSUS, BY TWO ROUTES ----
             # `node_census` classifies by the four tiles incident to a node;
@@ -23663,10 +23628,12 @@ func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void
             # ⚠ PRINTED AND GATED BY NOTHING, under BOTH readings, labelled. Neither
             # is chosen here. `seam_mismatch_m` is also not published anywhere --
             # measured and printed is the only form it is cleared in.
-            check(on_edge.size() > 0 and outward.size() > 0,
-                    "%s %d: the seam has %d edge samples and %d outward samples, so an empty "
-                            % [name, year, on_edge.size(), outward.size()]
-                            + "band would read as a pass")
+            # ⚠ THE `outward.size() > 0` CLAUSE IS GONE WITH THE HALF IT GUARDED,
+            # and the `on_edge` clause is what it was always for: a zero here
+            # would make every comparison above a comparison over nothing.
+            check(on_edge.size() > 0,
+                    "%s %d: the seam has %d edge samples, so an empty band would read as a "
+                            % [name, year, on_edge.size()] + "pass")
             # The stand-in difference over this pair-year's edge points, PRINTED.
             var sdiff := 0.0
             var sn := 0
@@ -23683,15 +23650,15 @@ func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void
                     + "%d edge points (pyramid native against the 400 m detail field; MY "
                     + "operationalisation, gating nothing, and not a reading of heading 2)")
                     % [name, year, sdiff, sn, on_edge.size()])
-            print(("seam: %s %d -- %d edge points, %d outward samples; skipped nodes "
-                    + "convex %d, concave %d, pinch %d; T %d B %d V %d c %d h %d; "
-                    + "off-edge %d, off-offset %d")
-                    % [name, year, on_edge.size(), outward.size(),
-                       int(skipped[SeamBlend.NodeKind.CONVEX]),
-                       int(skipped[SeamBlend.NodeKind.CONCAVE]),
-                       int(skipped[SeamBlend.NodeKind.PINCH]),
-                       idx.size(), b_sides, nodes_all.size(),
-                       int(ch["components"]), int(ch["holes"]), off_edge, off_offset])
+            # ⚠ THE OUTWARD AND SKIPPED FIGURES ARE GONE FROM THIS LINE because
+            # the half that produced them is retired (§25 810 item 3). The node
+            # census they reported is unchanged and still printed by its own
+            # checks above; what is no longer reported is how many nodes a
+            # NORMAL-BASED sampler had to withhold, which is not a fact about
+            # the seam any more.
+            print(("seam: %s %d -- %d edge points; T %d B %d V %d c %d h %d; off-edge %d")
+                    % [name, year, on_edge.size(), idx.size(), b_sides,
+                       nodes_all.size(), int(ch["components"]), int(ch["holes"]), off_edge])
     check(ran == 8,
             "the seam was built for %d (city, year) pairs and 8 are owed" % ran)
 
