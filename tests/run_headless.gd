@@ -411,6 +411,7 @@ func _initialize() -> void:
     _run(test_the_plinth_exposed_agrees_with_the_references_readout, "test_the_plinth_exposed_agrees_with_the_references_readout")
     _run(test_the_finest_level_reads_as_one_catmull_rom_field, "test_the_finest_level_reads_as_one_catmull_rom_field")
     _run(test_the_detail_vanishes_on_every_finest_level_node_in_the_city, "test_the_detail_vanishes_on_every_finest_level_node_in_the_city")
+    _run(test_the_seam_mismatch_is_H_against_S_at_every_edge_point, "test_the_seam_mismatch_is_H_against_S_at_every_edge_point")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -26413,3 +26414,112 @@ func test_the_detail_vanishes_on_every_finest_level_node_in_the_city() -> void:
                     + "it should be measuring none")
     print("  item 4 exact-at-parent: %d x %d = %d nodes, %d non-zero, in %.3f s"
             % [nx, ny, nx * ny, bad, secs])
+
+## §25 backlog 810 item 4 (3 of 3): `seam_mismatch_m` = `|H - S|` AT 2.8's OWN
+## POINT SET, with S's encoding error printed beside it and never subtracted.
+##
+## The points are `CitySurface.edge_points` -- five at quarter-tile pitch on each
+## side of every domain edge, keyed in INTEGER quarter-tile units so each
+## distinct point appears once. They do not change for this item; the quantity
+## measured at them does.
+##
+## ⚠ THE DECLARATION IS REFUSED IF ANY POINT REFUSES. A maximum over the points
+## that happened to resolve is a figure about this clone's fetch state wearing
+## the name of a figure about the basin.
+func test_the_seam_mismatch_is_H_against_S_at_every_edge_point() -> void:
+    var tp := TilePyramid.load_from()
+    var hf := heightfield()
+    var contract := _doc_at(MASSING_CONTRACT)
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 0))
+    if not tp.is_loaded() or hf == null or tile_m <= 0:
+        print("item 4 seam mismatch: SKIPPED -- pyramid %s, heightfield %s, tile_m %d"
+                % [tp.is_loaded(), hf != null, tile_m])
+        return
+    var pf := PyramidField.over(tp, 0)
+    var base := DetailField.load_from(hf, DetailField.ROWS_PATH, 0.0, null)
+    if not pf.is_loaded() or base == null or not base.is_loaded():
+        print("item 4 seam mismatch: SKIPPED -- field %s, detail %s"
+                % [pf.is_loaded(), base != null and base.is_loaded()])
+        return
+    var df := base.for_parent(pf.pixel_size_m)
+    # S's OWN ENCODING ERROR, read from the tile pin at run time.
+    var pin := _doc_at(TilePyramid.PIN_PATH)
+    var enc: Dictionary = pin.get("encoding", {})
+    var enc_err := float(enc.get("max_round_trip_error_m", -1.0))
+    check(enc_err > 0.0,
+            "the tile pin carries no `max_round_trip_error_m`, so `seam_mismatch_m` would "
+                    + "be declared with no statement of S's own encoding error. It is "
+                    + "CONTEXT and is never subtracted, but a figure published without it "
+                    + "invites the reader to take it as exact")
+    var dress := "res://assets/dressing/ga-1503010406/"
+    var centres := _city_centres(dress, GROUND_RENDERS)
+    var clip := DemClip.load_from("res://assets/dressing_dem/city/")
+    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+    if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+        print("item 4 seam mismatch: SKIPPED -- an artefact of the city is absent")
+        return
+    var frows := DressingFold.read_rows(dress + "features.jsonl")
+    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+    var ran := 0
+    for year: int in [1890, 2039]:
+        var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+        if surface.is_empty():
+            continue
+        var idx := CitySurface.indices_of(surface, centres)
+        var edges := CitySurface.domain_edges(idx)
+        var pts := CitySurface.edge_points(edges, tile_m)
+        check(not pts.is_empty(),
+                "%d: 2.8's point set is empty, so a maximum over it would be a maximum over "
+                        % year + "nothing")
+        if pts.is_empty():
+            continue
+        ran += 1
+        var before := pf.n_refused
+        var zc := {}
+        var problems: Array = []
+        var vals: Array = []
+        var n_h_nan := 0
+        for key in pts:
+            var pa: Array = pts[key]
+            var wx := centres.origin_m[0] + float(pa[0])
+            var wy := centres.origin_m[1] + float(pa[1])
+            var h := CitySurface.h_at(wx, wy, centres.origin_m[0], centres.origin_m[1],
+                    tile_m, clip, zc, problems)
+            var s_lat := pf.height_at_world(wx, wy)
+            if is_nan(h):
+                n_h_nan += 1
+                continue
+            if is_nan(s_lat):
+                continue
+            vals.append(absf(h - (s_lat + df.detail_at(Vector2(wx, wy)))))
+        check(pf.n_refused == before,
+                ("%d: S refused %d of the %d edge points, first `%s`. THE DECLARATION IS "
+                        % [year, pf.n_refused - before, pts.size(),
+                           str(pf.refused_named[pf.refused_named.size() - 1])
+                                   if not pf.refused_named.is_empty() else ""])
+                        + "REFUSED while any point refuses: a maximum over the points that "
+                        + "happened to resolve is a figure about this clone's fetch state "
+                        + "wearing the name of a figure about the basin")
+        check(n_h_nan == 0,
+                "%d: `H` is NaN at %d of the %d edge points, so the two surfaces are not "
+                        % [year, n_h_nan, pts.size()] + "being compared over one domain")
+        check(vals.size() == pts.size(),
+                "%d: %d of %d points produced a value. The point set is 2.8's and every "
+                        % [year, vals.size(), pts.size()] + "point in it must be measured "
+                        + "or named as refused")
+        if vals.is_empty():
+            continue
+        vals.sort()
+        var worst := float(vals[vals.size() - 1])
+        check(worst >= 0.0 and not is_nan(worst),
+                "%d: the worst `|H - S|` is %s, which is not a distance" % [year,
+                        String.num_scientific(worst)])
+        print(("  item 4 %d: seam_mismatch_m max %.6f m, p50 %.6f, p90 %.6f over %d points "
+                % [year, worst, CitySurface.quantile(vals, 0.5),
+                   CitySurface.quantile(vals, 0.9), vals.size()])
+                + ("-- S's own encoding error is %.6f m, printed BESIDE and never "
+                        % enc_err)
+                + "subtracted")
+    check(ran >= 1, "item 4 measured nothing: no year reached 2.8's point set, so a green "
+            + "result here would mean only that the loop ran")
