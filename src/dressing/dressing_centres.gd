@@ -250,7 +250,48 @@ func local_of(tile_key: String, origin_x: float, origin_y: float) -> Vector2:
     var c := centre_of(tile_key)
     if c.is_empty():
         return Vector2.ZERO
-    return Vector2(float(c[0] - origin_x), float(c[1] - origin_y))
+    return _narrowed(c[0] - origin_x, c[1] - origin_y)
+
+
+## A point given in CELL COORDINATES, relative to the same scene origin.
+##
+## §25 backlog 810 item 2 cuts each cell into sub-quads, and A SUB-QUAD VERTEX
+## HAS NO TILE KEY -- so `local_of` cannot place it, and computing the offset at
+## the call site would put a SECOND float64 -> float32 narrowing in a caller.
+## `city_ground.gd`'s header says it reuses `local_of` precisely to avoid that.
+##
+## `u` is the cell coordinate `(x - origin_m[0]) / tile_m - 0.5`, in which AN
+## INTEGER `u` IS A TILE CENTRE -- which is why the creases of `H` fall on the
+## integer lines and a tile boundary on a half-integer line.
+##
+## ⚠⚠ THIS DERIVES THE POSITION FROM THE LATTICE WHILE `local_of` READS IT FROM
+## THE FILE, AND THOSE TWO ARE EQUAL BY A CHECK THAT ALREADY EXISTS -- not by
+## assumption, and not by a second copy of the check written here.
+## `load_from` compares `origin_m + (index + 0.5) * tile_m` against the file's
+## own centre FOR EVERY INDEXED TILE, with `!=` and not `is_equal_approx`, and
+## appends a problem naming the first offender. `is_bound()` is false while any
+## problem stands, and `CityGround.build` refuses outright unless
+## `has_indices()` -- SO ON ANY TREE WHERE A GROUND IS BUILT AT ALL, THE
+## RELATION HAS BEEN CHECKED EXACTLY. Writing that check again here would be two
+## hand-maintained copies agreeing, which reads like corroboration.
+##
+## Returns ZERO when the centres carry no origin or no tile size, which is the
+## same refusal shape as `local_of`'s empty centre: not a position at (0, 0).
+func local_at_cell(u: float, v: float, origin_x: float, origin_y: float) -> Vector2:
+    if origin_m.size() != 2 or not (tile_m > 0.0):
+        return Vector2.ZERO
+    return _narrowed(origin_m[0] + (u + 0.5) * tile_m - origin_x,
+            origin_m[1] + (v + 0.5) * tile_m - origin_y)
+
+
+## THE ONE PLACE float64 NARROWS TO float32, now that two callers need it.
+##
+## The reasoning above `local_of` is unchanged and is the whole point: the
+## narrowing happens AFTER the subtraction, on a small local offset, never on
+## the absolute EPSG:5070 coordinate. Both callers hand this function a
+## difference, never a world position, and that is what the single site is for.
+func _narrowed(dx: float, dy: float) -> Vector2:
+    return Vector2(float(dx), float(dy))
 
 
 ## Every tile in `tile_keys` that this file has no centre for.

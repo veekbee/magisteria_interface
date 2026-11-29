@@ -401,9 +401,13 @@ func _initialize() -> void:
     # person inserts a test BELOW the control and takes the control's reach
     # away without a red gate. Moved back to the line it describes.
     # §25 BACKLOG 810 ITEM 1: the surface maximum by heading 2.5's exact rule,
-    # and the same rule over the ground this client actually draws.
+    # and the same rule over the ground decision 2170 SPECIFIES. ⚠ Item 2's read
+    # of this tree found that `CityGround` has NO CALLER IN `src/` -- the mesh is
+    # built and measured, NOT YET DRAWN -- so "the ground this client draws" has
+    # been corrected here and below. §25 813 is the row that would draw it.
     _run(test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule, "test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule")
     _run(test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss, "test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss")
+    _run(test_the_cut_ground_is_within_the_kerb_and_covers_the_domain, "test_the_cut_ground_is_within_the_kerb_and_covers_the_domain")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -25645,8 +25649,17 @@ func test_the_surface_maximum_is_taken_over_every_triangle_by_25s_rule() -> void
 
 ## §25 backlog 810 ITEM 1, THE REAL GROUND — and it reads 55x the kerb today.
 ##
-## Builds the ground `CityGround` actually draws and measures it by 2.5's rule,
-## then asserts the figure against the REFERENCE'S OWN `surface.worst_m`.
+## Builds the ground decision 2170 SPECIFIES and measures it by 2.5's rule, then
+## asserts the figure against the REFERENCE'S OWN `surface.worst_m`.
+##
+## ⚠ "THE GROUND `CityGround` ACTUALLY DRAWS" IS WHAT THIS LINE USED TO SAY, AND
+## IT WAS NOT TRUE. `grep -rln` over the whole tree returns two files for this
+## class -- itself and this suite -- so nothing in `src/` builds it: the explorer
+## view is a `Node2D` drawing a 2D plan with no height in its path at all, and
+## `TerrainView` consumes the terrain export and knows nothing of the city. The
+## measurement below is unaffected, because it is about the mesh 2170 specifies
+## and the declaration describes; what was wrong was the word "draws". §25 813 is
+## the filed row that would put this mesh under a camera.
 ##
 ## ⚠ THE CONVERSION TO CELL COORDINATES IS EXACT AND USES NO FLOAT PATH. Every
 ## vertex of this mesh sits AT a tile centre, and an integer `u` IS a tile
@@ -25769,3 +25782,213 @@ func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void
     check(ran >= 1,
             "2.5's rule was not measured against the reference's figure on a single "
                     + "settlement-year, so every equality above is vacuous")
+
+## §25 backlog 810 item 2: THE CUT GROUND -- within the kerb, and COVERING the
+## domain, with the cut itself checked against the reference's own figures.
+##
+## WHAT MAKES THIS MORE THAN A SELF-CHECK. Three of the assertions below compare
+## against contract version 6's readout rather than against this tree:
+## `surface.domain.cells` (22,810 at the ground city's 2039, against the 12,702
+## cells whose four corners are all surface tiles), and `surface.domain.n_needed`
+## -- design's per-cell cut, cell for cell, as a histogram. If my `n` agreed with
+## design's on the total and differed cell by cell, the histogram would say so
+## and a maximum would not.
+##
+## ⚠ COVERAGE IS READ BEFORE THE MAXIMUM, which is the manager's ruling and the
+## reason it exists: a maximum over triangles that do not exist reads green, and
+## 10,108 of those 22,810 cells -- 44.3% -- carry no triangle at all under the
+## uncut mesh. The count equality is theirs; the exact-integer area identity is
+## mine, because ONE STRAY TRIANGLE A CELL SATISFIES A COUNT. Both are asserted,
+## and neither is a tolerance: the areas are integers on the sub-lattice.
+##
+## ⚠⚠ THE MAXIMUM IS MEASURED CHEAPLY AND THE CHEAP ROUTE IS CROSS-CHECKED.
+## `Built.max_miss_m` is the largest two-triangle miss over the sub-quads
+## actually emitted -- exact, because a bilinear restricted to an axis-aligned
+## sub-rectangle is bilinear. `CitySurface.surface_max` is the independent
+## instrument item 1 validated against eight of design's figures, and it is run
+## over the WHOLE cut mesh only where that is affordable: the cut city reaches
+## nearly a million triangles at 2039, and re-clipping each against the cell
+## lines would add minutes to a ten-minute gate. So the two routes are compared
+## on the small years and the cheap one carries the large ones. THE THRESHOLD IS
+## A COST RULE, STATED, not a claim about correctness.
+func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
+                "res://assets/dressing_dem/city/",
+                "res://assets/dressing_readout/ga-1503010406/massing_readout.json"],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/",
+                "res://assets/dressing_readout/ga-1504000507/massing_readout.json"],
+    ]
+    var contract := _doc_at(MASSING_CONTRACT)
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 0))
+    var kerb_m := float(consts.get("ground.kerb_m", 0.0))
+    if tile_m <= 0 or kerb_m <= 0.0:
+        print("item 2 on the cut ground: SKIPPED -- the contract carries no `dressing.tile_m` "
+                + "or `ground.kerb_m`, and a literal here would be this tree asserting the "
+                + "artefact's own values")
+        return
+    var ran := 0
+    for c in cities:
+        var ca: Array = c
+        var name := str(ca[0])
+        var dress := str(ca[1])
+        var centres := _city_centres(dress, str(ca[2]))
+        var clip := DemClip.load_from(str(ca[3]))
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        var readout: Dictionary = _doc_at(str(ca[4]))
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("item 2 on the cut ground: SKIPPED for %s -- an artefact is absent" % name)
+            continue
+        if readout.is_empty():
+            print("item 2 on the cut ground: SKIPPED for %s -- no readout fetched, so the "
+                    % name + "cut has nothing to be checked against")
+            continue
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var ryears: Dictionary = readout.get("years", {})
+        for year: int in [1890, 2039]:
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
+                continue
+            var first := str((surface.keys() as Array)[0])
+            var o := centres.centre_of(first)
+            if o.size() != 2:
+                continue
+            var ry: Dictionary = ryears.get(str(year), {})
+            var sf: Dictionary = ry.get("surface", {})
+            var dom: Dictionary = sf.get("domain", {})
+            var want_cells := int(dom.get("cells", -1))
+            var want_need: Dictionary = dom.get("n_needed", {})
+            check(want_cells >= 0 and not want_need.is_empty(),
+                    ("%s at %d: the readout carries no `surface.domain.cells`/`n_needed`, so "
+                            % [name, year])
+                            + "every comparison below would be against nothing. Contract "
+                            + "version 6 is what put them there")
+            if want_cells < 0 or want_need.is_empty():
+                continue
+            var cut := CityGround.build(surface, centres, clip, tile_m,
+                    DemClip.Mode.BILINEAR, o[0], o[1], kerb_m)
+            ran += 1
+            check(cut.n_refused_no_centre == 0 and cut.n_refused_no_height == 0
+                            and cut.n_cells_no_height == 0,
+                    ("%s at %d: the cut ground refused %d tiles for no centre, %d for no "
+                            % [name, year, cut.n_refused_no_centre, cut.n_refused_no_height])
+                            + ("height, and %d cells for a corner with no datum. Coverage "
+                                    % cut.n_cells_no_height)
+                            + "cannot be compared like for like while anything is refused")
+            var off_first := "none"
+            if cut.n_off_lattice > 0:
+                off_first = str(cut.off_lattice_named[0])
+            check(cut.n_off_lattice == 0,
+                    ("%s at %d: %d cells were cut to a step the sub-lattice cannot carry "
+                            % [name, year, cut.n_off_lattice])
+                            + ("exactly, first: %s. The integer identity below is exact only "
+                                    % off_first)
+                            + "while every vertex is a whole multiple of 1/5040 of a cell")
+            var cap_first := "none"
+            if cut.n_cells_capped > 0:
+                cap_first = str(cut.capped_named[0])
+            check(cut.n_cells_capped == 0,
+                    ("%s at %d: %d cells need a finer cut than the lattice carries, first: "
+                            % [name, year, cut.n_cells_capped])
+                            + ("%s. The histogram comparison below reads the cut USED, so it "
+                                    % cap_first)
+                            + "is a comparison with design's `n_needed` only while nothing "
+                            + "was capped")
+            # ---- COVERAGE, BEFORE THE MAXIMUM ----
+            check(cut.n_cells_meeting_domain == want_cells,
+                    ("%s at %d: %d cells meet the domain by this build and the readout says "
+                            % [name, year, cut.n_cells_meeting_domain])
+                            + ("%d. A cell meets the domain when ANY of its four corner tiles "
+                                    % want_cells)
+                            + "is a surface tile -- the all-four count is a different and "
+                            + "smaller set, and reading the wrong one is what made the "
+                            + "brief's 4x4 figure look adequate")
+            check(cut.n_cells_meshed == cut.n_cells_meeting_domain,
+                    "%s at %d: %d of %d cells meeting the domain carry a triangle"
+                            % [name, year, cut.n_cells_meshed, cut.n_cells_meeting_domain])
+            check(cut.area2_sum == cut.area2_expected,
+                    ("%s at %d: the emitted triangles cover 2A %d against the domain's exact "
+                            % [name, year, cut.area2_sum])
+                            + ("2A %d. Overlap overshoots and a gap undershoots, so this one "
+                                    % cut.area2_expected)
+                            + "identity catches both, and it is EXACT: areas are integers on "
+                            + "the sub-lattice, so there is no tolerance to loosen")
+            check(cut.coverage_holds,
+                    "%s at %d: coverage does not hold -- %s" % [name, year, cut.coverage_why])
+            # ---- THE CUT ITSELF, CELL FOR CELL, AGAINST DESIGN'S OWN ----
+            var hist := {}
+            for ck in cut.cell_n:
+                var nn := int(cut.cell_n[ck])
+                hist[nn] = int(hist.get(nn, 0)) + 1
+            var hist_why := ""
+            for wk in want_need:
+                var kn := int(str(wk))
+                var mine := int(hist.get(kn, 0))
+                var theirs := int(want_need[wk])
+                if mine != theirs and hist_why == "":
+                    hist_why = "n %d: this build cut %d cells, the readout %d" % [kn, mine,
+                            theirs]
+            var hist_note := hist_why
+            if hist_note == "":
+                hist_note = ("mine has %d distinct values and the readout %d"
+                        % [hist.size(), want_need.size()])
+            check(hist_why == "" and hist.size() == want_need.size(),
+                    ("%s at %d: my per-cell cut disagrees with the readout's `n_needed`. %s. "
+                            % [name, year, hist_note])
+                            + "Agreeing on the TOTAL while differing cell by cell is exactly "
+                            + "what a histogram catches and a maximum does not")
+            # ---- THE MAXIMUM, the cheap route ----
+            check(cut.max_miss_m <= kerb_m,
+                    ("%s at %d: the cut ground still misses `H` by %.6f m against a kerb of "
+                            % [name, year, cut.max_miss_m])
+                            + ("%.6f m, worst at %s" % [kerb_m, cut.max_miss_at]))
+            # ---- and the independent instrument, where it is affordable ----
+            var n_tris := cut.indices.size() / 3
+            if n_tris <= 60000:
+                var tris: Array = []
+                var kk := 0
+                while kk + 2 < cut.indices.size():
+                    var tri: Array = []
+                    for m: int in 3:
+                        var vi := int(cut.indices[kk + m])
+                        tri.append([float(cut.lat_u[vi]) / float(CityGround.SUB),
+                                float(cut.lat_v[vi]) / float(CityGround.SUB),
+                                float(cut.heights[vi])])
+                    tris.append(tri)
+                    kk += 3
+                var idx2 := CitySurface.indices_of(surface, centres)
+                var cox := centres.origin_m[0]
+                var coy := centres.origin_m[1]
+                var z_of := func(gi: Vector2i) -> float:
+                    var q: Array = []
+                    return CitySurface.z_at_tile(gi, cox, coy, tile_m, clip, {}, q)
+                var in_domain := func(gi: Vector2i) -> bool:
+                    return idx2.has(gi)
+                var r: Dictionary = CitySurface.surface_max(tris, z_of, in_domain)
+                check(absf(float(r["max_m"]) - cut.max_miss_m) < 1e-9,
+                        ("%s at %d: the sub-quad route reads %.9f m and 2.5's rule over the "
+                                % [name, year, cut.max_miss_m])
+                                + ("same mesh reads %.9f m. These are two routes to one "
+                                        % float(r["max_m"]))
+                                + "number: the sub-quad miss IS the maximum on a sub-quad "
+                                + "because `H` restricted to it is bilinear, and if that is "
+                                + "wrong then every large year's figure is wrong too")
+                print(("  item 2 %s %d: cut max %.6f m (kerb %.6f), CROSS-CHECKED against "
+                        % [name, year, cut.max_miss_m, kerb_m])
+                        + ("2.5's rule over %d triangles at %.6f m"
+                                % [n_tris, float(r["max_m"])]))
+            else:
+                print(("  item 2 %s %d: cut max %.6f m (kerb %.6f) over %d triangles -- the "
+                        % [name, year, cut.max_miss_m, kerb_m, n_tris])
+                        + "cross-check against 2.5's rule is SKIPPED at this size by the cost "
+                        + "rule in this test's header, not because it would disagree")
+            print(("     coverage: %d of %d cells, 2A %d == %d, and the cut matches the "
+                    % [cut.n_cells_meshed, cut.n_cells_meeting_domain, cut.area2_sum,
+                       cut.area2_expected])
+                    + ("readout's `n_needed` over %d distinct values" % hist.size()))
+    check(ran >= 1, "item 2 on the cut ground asserted nothing: no city and year reached the "
+            + "comparison, so a green result here would mean only that the loop ran")
