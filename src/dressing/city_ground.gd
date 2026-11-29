@@ -111,6 +111,43 @@ class Built extends RefCounted:
     var coverage_holds := false
     var coverage_why := ""
 
+    # ---- §25 backlog 810 item 3: the seam band ----
+    ## The 10 m collar outside the domain edge, where `G* = (1 - w)·H + w·S`.
+    ## EMITTED INTO THIS SAME `Built` FROM THE SAME LATTICE DICTIONARY, which is
+    ## the whole reason 2.6's second clause can read 0 BY CONSTRUCTION: a shared
+    ## edge vertex is one vertex with one index, not two that agree.
+    var n_edge_sides := 0             ## sides of the domain boundary
+    var n_band_quads := 0             ## sub-quads emitted in the band
+    var band_n_across := {}           ## Vector2i(side key) -> the across cut used
+    var n_band_no_s := 0              ## band vertices where `S` refused
+    var n_band_across_capped := 0     ## a cut finer than the lattice carries
+    var band_index_start := -1        ## where the band's triangles begin in `indices`
+    var n_collar_squares := 0         ## the set's size
+    var n_collar_open := 0            ## squares within the taper left OUT of the set
+    var collar_open_named: Array = []
+    var n_band_beyond_taper := 0      ## band vertices measuring s > taper_m
+    var band_swing_m := 0.0           ## the largest |S - H| the across cut was set from
+    var band_area2 := 0               ## 2A of the band's emitted sub-quads
+    var collar_area2 := 0             ## 2A of the collar set itself
+    var band_refused_named: Array = []
+    ## 2.6's second clause, measured BOTH WAYS. A band edge vertex with no
+    ## domain counterpart is the T-junction the ruling's wording would have let
+    ## through, so it is counted and named with its side and position.
+    var n_edge_shared := 0            ## edge positions carrying ONE shared vertex
+    ## ⚠ `n_band_only`/`n_domain_only` ARE GONE WITH THE STRIPS. The union of
+    ## breakpoints makes a T-junction impossible rather than detectable, which is
+    ## the stronger arrangement -- and the suite asserts the construction instead:
+    ## every breakpoint line crosses a whole collar square, so no vertex can sit
+    ## part-way along a neighbour's edge.
+    ## The largest `|drawn - G*|` in the band, by point kind. ⚠ THE VERTEX KIND IS
+    ## ZERO BY CONSTRUCTION and is declared as such, never as a measurement: a
+    ## vertex carries the `G*` the triangulation is being compared against.
+    var band_max_vertex := 0.0
+    var band_max_midpoint := 0.0
+    var band_max_centroid := 0.0
+    var band_max_at := ""
+    var n_band_points := {"vertex": 0, "midpoint": 0, "centroid": 0}
+
     ## The largest `|G - H|` on the mesh actually emitted, in metres.
     ##
     ## MEASURED FROM THE DRAWN GEOMETRY AND NOT A BOUND. Every sub-quad corner
@@ -148,9 +185,16 @@ class Built extends RefCounted:
 ## EQUALITY MUST FAIL, BY DESIGN. Rewriting `build` in place would have deleted
 ## the before-reading and then called the after-reading a measurement of a fix.
 ## Above 0 the cell is cut to meet that kerb, which is item 2.
+## ⚠ `taper_m` AND `s_at` ARE THE SEAM BAND'S, AND BOTH DEFAULT TO ABSENT.
+## `taper_m` is `ground.taper_m` and the CALLER reads it from the contract --
+## never a literal here, and a default of 0.0 means "no band" rather than
+## standing in for the figure. `s_at` is a Callable so that THIS FILE GAINS NO
+## DEPENDENCY ON `src/terrain`: `S` is the terrain's to supply, and a direct
+## reference would make the city's ground unbuildable without it.
 static func build(surface: Dictionary, centres: DressingCentres, clip: DemClip,
         tile_m: int, mode: int, origin_x: float, origin_y: float,
-        cut_to_kerb_m: float = -1.0) -> Built:
+        cut_to_kerb_m: float = -1.0, taper_m: float = 0.0,
+        s_at: Callable = Callable()) -> Built:
     var out := Built.new()
     if centres == null or not centres.is_bound():
         out.problems.append("the centres are not bound, so no ground can be placed")
@@ -223,7 +267,16 @@ static func build(surface: Dictionary, centres: DressingCentres, clip: DemClip,
         # path covers every placed tile by construction, so there is no rim to
         # find; what MEASURES the covering is `coverage_holds` below, not this
         # counter. A 0 that was never looked for must not read as a 0 that was.
-        _cut_to_kerb(out, row_of, centres, clip, tile_m, origin_x, origin_y, cut_to_kerb_m)
+        var seen := {}
+        _cut_to_kerb(out, row_of, centres, clip, tile_m, origin_x, origin_y,
+                cut_to_kerb_m, seen)
+        if taper_m > 0.0 and s_at.is_valid():
+            # THE SAME `seen`, WHICH IS THE WHOLE POINT. Pass a fresh dictionary
+            # here and the band's edge vertices become second vertices at the
+            # domain's own positions -- two meshes meeting, which is exactly what
+            # 2.6's second clause exists to exclude.
+            _band(out, centres, clip, tile_m, origin_x, origin_y, cut_to_kerb_m,
+                    taper_m, s_at, surface, seen)
         return out
 
     # ---- a quad per four adjacent centres, two triangles each ----
@@ -352,7 +405,8 @@ static func refusal_for(contract: bool, catalogue: bool, rows: bool,
 ## shape is what the seam ruling caught, where "the same index as the domain
 ## triangle's" presumed a counterpart existed.
 static func _cut_to_kerb(out: Built, row_of: Dictionary, centres: DressingCentres,
-        clip: DemClip, tile_m: int, origin_x: float, origin_y: float, kerb_m: float) -> void:
+        clip: DemClip, tile_m: int, origin_x: float, origin_y: float, kerb_m: float,
+        seen: Dictionary) -> void:
     # The surface tiles by lattice index -- the ones actually placed, so a tile
     # refused above cannot silently count as covered.
     var idx := {}
@@ -368,7 +422,6 @@ static func _cut_to_kerb(out: Built, row_of: Dictionary, centres: DressingCentre
                 cells[Vector2i(gi.x + di, gi.y + dj)] = true
 
     var zc := {}
-    var seen := {}        ## Vector2i(lat_u, lat_v) -> vertex index
     # ⚠ ANNOTATED, NOT INFERRED. An unannotated `:=` over a ternary is what put
     # a parse fault into item 1's first gate and cost a 520-second run.
     var ox: float = centres.origin_m[0] if centres.origin_m.size() == 2 else 0.0
@@ -530,3 +583,306 @@ static func _sub_vertex(out: Built, seen: Dictionary, lu: int, lv: int, i: int, 
     seen[key] = vi
     return vi
 
+## §25 backlog 810 item 3: THE SEAM BAND, AS A SET OF COLLAR SQUARES.
+##
+## 2.6's surface is `G* = (1 - w)·H + w·S` over `ground.taper_m` outside the
+## domain. `SeamBlend` holds the blend, the distance and the weight, and this
+## adds no second copy of any of them.
+##
+## ⚠⚠ THE FIRST CUT OF THIS WAS ONE PERPENDICULAR STRIP PER EDGE SIDE AND IT WAS
+## WRONG AT EVERY CORNER. A strip spans only its own side, so the square
+## diagonally outside a CONVEX node was covered by NEITHER of the two strips --
+## the taper's quarter-disc there was simply undrawn -- while at a CONCAVE node
+## the same square sat inside BOTH and was drawn twice. **13,204 of 22,848
+## boundary nodes are corners, 57.8%**, so that was not an edge case. I had told
+## the manager a rectilinear collar "contains the exact region": true of the
+## REGION, false of the loop I wrote. The fix is to stop building the collar out
+## of sides.
+##
+## SO THE COLLAR IS A SET, KEYED BY POSITION. A collar square belongs to it when
+## it lies outside the domain and its least `s` is at most `taper_m`, where `s`
+## is `SeamBlend.distance_to_domain` -- design's own distance, so inclusion
+## depends on position alone and on nothing about which side is nearest.
+## Overlap is then impossible (a set has one entry a position) and a convex
+## corner is included for the same reason as anything else, so neither case needs
+## a construal -- which matters, because `seam_blend.gd`'s own header records
+## that at a concave corner "there is no reading that works".
+##
+## ⚠ THE LEAST `s` OVER A SQUARE IS THE MINIMUM OVER ITS FOUR CORNERS, AND THAT
+## IS EXACT HERE RATHER THAN GENERALLY. For two axis-aligned boxes the minimum
+## distance is attained at a corner of one of them, and a corner of the SQUARE
+## suffices only because a domain tile is ten times its side -- `SUB / W` = 10 --
+## so a tile's extent can never lie strictly inside the square's. State the ratio
+## and the claim stands; drop it and the corner minimum would overestimate.
+##
+## ⚠⚠ AND THE COLLAR CONTAINS THE POINTWISE TAPER, PROVED RATHER THAN ASSUMED:
+## any point with `s <= taper_m` lies in some square whose least `s` is at most
+## its own, so that square is in the set.
+##
+## THE CUT. One `n_across` for the whole band, from the band's own largest
+## `|S - H|` and the blend's curvature: linear interpolation of `w` errs by about
+## `|w''|/8 · dt² · |S - H|` with `|w''| = |6 - 12t| <= 6`, so
+## `n_across = ceil(sqrt(0.75 · |S - H| / kerb))`, rounded UP to a divisor of the
+## collar's width in lattice units.
+##
+## ⚠⚠ ONE `n_across` AND NOT ONE PER SIDE, FOR AN ARITHMETIC REASON I DID NOT
+## FORESEE. A uniform sub-grid cannot share the domain's edge vertices: the
+## domain's along-steps are `SUB / 2n` for `n` in 1..9 -- 2520, 1260, 840, 630,
+## 504, 420, 360, 315, 280 -- whose **gcd is 1**, and of those only 2520 and 504
+## are commensurate with the 504-unit collar at all. So the band's sub-quads take
+## their along breakpoints from the UNION of its own equal steps and the domain's
+## own vertex positions on each shared face, read from what the domain actually
+## emitted rather than re-derived. Every breakpoint line crosses the whole
+## square, so there is no T-junction inside the band either.
+static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: int,
+        origin_x: float, origin_y: float, kerb_m: float, taper_m: float,
+        s_at: Callable, surface: Dictionary, seen: Dictionary) -> void:
+    var idx := CitySurface.indices_of(surface, centres)
+    var edges := CitySurface.domain_edges(idx)
+    out.n_edge_sides = edges.size()
+    var ox: float = centres.origin_m[0] if centres.origin_m.size() == 2 else 0.0
+    var oy: float = centres.origin_m[1] if centres.origin_m.size() == 2 else 0.0
+    var t := float(tile_m)
+    var want := float(SUB) * taper_m / t
+    var wu := int(round(want))
+    if wu <= 0 or absf(float(wu) - want) > 0.0 or SUB % wu != 0:
+        out.problems.append(("a taper of %.6f m over a %d m tile is %.6f sub-lattice units, "
+                % [taper_m, tile_m, want])
+                + "which is not a whole divisor of the cell. The collar's squares would not "
+                + "be on the lattice the shared-vertex identity is checked on")
+        return
+    # ---- where the DOMAIN actually put vertices on the boundary ----
+    # SCANNED from what it emitted, not re-derived from the same `n`: a second
+    # derivation would agree with the first by construction and check nothing.
+    var on_u := {}
+    var on_v := {}
+    for vi: int in range(out.lat_u.size()):
+        var lu := int(out.lat_u[vi])
+        var lv := int(out.lat_v[vi])
+        if posmod(lu + SUB / 2, SUB) == 0:
+            if not on_u.has(lu):
+                on_u[lu] = {}
+            (on_u[lu] as Dictionary)[lv] = true
+        if posmod(lv + SUB / 2, SUB) == 0:
+            if not on_v.has(lv):
+                on_v[lv] = {}
+            (on_v[lv] as Dictionary)[lu] = true
+    # ---- THE SET, and its closure, built by a function the suite can call ----
+    out.band_index_start = out.indices.size()
+    var cl := collar_of(idx, wu, tile_m, ox, oy, taper_m)
+    var collar: Dictionary = cl["squares"]
+    var zc := {}
+    out.n_collar_squares = collar.size()
+    out.n_collar_open = int(cl["open"])
+    out.collar_open_named = cl["open_named"]
+    # ---- the across cut, from the band's own largest |S - H| ----
+    var swing := 0.0
+    for ck in collar:
+        var sq: Vector2i = ck
+        var c := _square_world(sq, wu, tile_m, ox, oy, 0.5)
+        var h := CitySurface.h_at(c.x, c.y, ox, oy, tile_m, clip, zc, out.problems)
+        var sh: float = s_at.call(c)
+        if not is_nan(h) and not is_nan(sh):
+            swing = maxf(swing, absf(sh - h))
+    var n_across := 1
+    if kerb_m > 0.0 and swing > 0.0:
+        n_across = int(ceil(sqrt(0.75 * swing / kerb_m)))
+    if n_across < 1:
+        n_across = 1
+    var chosen := wu
+    for d: int in range(1, wu + 1):
+        if wu % d == 0 and d >= n_across:
+            chosen = d
+            break
+    if n_across > chosen:
+        out.n_band_across_capped += 1
+    n_across = chosen
+    out.band_n_across[Vector2i(0, 0)] = n_across
+    out.band_swing_m = swing
+    # ---- EMIT, with the breakpoints a union so no T-junction can arise ----
+    for ck in collar:
+        var sq: Vector2i = ck
+        var u0 := sq.x * wu
+        var v0 := sq.y * wu
+        var us := _breaks(u0, wu, n_across, on_v, v0, v0 + wu)
+        var vs := _breaks(v0, wu, n_across, on_u, u0, u0 + wu)
+        for a: int in range(us.size() - 1):
+            for b: int in range(vs.size() - 1):
+                var p00 := _band_vertex(out, seen, int(us[a]), int(vs[b]), centres, tile_m,
+                        origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
+                var p10 := _band_vertex(out, seen, int(us[a + 1]), int(vs[b]), centres,
+                        tile_m, origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
+                var p01 := _band_vertex(out, seen, int(us[a]), int(vs[b + 1]), centres,
+                        tile_m, origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
+                var p11 := _band_vertex(out, seen, int(us[a + 1]), int(vs[b + 1]), centres,
+                        tile_m, origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
+                if p00 < 0 or p10 < 0 or p01 < 0 or p11 < 0:
+                    continue
+                out.indices.append_array([p00, p01, p11, p00, p11, p10])
+                out.n_band_quads += 1
+                out.band_area2 += 2 * (int(us[a + 1]) - int(us[a])) \
+                        * (int(vs[b + 1]) - int(vs[b]))
+    out.collar_area2 = 2 * collar.size() * wu * wu
+
+
+## THE COLLAR SET AND ITS CLOSURE, PUBLIC SO THE SUITE CAN BUILD ONE BY HAND.
+##
+## Takes a tile index and returns `{squares, open, open_named}`. Nothing here
+## needs a clip, a centres file or `S`, so a synthetic convex corner, a synthetic
+## concave corner and two pieces closer than `2 · taper_m` are all three a few
+## lines of test rather than a whole city.
+##
+## ⚠ CLOSURE IS CHECKED HERE AND IT IS INDEPENDENT OF THE EMISSION. "The emitted
+## area equals the set's area" compares the set with itself and would pass a set
+## that omits a convex corner; closure asks of every square EDGE-ADJACENT to the
+## set and outside the domain whether its least `s` is greater than the taper. If
+## one is not, part of the taper is outside the collar, and that is named.
+static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: float,
+        taper_m: float) -> Dictionary:
+    var per := SUB / wu
+    var cand := {}
+    for k in idx:
+        var gi: Vector2i = k
+        # the squares of this tile's own extent, plus two rings around it. The
+        # ring depth is 2 because a square's least `s` can be at most `taper_m`
+        # and the square is itself `taper_m` across.
+        for sx: int in range(gi.x * per - per / 2 - 2, gi.x * per + per / 2 + 2):
+            for sy: int in range(gi.y * per - per / 2 - 2, gi.y * per + per / 2 + 2):
+                cand[Vector2i(sx, sy)] = true
+    var squares := {}
+    for ck in cand:
+        var sq: Vector2i = ck
+        if _collar_has(sq, wu, idx, ox, oy, tile_m, taper_m):
+            squares[sq] = true
+    var open_n := 0
+    var open_named: Array = []
+    for ck in squares:
+        var sq: Vector2i = ck
+        for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+            var nb: Vector2i = sq + (d as Vector2i)
+            if squares.has(nb) or _square_tile(nb, wu) in idx:
+                continue
+            var ls := _least_s(nb, wu, idx, ox, oy, tile_m)
+            if ls <= taper_m:
+                open_n += 1
+                if open_named.size() < 20:
+                    open_named.append(("square %s is outside the domain, is NOT in the "
+                            % str(nb) + "collar, and its least s is %.6f m against a taper "
+                            % ls + "of %.6f m -- so part of the taper is undrawn" % taper_m))
+    return {"squares": squares, "open": open_n, "open_named": open_named}
+
+
+## A collar square's membership: outside the domain, and within the taper.
+static func _collar_has(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: float,
+        tile_m: int, taper_m: float) -> bool:
+    if _square_tile(sq, wu) in idx:
+        return false
+    return _least_s(sq, wu, idx, ox, oy, tile_m) <= taper_m
+
+
+## The tile a collar square lies in. A square never straddles a tile boundary,
+## because `wu` divides the cell and the boundaries are at half-integers.
+static func _square_tile(sq: Vector2i, wu: int) -> Vector2i:
+    var per := SUB / wu
+    return Vector2i(int(floor(float(sq.x * 2 + per) / float(2 * per))),
+            int(floor(float(sq.y * 2 + per) / float(2 * per))))
+
+
+## The least `s` over a square, as the minimum over its four corners. See the
+## band's header for why a corner suffices at this ratio of sizes.
+static func _least_s(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: float,
+        tile_m: int) -> float:
+    var best := INF
+    for cu: int in 2:
+        for cv: int in 2:
+            var w := _square_world(sq, wu, tile_m, ox, oy, 0.0)
+            var p := Vector2(w.x + float(cu) * float(wu) / float(SUB) * float(tile_m),
+                    w.y - float(cv) * float(wu) / float(SUB) * float(tile_m))
+            best = minf(best, SeamBlend.distance_to_domain(p.x, p.y, ox, oy, tile_m, idx, 2))
+    return best
+
+
+## A square's world position at a fraction `f` across it (0 = its north-west
+## lattice corner, 0.5 = its centre).
+static func _square_world(sq: Vector2i, wu: int, tile_m: int, ox: float, oy: float,
+        f: float) -> Vector2:
+    var u := (float(sq.x) + f) * float(wu) / float(SUB)
+    var v := (float(sq.y) + f) * float(wu) / float(SUB)
+    return Vector2(ox + (u + 0.5) * float(tile_m), oy + (v + 0.5) * float(tile_m))
+
+
+## The breakpoints along one axis of a square: its own `n` equal steps, UNION the
+## domain's own vertex positions on either face, so a shared edge carries no
+## T-junction. Sorted and deduplicated.
+static func _breaks(a0: int, wu: int, n: int, on_line: Dictionary, f0: int, f1: int) -> Array:
+    var set := {}
+    var step := wu / n
+    for i: int in range(n + 1):
+        set[a0 + i * step] = true
+    for face in [f0, f1]:
+        if on_line.has(face):
+            for q in (on_line[face] as Dictionary):
+                var qi := int(q)
+                if qi > a0 and qi < a0 + wu:
+                    set[qi] = true
+    var out: Array = set.keys()
+    out.sort()
+    return out
+
+## One band vertex, carrying `G*`. Returns -1 when `S` refuses there.
+##
+## ⚠ A POSITION ALREADY IN `seen` IS RETURNED UNCHANGED, which is how a shared
+## edge vertex stays ONE vertex. Its height is then the domain's `H`, and that is
+## correct rather than lucky: on the edge `s = 0`, so `w_of(t_of(0, taper)) = 0`
+## exactly and `G* = H` by the blend's own arithmetic.
+static func _band_vertex(out: Built, seen: Dictionary, lu: int, lv: int,
+        centres: DressingCentres, tile_m: int, origin_x: float, origin_y: float,
+        ox: float, oy: float, clip: DemClip, zc: Dictionary, s_at: Callable,
+        idx: Dictionary, taper_m: float) -> int:
+    var key := Vector2i(lu, lv)
+    if seen.has(key):
+        # ⚠ ONE VERTEX, WHICH IS HOW 2.6's SECOND CLAUSE READS 0 BY
+        # CONSTRUCTION. A position the domain already emitted comes back with the
+        # domain's own index and the domain's own height -- and that height is
+        # right rather than lucky: on the edge `s = 0`, so `w_of(t_of(0, taper))`
+        # is exactly 0 and `G* = H` by the blend's arithmetic.
+        out.n_edge_shared += 1
+        return int(seen[key])
+    var wp := Vector2(ox + (float(lu) / float(SUB) + 0.5) * float(tile_m),
+            oy + (float(lv) / float(SUB) + 0.5) * float(tile_m))
+    var h := CitySurface.h_at(wp.x, wp.y, ox, oy, tile_m, clip, zc, out.problems)
+    var s_height: float = s_at.call(wp)
+    if is_nan(h) or is_nan(s_height):
+        out.n_band_no_s += 1
+        if out.band_refused_named.size() < 20:
+            out.band_refused_named.append(("lattice (%d, %d) at (%.3f, %.3f): H %s, S %s"
+                    % [lu, lv, wp.x, wp.y, "NaN" if is_nan(h) else "ok",
+                       "NaN" if is_nan(s_height) else "ok"]))
+        return -1
+    var s_dist := SeamBlend.distance_to_domain(wp.x, wp.y, ox, oy, tile_m, idx, 2)
+    # ⚠⚠ THE NO-OVERLAP CLAIM'S NEW HOME, and it is the retired outward half's
+    # test moved to a denser and corner-complete point set. ONE-SIDED, by the
+    # contract's own `s`: a vertex in the collar is at most `taper_m` from the
+    # domain by the set's own membership, so a reading ABOVE the taper means the
+    # square was admitted on a corner nearer than this vertex -- fine -- while a
+    # reading of 0 at a vertex not ON the edge means another component's band has
+    # reached it, or this vertex has stepped INTO another island. The old test
+    # compared against an intended offset it had stepped; this compares against
+    # the membership the set was built on, which is the same claim without a
+    # normal.
+    if s_dist > taper_m:
+        out.n_band_beyond_taper += 1
+    var g := SeamBlend.g_star(h, s_height, s_dist, taper_m)
+    # ⚠ `local_at_cell` AND NOT AN OFFSET COMPUTED HERE. A band vertex has no
+    # tile key either, and the narrowing stays at the one site in
+    # `DressingCentres` -- the same reason that function exists at all.
+    var loc := centres.local_at_cell(float(lu) / float(SUB), float(lv) / float(SUB),
+            origin_x, origin_y)
+    var vi := out.vertices.size()
+    out.vertices.append(Vector3(loc.x, float(g), loc.y))
+    out.keys.append("")
+    out.heights.append(g)
+    out.lat_u.append(lu)
+    out.lat_v.append(lv)
+    seen[key] = vi
+    return vi

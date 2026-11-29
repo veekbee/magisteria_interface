@@ -412,6 +412,7 @@ func _initialize() -> void:
     _run(test_the_finest_level_reads_as_one_catmull_rom_field, "test_the_finest_level_reads_as_one_catmull_rom_field")
     _run(test_the_detail_vanishes_on_every_finest_level_node_in_the_city, "test_the_detail_vanishes_on_every_finest_level_node_in_the_city")
     _run(test_the_seam_mismatch_is_H_against_S_at_every_edge_point, "test_the_seam_mismatch_is_H_against_S_at_every_edge_point")
+    _run(test_the_seam_collar_is_a_set_that_closes_round_every_corner, "test_the_seam_collar_is_a_set_that_closes_round_every_corner")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -26490,3 +26491,90 @@ func test_the_seam_mismatch_is_H_against_S_at_every_edge_point() -> void:
                 + "subtracted")
     check(ran >= 1, "item 4 measured nothing: no year reached 2.8's point set, so a green "
             + "result here would mean only that the loop ran")
+
+## §25 backlog 810 item 3 (1 of 2): THE COLLAR AS A SET, and the two corner cases
+## the first cut of it got wrong.
+##
+## The band used to be one perpendicular strip per edge side. A strip spans only
+## its own side, so the square diagonally outside a CONVEX node was covered by
+## neither of the two strips -- the taper's quarter-disc there simply undrawn --
+## while at a CONCAVE node the same square sat inside BOTH and was drawn twice.
+## 13,204 of 22,848 boundary nodes are corners, 57.8%, so neither was an edge
+## case. The collar is now a SET keyed by position: a square belongs when it lies
+## outside the domain and its least `s` is at most `taper_m`.
+##
+## ⚠ `collar_of` TAKES A TILE INDEX AND NOTHING ELSE, which is why the three
+## cases below are a few lines each rather than a whole city: no clip, no centres
+## file, no `S`.
+##
+## ⚠⚠ AND THE NO-OVERLAP CLAIM IS RE-EXPRESSED RATHER THAN RETIRED. The old
+## normal-based test caught a sample stepped outward landing nearer another
+## piece. Under a set that failure cannot occur -- one position is one entry --
+## so what is asserted instead is that two pieces within each other's taper MERGE
+## into one set: the union's size is strictly LESS than the sum of the two
+## separate collars. That is falsifiable, and it fails if the collar ever
+## double-counts a shared square.
+func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
+    var tile_m := 100
+    var taper := 10.0
+    var wu := int(round(float(CityGround.SUB) * taper / float(tile_m)))
+    # ---- A CONVEX CORNER: one tile, so all four of its corners are convex ----
+    var one := {Vector2i(0, 0): true}
+    var c1 := CityGround.collar_of(one, wu, tile_m, 0.0, 0.0, taper)
+    var sq1: Dictionary = c1["squares"]
+    var per := CityGround.SUB / wu
+    var diag := [Vector2i(-per / 2 - 1, -per / 2 - 1), Vector2i(per / 2, -per / 2 - 1),
+            Vector2i(-per / 2 - 1, per / 2), Vector2i(per / 2, per / 2)]
+    var missing := 0
+    for d in diag:
+        if not sq1.has(d):
+            missing += 1
+    check(missing == 0,
+            ("%d of the 4 squares diagonally outside a lone tile's convex corners are not "
+                    % missing)
+                    + "in the collar. Each touches the domain at the corner, so its least s "
+                    + "is 0 -- this is exactly the square the strip construction left "
+                    + "undrawn, and it is the reason the collar is a set")
+    check(int(c1["open"]) == 0,
+            ("a lone tile's collar leaves %d squares within the taper outside it, first: %s"
+                    % [int(c1["open"]),
+                       str(c1["open_named"][0]) if not (c1["open_named"] as Array).is_empty()
+                               else ""]))
+    # ---- A CONCAVE CORNER: an L of three tiles, with the notch outside ----
+    var ell := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true}
+    var c2 := CityGround.collar_of(ell, wu, tile_m, 0.0, 0.0, taper)
+    var sq2: Dictionary = c2["squares"]
+    var notch := Vector2i(per / 2, per / 2)
+    check(sq2.has(notch),
+            ("the square in the L's notch, %s, is not in the collar. It touches two tiles "
+                    % str(notch)
+                    + "orthogonally and one diagonally, so its least s is 0 -- and under the "
+                    + "strip construction it was inside BOTH strips and drawn twice"))
+    check(int(c2["open"]) == 0,
+            "the L's collar leaves %d squares within the taper outside it" % int(c2["open"]))
+    # ---- TWO PIECES WITHIN EACH OTHER'S TAPER: the set MERGES them ----
+    # A tile lattice cannot put two pieces closer than one tile, so the taper is
+    # the whole tile here: at 100 m, 2 x taper is 200 m against a 100 m gap.
+    var big := 100.0
+    var wb := int(round(float(CityGround.SUB) * big / float(tile_m)))
+    var a_only := CityGround.collar_of({Vector2i(0, 0): true}, wb, tile_m, 0.0, 0.0, big)
+    var b_only := CityGround.collar_of({Vector2i(2, 0): true}, wb, tile_m, 0.0, 0.0, big)
+    var both := CityGround.collar_of({Vector2i(0, 0): true, Vector2i(2, 0): true},
+            wb, tile_m, 0.0, 0.0, big)
+    var n_a := (a_only["squares"] as Dictionary).size()
+    var n_b := (b_only["squares"] as Dictionary).size()
+    var n_both := (both["squares"] as Dictionary).size()
+    check(n_both < n_a + n_b and n_both > 0,
+            ("two pieces within each other's taper give collars of %d and %d squares and a "
+                    % [n_a, n_b])
+                    + ("union of %d. The union must be STRICTLY SMALLER than the sum: the "
+                            % n_both)
+                    + "squares between them belong to both tapers and the set holds one "
+                    + "entry each. Equality would mean the collar double-counts a shared "
+                    + "square, which is the overlap the retired outward samples used to test "
+                    + "for by stepping")
+    check((both["squares"] as Dictionary).has(Vector2i(1, 0)),
+            "the tile between two pieces a tile apart is not in their merged collar, though "
+                    + "it touches both and its least s is 0")
+    check(int(both["open"]) == 0,
+            "the merged collar leaves %d squares within the taper outside it" % int(both["open"]))
