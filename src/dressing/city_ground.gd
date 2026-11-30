@@ -796,14 +796,30 @@ static func _least_s(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: floa
     for cu: int in 2:
         for cv: int in 2:
             var w := _square_world(sq, wu, tile_m, ox, oy, 0.0)
+            # ⚠ `+ cv`, NOT `- cv`. `_square_world` advances BOTH `u` and `v` with
+            # `f`, so a square's other corners lie at PLUS one width on each axis.
+            # This read `- cv` and sampled two points a full square BELOW the
+            # square, which are not its corners at all: `s` came out too small
+            # for a square above the domain and too LARGE for one below it, and
+            # the second direction was silent -- the closure counter asks this
+            # same function, so an over-reported `s` hid the squares it should
+            # have named. Found when `test_the_seam_collar_is_a_set_that_closes_
+            # round_every_corner` failed on its author's own construction.
             var p := Vector2(w.x + float(cu) * float(wu) / float(SUB) * float(tile_m),
-                    w.y - float(cv) * float(wu) / float(SUB) * float(tile_m))
+                    w.y + float(cv) * float(wu) / float(SUB) * float(tile_m))
             best = minf(best, SeamBlend.distance_to_domain(p.x, p.y, ox, oy, tile_m, idx, 2))
     return best
 
 
-## A square's world position at a fraction `f` across it (0 = its north-west
-## lattice corner, 0.5 = its centre).
+## A square's world position at a fraction `f` across it. `f = 0` is the corner
+## with the LOWEST `u` and `v`, and 0.5 is the centre.
+##
+## ⚠ THIS SAID "north-west" AND THAT WAS WRONG IN A WAY THAT PRODUCED A BUG, not
+## merely described one. Both `u` and `v` INCREASE with `f`, and larger world `y`
+## is north here (the DEM clip's own note: rows run south from `y0`), so `f = 0`
+## is the SOUTH-west corner. `_least_s` trusted the word "north", stepped `-y` to
+## walk south from it, and sampled two points outside the square. State the axis
+## direction, never a compass name, for any caller that has to step from here.
 static func _square_world(sq: Vector2i, wu: int, tile_m: int, ox: float, oy: float,
         f: float) -> Vector2:
     var u := (float(sq.x) + f) * float(wu) / float(SUB)

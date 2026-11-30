@@ -23376,14 +23376,27 @@ func test_the_domain_is_the_union_of_whole_tiles_and_its_edge_is_lattice_lines()
 ## property of the WEIGHT and not of `S` -- so it is one of the hand-computed
 ## cases below rather than a per-pair-year check.
 ##
-## ⚠ THE OUTWARD SAMPLES ARE WITHHELD WHERE THE NORMAL IS NOT ONE DIRECTION, and
-## counted. Measured over the eight pairs: of 22,848 boundary nodes, 9,644 are
-## STRAIGHT (collinear sides, one normal, usable), 7,780 CONVEX, 5,012 CONCAVE and
-## 412 PINCH -- so 13,204, or 57.8%, have no single normal. At a concave node,
-## stepping along either side's own normal lands ON THE OTHER LEG, giving `s = 0`
-## instead of the intended offset; along the complement wedge's bisector it gives
-## `d·sin45°`. Neither is the declared offset and the text does not choose, so
-## this test skips and COUNTS them rather than guessing a direction.
+## ⚠ THERE ARE NO OUTWARD SAMPLES HERE ANY MORE, and this paragraph used to say
+## there were. `sample_points`' outward half was retired in 57b294e: nothing in
+## this test steps off the edge, skips a node for want of a normal, or counts
+## what it skipped. If you are looking for the withheld-sample bookkeeping this
+## block once described, it does not exist -- decision 2233 takes no direction
+## from the edge anywhere, and the seam's surface is measured on the band's own
+## triangles, which are corner-complete and need no normal.
+##
+## THE CENSUS BEHIND THAT RETIREMENT IS STILL TRUE, and is the argument for it:
+## over the eight (dressing, year) pairs, of 22,848 boundary nodes 9,644 are
+## STRAIGHT (collinear sides, one normal), 7,780 CONVEX, 5,012 CONCAVE and 412
+## PINCH -- so 13,204, or 57.8%, have no single normal. A point set withheld at
+## 57.8% of the boundary was not heading 2.8's point set but the part of it the
+## geometry happened to allow. `node_class` is unchanged and still tested on its
+## own; what went is this test consulting it to decide whether a normal existed.
+##
+## ⚠⚠ AND THE LANDING THAT RETIRED IT SAID THE PROSE WAS CORRECTED. It corrected
+## `seam_blend.gd`'s class header -- four paragraphs -- and left this block, in
+## the docstring of the very test it had edited, describing the retired half in
+## the present tense. Decision 973's surface is comment prose, and a commit
+## claiming it had swept that surface had swept one file of two.
 func test_the_seam_blend_is_the_declared_weight_and_meets_both_grounds() -> void:
     # ---- THE WEIGHT, HAND-COMPUTED BEFORE ANY ARTEFACT IS OPENED ----
     # w(0) = 0 and w(1) = 1 are the stepless meeting at each end; w(0.5) = 0.5 is
@@ -26540,6 +26553,37 @@ func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
                     % [int(c1["open"]),
                        str(c1["open_named"][0]) if not (c1["open_named"] as Array).is_empty()
                                else ""]))
+    # ---- THE FOUR SIDES, WHICH THE COUNTER ABOVE CANNOT SEE ----
+    #
+    # ⚠⚠ THE COUNTER IS NOT A SUBSTITUTE FOR THIS CHECK, and the reason is the
+    # whole point. `open` is computed from `_least_s`, so a metric that
+    # OVER-reports `s` hides the squares it should be naming: the counter reads
+    # the band through the same lens that built it. On 2026-11-29 `_least_s`
+    # sampled two points a full square away in `-y` -- not corners of the square
+    # at all -- and the lone tile's `-y` side lost a square that is within the
+    # taper, while `open` said 12 about the OTHER direction and nothing about
+    # this one. The loud direction had a counter; the quiet one had nothing.
+    #
+    # So this check names the squares INDEPENDENTLY of `_least_s`: the second
+    # square out on each side, whose near edge is exactly one square-width from
+    # the domain, so its true least `s` is exactly `taper_m` and membership's
+    # `<=` must hold it. Derived from the geometry, not read from the metric.
+    var lo := -per / 2
+    var hi := per / 2 - 1
+    var side_names := ["-x", "+x", "-y", "+y"]
+    var side_sq := [Vector2i(lo - 2, 0), Vector2i(hi + 2, 0),
+            Vector2i(0, lo - 2), Vector2i(0, hi + 2)]
+    var open_sides: Array = []
+    for i: int in side_sq.size():
+        if not sq1.has(side_sq[i] as Vector2i):
+            open_sides.append("%s %s" % [str(side_names[i]), str(side_sq[i])])
+    check(open_sides.is_empty(),
+            ("%d of a lone tile's 4 sides lose a square that is within the taper: %s. Each "
+                    % [open_sides.size(), str(open_sides)])
+                    + "sits one square-width out, so its true least s is exactly taper_m and "
+                    + "membership's `<=` must hold it. A side missing here means `_least_s` "
+                    + "over-reports s in that direction -- and the `open` counter above is "
+                    + "blind to it, because it asks `_least_s` the same question")
     # ---- A CONCAVE CORNER: an L of three tiles, with the notch outside ----
     var ell := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true}
     var c2 := CityGround.collar_of(ell, wu, tile_m, 0.0, 0.0, taper)
