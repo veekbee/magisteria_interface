@@ -15,8 +15,8 @@
   "dressings": {
     "da6-compact": {
       "_role": "A DA-6 CHECK DRESSING AND NOT A GROUND-ARC SETTLEMENT, so the owner's walk does not turn on it (the manager's ruling at item 5's plan). Condition 3 reads false on it at three years; a reader who did not know the role would read a true negative as the gate shutting on the owner's city",
-      "check_sha256": "sha256:e90dc6975c19ebbe5cdbddd0778a8f816a982859bcc9637cbbd3b9770e73876b",
-      "contract_sha256": "sha256:79056568ea49327feae043237d5b9688eb16d0ad691ec9ef8e1128412a242792",
+      "check_sha256": "sha256:7c7317cc73574d71493961fc979321af2f4c69f5749bffdd7ade70717aba5648",
+      "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
         1940,
@@ -128,8 +128,8 @@
     },
     "ga-1503010406": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:26f4e6bfe387d3a7456901690ad60ec06256bc4038c2f103ae94f3464b4eb038",
-      "contract_sha256": "sha256:79056568ea49327feae043237d5b9688eb16d0ad691ec9ef8e1128412a242792",
+      "check_sha256": "sha256:dd191e8f8bd38355acdff3bf3897b4204629e859d932db034ba3123656496ec0",
+      "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
         1940,
@@ -238,8 +238,8 @@
     },
     "ga-1504000507": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:36179033cd845480d6c5689f420faba08eaa6093f2b1b62fdfd1b1bc3c018a03",
-      "contract_sha256": "sha256:79056568ea49327feae043237d5b9688eb16d0ad691ec9ef8e1128412a242792",
+      "check_sha256": "sha256:62fb4d1e153f96cc486c62083aaf7c843096052f3d29500eefe4215404f7ef81",
+      "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
         1940,
@@ -347,7 +347,7 @@
       }
     }
   },
-  "measured_at_commit": "e62f535",
+  "measured_at_commit": "02dc883",
   "ruled_by": [
     "decision 2170",
     "decision 1040",
