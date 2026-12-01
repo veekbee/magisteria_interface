@@ -26605,8 +26605,16 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
             b.band_swing_m])
     print("     817 band   sub-quads EMITTED %d against Sn^2 over the chosen cuts %d"
             % [b.n_band_quads, b.band_subquads_from_cuts])
-    print("     817 band   breakpoints: domain %d, neighbour %d, both %d"
-            % [b.n_breaks_from_domain, b.n_breaks_from_neighbour, b.n_breaks_from_both])
+    print("     817 band   neighbour breakpoints %d; domain positions applied %d"
+            % [b.n_breaks_from_neighbour, b.n_domain_positions])
+    print("     817 band   fans: %d cells, %d triangles (%d corner, %d opposite)"
+            % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_band_fan_corner_cells,
+               b.n_band_fan_opposite_cells])
+    print("     817 band   triangles inverted %d (must be 0), degenerate+skipped %d"
+            % [b.n_band_tri_inverted, b.n_band_tri_degenerate])
+    print("     817 band   convex-governed squares %d; straight hist %s; convex hist %s"
+            % [b.n_squares_convex_governed, str(b.band_cut_hist_straight),
+               str(b.band_cut_hist_convex)])
     print("     817 band   vertex reuses %d; band triangles %d"
             % [b.n_vertex_reuses, (b.indices.size() - b.band_index_start) / 3])
     print("     817 band   TIME wall %.3f s = collar %.3f + delta %.3f + emit %.3f + measure %.3f"
@@ -26676,10 +26684,35 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                             % str(b.band_cut_hist))
                     + "different cuts are adjacent somewhere and the union must have fired. "
                     + "A zero here is the per-square cut behaving like the old uniform one")
-    check(b.n_breaks_from_domain > 0,
-            "no breakpoint was credited to the DOMAIN's own vertex lines, though the domain "
-                    + "emits vertices along every shared face. At a uniform cut 8 these "
-                    + "supplied the whole excess by themselves")
+    check(b.n_domain_positions > 0,
+            "no domain position was applied on any face, though the domain emits vertices "
+                    + "along every face it shares with the band. They are no longer "
+                    + "breakpoints -- they are applied on their own face and that strip is "
+                    + "fanned -- but a zero here means the band and the domain share no "
+                    + "vertices at all, which is 2.6's second clause failing silently")
+    check(b.n_band_fan_cells > 0 and b.n_band_fan_triangles > 0,
+            ("%d cells were fanned, emitting %d triangles, against %d domain positions "
+                    % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_domain_positions])
+                    + "applied. A positive count of positions with no fanned cell means the "
+                    + "positions were read and then dropped")
+    # ---- SIGNED AREA: inversion and degeneracy are their OWN check ----
+    # The identity sums SIGNED 2A, so an inverted triangle subtracts. But the
+    # identity alone could be satisfied by two errors cancelling, so the count of
+    # non-positive triangles is separate and must be 0.
+    check(b.n_band_tri_inverted == 0,
+            ("%d band triangles are INVERTED -- signed 2A < 0. Summing |2A| would have let "
+                    % b.n_band_tri_inverted)
+                    + "one ADD area and pass the identity, which is why the sign is kept. "
+                    + "Degenerate triangles are counted apart at %d and are legitimate: an "
+                            % b.n_band_tri_degenerate
+                    + "opposite-split cell forces its fan's apex onto a split edge, and those "
+                    + "are skipped rather than emitted")
+    # ---- THE CONVEX-CORNER RULE'S POPULATION ----
+    check(b.n_squares_convex_governed > 0,
+            "no collar square was governed by a convex corner, over %d squares. The rule "
+                    % b.n_collar_squares
+                    + "ceil(sqrt(5*delta)) would then never fire and 817's §3 would be "
+                    + "half-built, which is the state gate 23 found")
     # ---- CHECK 7: decision 1040's counts, on the five once-unwritten fields ----
     var np: Dictionary = b.n_band_points
     check(int(np.get("vertex", 0)) > 0 and int(np.get("midpoint", 0)) > 0
@@ -26718,16 +26751,44 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                     + "means a TRANSFORM sits between evaluation and emission -- which is "
                     + "exactly what measuring (a) rather than declaring it was meant to find")
     # ---- CHECK 6: `S0` is demonstrably NOT the 1,000 m overview ----
-    var centre := Vector2(oxx + 0.5 * float(tile_m), oyy + 0.5 * float(tile_m))
-    var s0_here: float = s0.call(centre)
-    var ov := df.height_at(centre) - df.detail_at(centre)
-    check(not is_nan(s0_here) and not is_nan(ov) and absf(s0_here - ov) > 0.0,
-            ("`S0` and the base under `DetailField.height_at` read %.6f and %.6f at the "
-                    % [s0_here, ov])
-                    + "city's own corner. They must DIFFER: the first is the 100 m pyramid "
-                    + "lattice and the second the 1,000 m overview. Equality means a future "
-                    + "edit has silently swapped the band's base for the overview, which "
-                    + "near a city is wrong by many metres and reads perfectly plausibly")
+    # ⚠⚠ THE SAMPLE POINT COMES FROM THE BUILT BAND, NOT FROM A GUESS. Gate 23
+    # failed this check with "nan and nan" because I took origin + half a tile
+    # and never established that point was inside the data -- so the check COULD
+    # NOT PASS whatever the two bases did. A check that cannot pass is the same
+    # defect as one that cannot fail, and it was the fourth of that family in one
+    # window. The square below is one the build actually emitted.
+    var wu_band := int(round(float(CityGround.SUB) * taper_m / float(tile_m)))
+    var probe_sq := Vector2i.ZERO
+    var have_probe := false
+    for pk in b.band_n_across:
+        probe_sq = pk
+        have_probe = true
+        break
+    check(have_probe,
+            "the band emitted no collar square to sample, so the S0-is-not-the-overview "
+                    + "check would have had nowhere to stand")
+    if have_probe:
+        var centre := CityGround._square_point(probe_sq, wu_band, tile_m, oxx, oyy, 0.5, 0.5)
+        var s0_here: float = s0.call(centre)
+        var ov := df.height_at(centre) - df.detail_at(centre)
+        # FINITENESS FIRST, with its own message, so a NaN can never again reach
+        # the comparison and be read as a failure of the thing being compared.
+        check(is_finite(s0_here) and is_finite(ov),
+                ("at collar square %s the two bases read %s and %s. Both must be FINITE "
+                        % [str(probe_sq), str(s0_here), str(ov)])
+                        + "before they can be compared: a NaN here says the sample point is "
+                        + "outside the data, which is a fault in the test and not in the "
+                        + "thing under test")
+        if is_finite(s0_here) and is_finite(ov):
+            check(absf(s0_here - ov) > 0.0,
+                    ("`S0` and the base under `DetailField.height_at` read %.6f and %.6f at "
+                            % [s0_here, ov])
+                            + "collar square %s. They must DIFFER: the first is the 100 m "
+                                    % str(probe_sq)
+                            + "pyramid lattice and the second the 1,000 m overview. Equality "
+                            + "means an edit has silently swapped the band's base for the "
+                            + "overview, which near a city is wrong by many metres and reads "
+                            + "perfectly plausibly")
     # ---- the collar and the cut, on real data rather than a synthetic corner ----
     check(b.n_collar_open == 0,
             "the collar leaves %d squares within the taper outside it: %s"
@@ -26749,6 +26810,32 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                     + "is the finer one ONLY within the chain; outside it two divisors that "
                     + "do not divide one another make an obtuse sliver, and an obtuse "
                     + "triangle is always evaluated rather than covered by 2241's bound")
+
+
+## The signed 2A of a fan over a ring, summed -- the suite's own arithmetic, so
+## it is not asking the code under test what the answer is.
+func _fan_2a(ring: Array, apex: int) -> int:
+    var n := ring.size()
+    var total := 0
+    for j: int in range(n - 2):
+        var q0: Vector2i = ring[apex]
+        var q1: Vector2i = ring[(apex + 1 + j) % n]
+        var q2: Vector2i = ring[(apex + 2 + j) % n]
+        total += (q2.x - q0.x) * (q1.y - q0.y) - (q1.x - q0.x) * (q2.y - q0.y)
+    return total
+
+
+## How many of a fan's triangles are degenerate -- the suite's own arithmetic.
+func _fan_degenerate(ring: Array, apex: int) -> int:
+    var n := ring.size()
+    var zero := 0
+    for j: int in range(n - 2):
+        var q0: Vector2i = ring[apex]
+        var q1: Vector2i = ring[(apex + 1 + j) % n]
+        var q2: Vector2i = ring[(apex + 2 + j) % n]
+        if (q2.x - q0.x) * (q1.y - q0.y) - (q1.x - q0.x) * (q2.y - q0.y) == 0:
+            zero += 1
+    return zero
 
 
 func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face() -> void:
@@ -26879,12 +26966,11 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
     # ---- THE BREAK UNION CLOSES A FACE BETWEEN SQUARES OF DIFFERENT CUTS ----
     # The direct statement of "no hanging vertex", on `_breaks` itself.
     var bz := CityGround.Built.new()
-    var empty := {}
     var fine := 8
     var coarse := 2
-    var own_only := CityGround._breaks(0, wu, coarse, [], empty, 0, wu, bz)
-    var with_nb := CityGround._breaks(0, wu, coarse, [fine], empty, 0, wu, bz)
-    var fine_side := CityGround._breaks(0, wu, fine, [coarse], empty, 0, wu, bz)
+    var own_only := CityGround._steps(0, wu, coarse, [], bz)
+    var with_nb := CityGround._steps(0, wu, coarse, [fine], bz)
+    var fine_side := CityGround._steps(0, wu, fine, [coarse], bz)
     check(with_nb.size() == fine_side.size(),
             ("a coarse square beside a fine one gives %d breakpoints and the fine side gives "
                     % with_nb.size())
@@ -26898,33 +26984,107 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
     check(mismatched.is_empty(),
             "the two sides of a shared face disagree at %s" % str(mismatched))
     # THE PLANTED CASE: without the neighbour, the two sides DIFFER. If this came
-    # back equal, the union would be doing nothing and the check above would pass
-    # for the wrong reason.
+    # back equal, the union would be inert and the equality above would pass for
+    # the wrong reason.
     check(own_only.size() != fine_side.size(),
             ("a coarse square that IGNORES its fine neighbour gave %d breakpoints, the same "
                     % own_only.size())
                     + "as the fine side. Then the union is inert and the equality above is "
                     + "not evidence of anything")
-    # ---- AND THE UNION'S SOURCES ARE TALLIED SEPARATELY ----
-    # Two sources, and naming one would mis-attribute the other. Here `on_line`
-    # is empty, so EVERY extra breakpoint is the neighbour's and the domain's
-    # tally must stay 0.
-    var bs := CityGround.Built.new()
-    var _d1 := CityGround._breaks(0, wu, coarse, [fine], empty, 0, wu, bs)
-    check(bs.n_breaks_from_neighbour == fine - coarse and bs.n_breaks_from_domain == 0,
-            ("cut %d beside cut %d must credit %d breakpoints to the NEIGHBOUR and 0 to the "
-                    % [coarse, fine, fine - coarse])
-                    + ("domain when no domain line is present, and credited %d and %d. "
-                            % [bs.n_breaks_from_neighbour, bs.n_breaks_from_domain])
-                    + "At a uniform cut the domain's own vertex lines supplied the whole "
-                    + "excess, so a single figure cannot tell the two apart")
-    var bd := CityGround.Built.new()
-    var on_line := {0: {wu / 3: true}}
-    var _d2 := CityGround._breaks(0, wu, coarse, [], on_line, 0, wu, bd)
-    check(bd.n_breaks_from_domain == 1 and bd.n_breaks_from_neighbour == 0,
-            ("one domain vertex line inside the square must credit 1 to the domain and 0 to "
-                    + "a neighbour, and credited %d and %d"
-                            % [bd.n_breaks_from_domain, bd.n_breaks_from_neighbour]))
+    # ---- THE DOMAIN'S POSITIONS ARE NOT IN THE STEPS AT ALL ANY MORE ----
+    # This is what makes the shared-face sets equal BY CONSTRUCTION: both sides
+    # union the same two cut ladders and nothing else. Gate 23 measured the
+    # alternative at 115 of 4,858 faces disagreeing.
+    var bn := CityGround.Built.new()
+    var only_nb := CityGround._steps(0, wu, coarse, [fine], bn)
+    check(bn.n_breaks_from_neighbour == fine - coarse,
+            ("cut %d beside cut %d must credit %d breakpoints to the neighbour and credited "
+                    % [coarse, fine, fine - coarse]) + "%d" % bn.n_breaks_from_neighbour)
+    var dom_q := wu / 3
+    var on_line := {0: {dom_q: true}}
+    check(not only_nb.has(dom_q),
+            ("the step set holds %d, a domain position, though the domain term was removed "
+                    % dom_q)
+                    + "from `_steps` entirely. If it is back in there, every breakpoint line "
+                    + "crosses the whole square again and the T-junction returns")
+    var got_dom := CityGround._domain_on(on_line, 0, 0, wu)
+    check(got_dom.size() == 1 and int(got_dom[0]) == dom_q,
+            "the domain positions on face 0 read %s, wanted exactly [%d]"
+                    % [str(got_dom), dom_q])
+    check(CityGround._domain_on(on_line, wu, 0, wu).is_empty(),
+            "a face with no domain entry must give no positions, and gave some")
+    # ---- THE FAN: a split edge costs k + 2 triangles and covers EXACTLY ----
+    var rect2a := 2 * 100 * 50
+    var cr0 := CityGround._cell_ring(0, 100, 0, 50, [], [], [], [])
+    var r0: Array = cr0["ring"]
+    check(r0.size() == 4 and int(cr0["apex"]) == 0,
+            "an unsplit cell must ring 4 vertices and fan from index 0, giving the SAME two "
+                    + "triangles as before option B; it gave %d and apex %d"
+                            % [r0.size(), int(cr0["apex"])])
+    check(_fan_2a(r0, int(cr0["apex"])) == rect2a,
+            "an unsplit cell's two triangles sum to signed 2A %d against the rectangle's %d"
+                    % [_fan_2a(r0, int(cr0["apex"])), rect2a])
+    var cr1 := CityGround._cell_ring(0, 100, 0, 50, [], [], [], [40, 70])
+    var r1: Array = cr1["ring"]
+    check(r1.size() == 6 and _fan_2a(r1, int(cr1["apex"])) == rect2a,
+            ("a cell with 2 positions on its bottom edge rings %d vertices and its fan sums "
+                    % r1.size())
+                    + ("to %d against the rectangle's %d. The fan must cover the cell EXACTLY "
+                            % [_fan_2a(r1, int(cr1["apex"])), rect2a])
+                    + "-- this is the area identity in miniature")
+    # THE CORNER CELL: two ADJACENT edges split, fanned ONCE from the opposite
+    # corner. Fanning per-strip would fan it twice and DOUBLE its area, so the
+    # area is the witness.
+    var cr2 := CityGround._cell_ring(0, 100, 0, 50, [20], [], [], [40, 70])
+    var r2: Array = cr2["ring"]
+    check(_fan_2a(r2, int(cr2["apex"])) == rect2a,
+            ("a CORNER cell split on two adjacent edges sums to %d against the rectangle's "
+                    % _fan_2a(r2, int(cr2["apex"])))
+                    + ("%d. Twice that figure means it was fanned once per strip instead of "
+                            % rect2a)
+                    + "once over the whole ring")
+    check(int(cr2["apex"]) == 3,
+            "a corner cell split on bottom and left must fan from the corner whose two "
+                    + "adjacent edges are both unsplit -- the top-right one, ring index 3 "
+                    + "-- and chose %d" % int(cr2["apex"]))
+    check(_fan_degenerate(r2, int(cr2["apex"])) == 0,
+            "a corner cell fanned from the both-unsplit corner must produce NO degenerate "
+                    + "triangle, and produced %d" % _fan_degenerate(r2, int(cr2["apex"])))
+    # OPPOSITE edges both split: no corner qualifies, and the fan is still valid.
+    var cr_opp := CityGround._cell_ring(0, 100, 0, 50, [], [60], [], [40])
+    var r_opp: Array = cr_opp["ring"]
+    check(_fan_2a(r_opp, int(cr_opp["apex"])) == rect2a,
+            "a cell split on OPPOSITE edges sums to %d against the rectangle's %d; no corner "
+                    % [_fan_2a(r_opp, int(cr_opp["apex"])), rect2a]
+                    + "has both adjacent edges unsplit there, so the fan falls back to c0 and "
+                    + "must still cover exactly")
+    # ⚠ AND IT FORCES EXACTLY ONE DEGENERATE TRIANGLE, which is legitimate and
+    # not a defect. With opposite edges split, every corner has a split edge
+    # adjacent to it, so the apex is collinear with that edge's own vertices. The
+    # emission SKIPS such a triangle rather than emitting it. Asserting "no
+    # triangle has 2A <= 0" would have made this correct case read as a fault --
+    # which is why the build counts inversion and degeneracy apart.
+    check(_fan_degenerate(r_opp, int(cr_opp["apex"])) == 1,
+            ("an opposite-split cell must force exactly ONE degenerate triangle and forced "
+                    + "%d. Zero would mean the apex rule found a both-unsplit corner where "
+                            % _fan_degenerate(r_opp, int(cr_opp["apex"])))
+                    + "none can exist")
+    # ---- THE CONVEX GUIDE IS A DIFFERENT CHAIN MEMBER FROM THE STRAIGHT ONE ----
+    # Planted with a delta chosen so the two rules land on DIFFERENT members; at
+    # equal members the check could not tell them apart.
+    var kerb := 0.3
+    var d_pick := 2.0
+    var n_s := int(ceil(sqrt(0.75 * d_pick / kerb)))
+    var n_c := int(ceil(sqrt(1.5 * d_pick / kerb)))
+    check(CityGround._chain_cut(n_s) != CityGround._chain_cut(n_c),
+            ("at delta %.6f m the straight guide gives n %d -> chain %d and the corner guide "
+                    % [d_pick, n_s, CityGround._chain_cut(n_s)])
+                    + ("n %d -> chain %d. They must DIFFER or this check cannot tell the two "
+                            % [n_c, CityGround._chain_cut(n_c)])
+                    + "rules apart")
+    check(n_c > n_s,
+            "the corner guide %d must exceed the straight guide %d: it is sqrt(2) times it"
+                    % [n_c, n_s])
 
 
 func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:

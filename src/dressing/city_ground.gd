@@ -168,9 +168,38 @@ class Built extends RefCounted:
     ## only one would mis-attribute it. At a uniform cut 8 the excess was 59,200
     ## sub-quads with no neighbour union in play at all -- that was the domain's
     ## own emitted vertex lines, not a neighbour's steps.
-    var n_breaks_from_domain := 0     ## only `on_u`/`on_v` put it there
-    var n_breaks_from_neighbour := 0  ## only a differing neighbour's steps did
-    var n_breaks_from_both := 0       ## both did; reported, never assigned to one
+    var n_breaks_from_neighbour := 0  ## breakpoints a DIFFERING NEIGHBOUR's steps added
+    ## The domain's own positions are NOT breakpoints any more. They are applied
+    ## only on the face they came from, to that face's strip of cells, which are
+    ## fanned -- option B, ruled after gate 23 measured the alternative's cost.
+    var n_domain_positions := 0       ## domain positions applied on a face
+    var n_band_fan_cells := 0         ## cells triangulated as a fan
+    var n_band_fan_triangles := 0     ## triangles those fans emitted
+    var n_band_fan_corner_cells := 0  ## fanned cells split on TWO adjacent edges
+    var n_band_fan_opposite_cells := 0  ## fanned cells split on OPPOSITE edges
+
+    ## ⚠⚠ SIGNED 2A, NOT |2A|. Summing an absolute value makes an INVERTED
+    ## triangle ADD area, so the identity would pass straight through one.
+    ## `_area2_signed` is positive in the emission's own winding, so this sum is
+    ## positive and a triangle wound the other way SUBTRACTS.
+    ##
+    ## ⚠ INVERSION AND DEGENERACY ARE COUNTED SEPARATELY BECAUSE THEY MEAN
+    ## DIFFERENT THINGS. An inverted triangle (2A < 0) is a defect and must never
+    ## appear. A degenerate one (2A == 0) is UNAVOIDABLE in one legitimate case:
+    ## where a cell has domain positions on OPPOSITE edges, no corner has both
+    ## its adjacent edges unsplit, so the fan's apex necessarily sits on a split
+    ## edge and is collinear with that edge's own vertices. Such a triangle
+    ## covers nothing, so it is SKIPPED rather than emitted -- the remaining
+    ## triangles still cover the cell exactly, and the area identity still holds.
+    ## Lumping the two together as "2A <= 0 must be zero" would have made a
+    ## correct opposite-split cell read as a defect.
+    var n_band_tri_inverted := 0      ## signed 2A < 0: a defect, must be 0
+    var n_band_tri_degenerate := 0    ## signed 2A == 0: skipped, legitimate
+
+    ## The convex-corner cut rule's population, reported rather than assumed.
+    var n_squares_convex_governed := 0
+    var band_cut_hist_straight := {}  ## cut -> squares, straight rule
+    var band_cut_hist_convex := {}    ## cut -> squares, corner rule
 
     ## Wall time, split so a non-linearity has somewhere to show rather than
     ## hiding inside one total.
@@ -629,6 +658,24 @@ static func _area2(x0: int, y0: int, x1: int, y1: int, x2: int, y2: int) -> int:
     return absi((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0))
 
 
+## SIGNED `2A`, positive in the BAND's emission winding. Same shoelace, without
+## the absolute value.
+##
+## ⚠⚠ THE BAND NEEDS THE SIGN AND THE DOMAIN'S `_area2` DISCARDS IT. Summing
+## `|2A|` lets an INVERTED triangle add positive area, so an identity built on it
+## passes straight through an inversion. The band's fans can in principle wind
+## either way, so the band sums this and counts non-positive triangles
+## separately.
+##
+## ⚠ NOTE FOR SOMEONE READING THE DOMAIN'S IDENTITY: `area2_sum == area2_expected`
+## above is built on `_area2`, which is absolute, so it has that same blind spot.
+## That is PRE-EXISTING and is NOT changed here -- the domain's figure is pinned
+## and this landing is the band's. It is recorded so the next reader does not
+## take the domain's identity for more than it certifies.
+static func _area2_signed(x0: int, y0: int, x1: int, y1: int, x2: int, y2: int) -> int:
+    return (x2 - x0) * (y1 - y0) - (x1 - x0) * (y2 - y0)
+
+
 ## One sub-quad corner, created once and shared by every cell and quadrant that
 ## reaches it. `lu`, `lv` are exact integers in units of `1/SUB` of a cell.
 ##
@@ -789,6 +836,24 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     # reason. A max over five can only RAISE a cut, never lower it.
     var fus := [0.0, 1.0, 0.0, 1.0, 0.5]
     var fvs := [0.0, 0.0, 1.0, 1.0, 0.5]
+    # ---- THE CONVEX NODES, for the corner rule's sqrt(5) ----
+    # ⚠ `idx`, keyed by Vector2i, NOT `surface`, which is keyed by the tile KEY
+    # STRING. `node_class` takes the index. The instrument that first measured
+    # this population died at run time on exactly that confusion.
+    var convex := {}
+    for tk in idx:
+        var tki: Vector2i = tk
+        for dx: int in 2:
+            for dy: int in 2:
+                var nd := Vector2i(tki.x + dx, tki.y + dy)
+                if convex.has(nd):
+                    continue
+                if SeamBlend.node_class(nd.x, nd.y, idx) == SeamBlend.NodeKind.CONVEX:
+                    convex[nd] = true
+    # Half a collar square's own diagonal. A square whose CENTRE is within
+    # `taper_m + half_diag` of a node may contain a point within `taper_m` of it,
+    # which is what makes this the bound rather than a chosen radius.
+    var half_diag := 0.5 * sqrt(2.0) * float(tile_m) * float(wu) / float(SUB)
     var swing := 0.0
     var cuts := {}
     for ck in collar:
@@ -809,9 +874,45 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
             out.band_subquads_from_cuts += 1
             continue
         swing = maxf(swing, d_max)
+        # ---- IS THIS SQUARE GOVERNED BY A CONVEX CORNER? ----
+        # ⚠⚠ NOT "a node inside the square". Nodes sit at INTEGER cell
+        # coordinates, one per tile width, while a collar square is a TENTH of
+        # that across -- so a node falls inside one square in a hundred, and that
+        # reading would apply the corner guide to about 37 of 3,656 squares where
+        # the measured population is 710. I planned it that way and it was twenty
+        # times too narrow; the radius below is the instrument's own, and it is a
+        # derived bound rather than a chosen number.
+        #
+        # ⚠ A TILE CENTRE IS AT `(k + 0.5) * tile_m` AND A NODE AT `k * tile_m`.
+        # The asymmetry is real: an integer cell coordinate IS a tile centre,
+        # while a node is the corner four tiles share, half a tile off it. Using
+        # one formula for both would misplace every node by half a tile.
+        var cu := (float(sq.x) + 0.5) * float(wu) / float(SUB)
+        var cv := (float(sq.y) + 0.5) * float(wu) / float(SUB)
+        var cx := ox + (cu + 0.5) * float(tile_m)
+        var cy := oy + (cv + 0.5) * float(tile_m)
+        var ti := Vector2i(int(round(cu)), int(round(cv)))
+        var near_convex := false
+        for dx: int in range(-1, 3):
+            for dy: int in range(-1, 3):
+                if near_convex:
+                    break
+                var nd := Vector2i(ti.x + dx, ti.y + dy)
+                if not convex.has(nd):
+                    continue
+                var nxw := ox + float(nd.x) * float(tile_m)
+                var nyw := oy + float(nd.y) * float(tile_m)
+                if Vector2(cx - nxw, cy - nyw).length() <= taper_m + half_diag:
+                    near_convex = true
+        if near_convex:
+            out.n_squares_convex_governed += 1
+        # THE TWO GUIDES, both expressed in the kerb the contract carries rather
+        # than hard-coded: at kerb 0.300000 these are exactly ceil(sqrt(2.5*d))
+        # on a straight run and ceil(sqrt(5*d)) round a convex corner.
         var want_n := 1
         if kerb_m > 0.0 and d_max > 0.0:
-            want_n = int(ceil(sqrt(0.75 * d_max / kerb_m)))
+            var factor := 1.5 if near_convex else 0.75
+            want_n = int(ceil(sqrt(factor * d_max / kerb_m)))
         if want_n < 1:
             want_n = 1
         var cut := _chain_cut(want_n)
@@ -832,11 +933,15 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
             return
         cuts[sq] = cut
         out.band_cut_hist[cut] = int(out.band_cut_hist.get(cut, 0)) + 1
+        if near_convex:
+            out.band_cut_hist_convex[cut] = int(out.band_cut_hist_convex.get(cut, 0)) + 1
+        else:
+            out.band_cut_hist_straight[cut] = int(out.band_cut_hist_straight.get(cut, 0)) + 1
         out.band_subquads_from_cuts += cut * cut
         out.band_n_across[sq] = cut
     out.band_swing_m = swing
     out.band_delta_s = float(Time.get_ticks_usec() - t_delta) / 1000000.0
-    _check_faces(out, collar, cuts, wu, on_u, on_v)
+    _check_faces(out, collar, cuts, wu)
     # ---- EMIT, with the breakpoints a union so no T-junction can arise ----
     var t_emit := Time.get_ticks_usec()
     for ck in collar:
@@ -851,29 +956,149 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
         # obvious way round would leave a hanging vertex on exactly the faces the
         # union exists to protect, and the per-face equality check in the suite
         # is what would catch it.
-        var us := _us_of(sq, wu, cuts, on_v, out)
-        var vs := _vs_of(sq, wu, cuts, on_u, out)
+        var us := _us_of(sq, wu, cuts, out)
+        var vs := _vs_of(sq, wu, cuts, out)
+        # ---- THE DOMAIN'S POSITIONS, PER FACE, APPLIED ONLY ON THAT FACE ----
+        var dom_bot := _domain_on(on_v, v0, u0, wu)          # u-positions, face v0
+        var dom_top := _domain_on(on_v, v0 + wu, u0, wu)     # u-positions, face v0+wu
+        var dom_lft := _domain_on(on_u, u0, v0, wu)          # v-positions, face u0
+        var dom_rgt := _domain_on(on_u, u0 + wu, v0, wu)     # v-positions, face u0+wu
+        out.n_domain_positions += (dom_bot.size() + dom_top.size()
+                + dom_lft.size() + dom_rgt.size())
+        var a_last := us.size() - 2
+        var b_last := vs.size() - 2
         for a: int in range(us.size() - 1):
             for b: int in range(vs.size() - 1):
-                var p00 := _band_vertex(out, seen, int(us[a]), int(vs[b]), centres, tile_m,
-                        origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
-                var p10 := _band_vertex(out, seen, int(us[a + 1]), int(vs[b]), centres,
-                        tile_m, origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
-                var p01 := _band_vertex(out, seen, int(us[a]), int(vs[b + 1]), centres,
-                        tile_m, origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
-                var p11 := _band_vertex(out, seen, int(us[a + 1]), int(vs[b + 1]), centres,
-                        tile_m, origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
-                if p00 < 0 or p10 < 0 or p01 < 0 or p11 < 0:
+                var ua := int(us[a])
+                var ua1 := int(us[a + 1])
+                var vb := int(vs[b])
+                var vb1 := int(vs[b + 1])
+                # only the strip adjacent to a bearing face takes its positions
+                var e_bot: Array = _within(dom_bot, ua, ua1) if b == 0 else []
+                var e_top: Array = _within(dom_top, ua, ua1) if b == b_last else []
+                var e_lft: Array = _within(dom_lft, vb, vb1) if a == 0 else []
+                var e_rgt: Array = _within(dom_rgt, vb, vb1) if a == a_last else []
+                var cr := _cell_ring(ua, ua1, vb, vb1, e_lft, e_top, e_rgt, e_bot)
+                var ring: Array = cr["ring"]
+                var apex := int(cr["apex"])
+                var vix: Array = []
+                var refused := false
+                for rp in ring:
+                    var pv: Vector2i = rp
+                    var k := _band_vertex(out, seen, pv.x, pv.y, centres, tile_m,
+                            origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
+                    if k < 0:
+                        refused = true
+                        break
+                    vix.append(k)
+                if refused:
                     continue
-                out.indices.append_array([p00, p01, p11, p00, p11, p10])
+                var nring := ring.size()
+                var fanned := nring > 4
+                if fanned:
+                    out.n_band_fan_cells += 1
+                    var n_split := 0
+                    for lst in [e_bot, e_top, e_lft, e_rgt]:
+                        if not (lst as Array).is_empty():
+                            n_split += 1
+                    if n_split >= 2:
+                        if (not e_bot.is_empty() and not e_top.is_empty()) \
+                                or (not e_lft.is_empty() and not e_rgt.is_empty()):
+                            out.n_band_fan_opposite_cells += 1
+                        else:
+                            out.n_band_fan_corner_cells += 1
+                # ONE fan over the whole ring -- never one per split edge
+                for j: int in range(nring - 2):
+                    var i1 := (apex + 1 + j) % nring
+                    var i2 := (apex + 2 + j) % nring
+                    var q0: Vector2i = ring[apex]
+                    var q1: Vector2i = ring[i1]
+                    var q2: Vector2i = ring[i2]
+                    var a2 := _area2_signed(q0.x, q0.y, q1.x, q1.y, q2.x, q2.y)
+                    if a2 == 0:
+                        # ⚠ SKIPPED, NOT EMITTED. Collinear with a split edge the
+                        # apex sits on, which the opposite-split case forces. It
+                        # covers nothing, so dropping it leaves the cell exactly
+                        # covered and keeps a zero-area triangle out of the mesh.
+                        out.n_band_tri_degenerate += 1
+                        continue
+                    if a2 < 0:
+                        out.n_band_tri_inverted += 1
+                    out.indices.append_array([int(vix[apex]), int(vix[i1]), int(vix[i2])])
+                    out.band_area2 += a2
+                    if fanned:
+                        out.n_band_fan_triangles += 1
                 out.n_band_quads += 1
-                out.band_area2 += 2 * (int(us[a + 1]) - int(us[a])) \
-                        * (int(vs[b + 1]) - int(vs[b]))
     out.collar_area2 = 2 * collar.size() * wu * wu
     out.band_emit_s = float(Time.get_ticks_usec() - t_emit) / 1000000.0
     var t_meas := Time.get_ticks_usec()
     _band_measure(out, ox, oy, tile_m, clip, zc, s_at, idx, taper_m)
     out.band_measure_s = float(Time.get_ticks_usec() - t_meas) / 1000000.0
+
+
+## The members of a sorted array strictly between `lo` and `hi`.
+static func _within(arr: Array, lo: int, hi: int) -> Array:
+    var got: Array = []
+    for q in arr:
+        var qi := int(q)
+        if qi > lo and qi < hi:
+            got.append(qi)
+    return got
+
+
+## A CELL'S BOUNDARY RING, in the emission's own winding, plus the apex to fan
+## from.
+##
+## The ring starts at the low corner, runs UP the left edge, ALONG the top, DOWN
+## the right, and BACK along the bottom. With no split edge it is exactly
+## `[p00, p01, p11, p10]`, and fanning from index 0 gives `[p00,p01,p11]` and
+## `[p00,p11,p10]` -- bit for bit what the emission produced before option B.
+## THAT IS DELIBERATE: the unsplit case, which is almost every cell, must not
+## change, and the area identity is what would catch it if it did.
+##
+## ⚠ THE APEX IS A CORNER WHOSE TWO ADJACENT EDGES ARE BOTH UNSPLIT, so the fan's
+## triangles stay as fat as the construction allows.
+##
+## ⚠⚠ A CORNER CELL IS FANNED ONCE, NOT TWICE. Where a square has both a u-face
+## and a v-face bearing domain positions, the cell at their intersection has
+## extra vertices on TWO ADJACENT edges. It is one convex polygon and gets ONE
+## fan, from the opposite corner. Fanning it per-strip would fan it twice and
+## DOUBLE ITS AREA -- which is exactly why the signed area identity is the right
+## witness for this case.
+##
+## ⚠ AND OPPOSITE EDGES CAN BOTH BE SPLIT, where two domain pieces sit a square
+## apart. Then NO corner has both adjacent edges unsplit and the preference falls
+## through to `c0`. A fan from any vertex of a convex polygon is still a valid
+## triangulation, only thinner.
+static func _cell_ring(ua: int, ua1: int, vb: int, vb1: int, e_left: Array,
+        e_top: Array, e_right: Array, e_bottom: Array) -> Dictionary:
+    var ring: Array = []
+    var c0 := ring.size()
+    ring.append(Vector2i(ua, vb))
+    for r in e_left:                       # ascending in v
+        ring.append(Vector2i(ua, int(r)))
+    var c1 := ring.size()
+    ring.append(Vector2i(ua, vb1))
+    for q in e_top:                        # ascending in u
+        ring.append(Vector2i(int(q), vb1))
+    var c2 := ring.size()
+    ring.append(Vector2i(ua1, vb1))
+    for i: int in range(e_right.size() - 1, -1, -1):     # DESCENDING in v
+        ring.append(Vector2i(ua1, int(e_right[i])))
+    var c3 := ring.size()
+    ring.append(Vector2i(ua1, vb))
+    for i: int in range(e_bottom.size() - 1, -1, -1):    # DESCENDING in u
+        ring.append(Vector2i(int(e_bottom[i]), vb))
+    var apex := c0
+    if e_bottom.is_empty() and e_left.is_empty():
+        apex = c0
+    elif e_left.is_empty() and e_top.is_empty():
+        apex = c1
+    elif e_top.is_empty() and e_right.is_empty():
+        apex = c2
+    elif e_right.is_empty() and e_bottom.is_empty():
+        apex = c3
+    return {"ring": ring, "apex": apex}
 
 
 ## A square's neighbours' cuts along one axis, for the break union. Absent
@@ -898,19 +1123,15 @@ static func _nb_cuts(sq: Vector2i, cuts: Dictionary, d0: Vector2i, d1: Vector2i)
 ## ⚠⚠ FACTORED SO THE EMISSION AND THE FACE CHECK CANNOT DIVERGE. The check below
 ## must examine the set the emission actually used; two call sites building it
 ## separately is how they come to disagree.
-static func _us_of(sq: Vector2i, wu: int, cuts: Dictionary, on_v: Dictionary,
-        tally: Built) -> Array:
-    var v0 := sq.y * wu
-    return _breaks(sq.x * wu, wu, int(cuts[sq]),
-            _nb_cuts(sq, cuts, Vector2i(0, -1), Vector2i(0, 1)), on_v, v0, v0 + wu, tally)
+static func _us_of(sq: Vector2i, wu: int, cuts: Dictionary, tally: Built) -> Array:
+    return _steps(sq.x * wu, wu, int(cuts[sq]),
+            _nb_cuts(sq, cuts, Vector2i(0, -1), Vector2i(0, 1)), tally)
 
 
 ## A square's `vs` -- its HORIZONTAL breakpoint lines, from the u-neighbours.
-static func _vs_of(sq: Vector2i, wu: int, cuts: Dictionary, on_u: Dictionary,
-        tally: Built) -> Array:
-    var u0 := sq.x * wu
-    return _breaks(sq.y * wu, wu, int(cuts[sq]),
-            _nb_cuts(sq, cuts, Vector2i(-1, 0), Vector2i(1, 0)), on_u, u0, u0 + wu, tally)
+static func _vs_of(sq: Vector2i, wu: int, cuts: Dictionary, tally: Built) -> Array:
+    return _steps(sq.y * wu, wu, int(cuts[sq]),
+            _nb_cuts(sq, cuts, Vector2i(-1, 0), Vector2i(1, 0)), tally)
 
 
 ## EVERY SHARED FACE, BOTH SIDES, COMPARED AS SETS. The direct statement of "no
@@ -920,8 +1141,7 @@ static func _vs_of(sq: Vector2i, wu: int, cuts: Dictionary, on_u: Dictionary,
 ## into whatever `Built` it is handed, so recomputing a square's sets here with
 ## `out` would double every figure in `n_breaks_from_*`. The scratch takes the
 ## duplicate tallies and is discarded.
-static func _check_faces(out: Built, collar: Dictionary, cuts: Dictionary, wu: int,
-        on_u: Dictionary, on_v: Dictionary) -> void:
+static func _check_faces(out: Built, collar: Dictionary, cuts: Dictionary, wu: int) -> void:
     var scratch := Built.new()
     for ck in collar:
         var sq: Vector2i = ck
@@ -931,13 +1151,13 @@ static func _check_faces(out: Built, collar: Dictionary, cuts: Dictionary, wu: i
         # it are the two squares' `us`
         var up: Vector2i = sq + Vector2i(0, 1)
         if cuts.has(up):
-            _compare_face(out, _us_of(sq, wu, cuts, on_v, scratch),
-                    _us_of(up, wu, cuts, on_v, scratch), sq, up, "v")
+            _compare_face(out, _us_of(sq, wu, cuts, scratch),
+                    _us_of(up, wu, cuts, scratch), sq, up, "v")
         # the +u neighbour: compare the `vs`
         var rt: Vector2i = sq + Vector2i(1, 0)
         if cuts.has(rt):
-            _compare_face(out, _vs_of(sq, wu, cuts, on_u, scratch),
-                    _vs_of(rt, wu, cuts, on_u, scratch), sq, rt, "u")
+            _compare_face(out, _vs_of(sq, wu, cuts, scratch),
+                    _vs_of(rt, wu, cuts, scratch), sq, rt, "u")
 
 
 ## One pair, compared. Both arrays are sorted, so a size difference or any
@@ -1228,28 +1448,28 @@ static func _chain_cut(n: int) -> int:
 
 
 ## The breakpoints along one axis of a square: its own `n` equal steps, UNION a
-## DIFFERING NEIGHBOUR's steps on the faces this axis terminates on, UNION the
-## domain's own vertex positions on those faces. Sorted and deduplicated.
+## DIFFERING NEIGHBOUR's steps on the faces this axis terminates on. Sorted and
+## deduplicated.
 ##
-## ⚠ THE UNION'S CONTRIBUTION IS TALLIED BY SOURCE, AND IT HAS TWO SOURCES. At a
-## uniform cut 8 the emitted sub-quads exceeded Σn² by 59,200 with no neighbour
-## union in play at all -- every square had the same `n`, so that entire excess
-## was the DOMAIN's emitted vertex lines coming in through `on_line`. Calling the
-## difference "the break union's cost" would have assigned all of it to the
-## neighbour term. So each extra breakpoint is credited to the domain, to a
-## neighbour, or -- when both put it there -- to `n_breaks_from_both`, which is
-## reported as its own figure and never folded into whichever source makes the
-## total tidy.
+## ⚠⚠ THE DOMAIN'S POSITIONS LEFT THIS FUNCTION, AND THAT IS THE WHOLE OF OPTION
+## B. They used to be unioned in from `on_u`/`on_v` -- and because every
+## breakpoint line crosses the WHOLE square, they then appeared on the OPPOSITE
+## face too, a face shared with a neighbour that has no such line. Gate 23
+## measured the consequence on its first execution: 115 of 4,858 shared faces
+## disagreed, and the area identity could not see any of it.
+##
+## They are now applied only on the face they came from, to that face's strip of
+## cells, which are FANNED instead (`_cell_ring`). So BOTH SIDES of a shared face
+## union the same two cut ladders and nothing else, and the sets are equal BY
+## CONSTRUCTION rather than by argument.
 ##
 ## ⚠ `wu / n` IS EXACT because `n` comes from `CUT_CHAIN` and every member
 ## divides `wu`; `_band` refuses the whole build if that ever stops holding.
-static func _breaks(a0: int, wu: int, n: int, nb_ns: Array, on_line: Dictionary,
-        f0: int, f1: int, out: Built) -> Array:
+static func _steps(a0: int, wu: int, n: int, nb_ns: Array, out: Built) -> Array:
     var own := {}
     var step := wu / n
     for i: int in range(n + 1):
         own[a0 + i * step] = true
-    var from_nb := {}
     for nb_raw in nb_ns:
         var nb_n := int(nb_raw)
         if nb_n <= 0:
@@ -1258,32 +1478,29 @@ static func _breaks(a0: int, wu: int, n: int, nb_ns: Array, on_line: Dictionary,
         for i: int in range(nb_n + 1):
             var q := a0 + i * s2
             if not own.has(q):
-                from_nb[q] = true
-    var from_dom := {}
-    for face in [f0, f1]:
-        if on_line.has(face):
-            for q in (on_line[face] as Dictionary):
-                var qi := int(q)
-                if qi > a0 and qi < a0 + wu and not own.has(qi):
-                    from_dom[qi] = true
-    for q in from_dom:
-        if from_nb.has(q):
-            out.n_breaks_from_both += 1
-        else:
-            out.n_breaks_from_domain += 1
-    for q in from_nb:
-        if not from_dom.has(q):
-            out.n_breaks_from_neighbour += 1
-    var set := {}
-    for q in own:
-        set[q] = true
-    for q in from_nb:
-        set[q] = true
-    for q in from_dom:
-        set[q] = true
-    var outa: Array = set.keys()
+                own[q] = true
+                out.n_breaks_from_neighbour += 1
+    var outa: Array = own.keys()
     outa.sort()
     return outa
+
+
+## The domain's own emitted positions ON ONE FACE, strictly inside the square's
+## extent along that face's axis. Sorted ascending.
+##
+## STRICTLY inside: a position AT a corner is already a step, so including it
+## would duplicate a ring vertex and make a degenerate triangle -- which
+## `n_band_tri_degenerate` would then absorb, but it should not arise.
+static func _domain_on(on_line: Dictionary, face: int, a0: int, wu: int) -> Array:
+    var got: Array = []
+    if not on_line.has(face):
+        return got
+    for q in (on_line[face] as Dictionary):
+        var qi := int(q)
+        if qi > a0 and qi < a0 + wu:
+            got.append(qi)
+    got.sort()
+    return got
 
 ## One band vertex, carrying `G*`. Returns -1 when `S` refuses there.
 ##
