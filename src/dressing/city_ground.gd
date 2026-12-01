@@ -235,7 +235,11 @@ class Built extends RefCounted:
     ## a triangle without separating its vertices is not counted. "At least" is
     ## the honest form; calling it the count would be a figure that cannot be
     ## wrong.
-    var n_tri_crease_crossed := 0     ## AT LEAST this many, by the gradient-direction test
+    var n_tri_crease_crossed := 0     ## by the node-classified test: EXACT here
+    var n_pair_unclassified := 0      ## a non-parallel pair whose shared node is neither
+                                      ## concave/pinch nor convex. STAKED AT 0: the
+                                      ## reasoning says it cannot occur, and a count is
+                                      ## how we would find out that it can.
     var n_tri_tile_seam := 0          ## a SUPERSET: the nearest TILE changes. Not creases.
     var n_tri_obtuse := 0             ## an angle above 90 degrees, from the integer lattice
     var n_tri_cell_line_crossed := 0  ## straddles an integer cell line: §5 argues ZERO
@@ -1651,7 +1655,47 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                 var on_a := int(near_ties.get(va, 1)) >= 2
                 var on_b := int(near_ties.get(vb2, 1)) >= 2
                 if axa > 0 and axb > 0 and axa != axb and not on_a and not on_b:
-                    creased = true
+                    # ⚠⚠ NON-PARALLEL IS NOT ENOUGH -- CLASSIFY THE NODE WHERE THE
+                    # TWO EDGE LINES MEET. Gate 27 measured 312 / 291 / 2,199
+                    # "crease-crossed" with EVERY bisector marked, so none were
+                    # missed: the non-parallel test OVER-COUNTS AT CONVEX CORNERS.
+                    # A pair can straddle a convex corner's radial region with
+                    # NEITHER nearest point at the corner -- one vertex projecting
+                    # onto the vertical edge, the other onto the horizontal -- and
+                    # the field between them is smooth. A cut-1 cell is 10 m across
+                    # and spans that region whole.
+                    #
+                    # The two edge lines, `x = a` and `y = b`, MEET AT A LATTICE
+                    # NODE. Classify it:
+                    #   CONCAVE or PINCH -> a crease separates them
+                    #   CONVEX           -> the radial region is between them, smooth
+                    #   anything else    -> counted as UNCLASSIFIED, staked at 0
+                    #
+                    # Worked, with tiles at 100 m: two vertices at (-5, 30) and
+                    # (30, -5) outside ONE tile give edge lines x = 0 and y = 0,
+                    # meeting at node (0,0) -- CONVEX, so not a crease. On a plus of
+                    # five tiles, (150, 105) and (105, 150) give x = 100 and y = 100,
+                    # meeting at node (1,1) -- CONCAVE, so a crease.
+                    #
+                    # ⚠ WHY THE NODE IS THE WHOLE ANSWER AT THIS CONTRACT. Tiles are
+                    # 100 m and the taper 10 m, so two band vertices are at most
+                    # about 14 m apart and can only be nearest to two non-parallel
+                    # edges meeting at ONE shared node within reach. And the medial
+                    # creases a distance field also carries between FACING edges need
+                    # two features within `2 * taper` = 20 m of each other, which on
+                    # a 100 m lattice happens only at a concave or pinch node -- where
+                    # the bisector already is.
+                    var pa: Vector2 = near_pt[va]
+                    var pb3: Vector2 = near_pt[vb2]
+                    var ex := pa.x if axa == 1 else pb3.x
+                    var ey := pb3.y if axb == 2 else pa.y
+                    var nd := Vector2i(int(round((ex - ox) / float(tile_m))),
+                            int(round((ey - oy) / float(tile_m))))
+                    var nc := SeamBlend.node_class(nd.x, nd.y, idx)
+                    if nc == SeamBlend.NodeKind.CONCAVE or nc == SeamBlend.NodeKind.PINCH:
+                        creased = true
+                    elif nc != SeamBlend.NodeKind.CONVEX:
+                        out.n_pair_unclassified += 1
                 if near_dir.has(va) and near_dir.has(vb2):
                     var da: Vector2 = near_dir[va]
                     var db2: Vector2 = near_dir[vb2]

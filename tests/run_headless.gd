@@ -26750,13 +26750,20 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                         + "families fall on collar-square boundaries and no square straddles "
                         + "either. The earlier non-zero readings came from a TOUCH test; this "
                         + "one asks whether a multiple of SUB lies STRICTLY between the ends")
+        check(b.n_pair_unclassified == 0,
+                ("%s: %d non-parallel vertex pairs met at a node that is neither concave, "
+                        % [label, b.n_pair_unclassified])
+                        + "pinch nor convex. At 100 m tiles and a 10 m taper two band "
+                        + "vertices are at most ~14 m apart, so their two non-parallel edges "
+                        + "can only meet at ONE node in reach -- a count above 0 means that "
+                        + "reasoning is wrong and the geometry admits a case it denies")
         check(b.n_crease_squares > 0,
                 "%s: no collar square carries a bisector, over %d concave and %d pinch nodes"
                         % [label, b.n_node_concave, b.n_node_pinch])
         print("     817 band   nodes: convex %d, concave %d, pinch %d, straight %d (census)"
                 % [b.n_node_convex, b.n_node_concave, b.n_node_pinch, b.n_node_straight])
-        print("     817 band   §2: %d crease squares, %d crease cells"
-                % [b.n_crease_squares, b.n_crease_cells])
+        print("     817 band   §2: %d crease squares, %d crease cells; unclassified pairs %d"
+                % [b.n_crease_squares, b.n_crease_cells, b.n_pair_unclassified])
         print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
                 % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
                    (b.indices.size() - b.band_index_start) / 3])
