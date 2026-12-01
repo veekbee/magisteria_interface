@@ -1517,6 +1517,39 @@ static func _note_crease_pair(out: Built, va: int, vb: int, nd: Vector2i, nc: in
     var ra := wa - Vector2(nwx, nwy)
     var rb := wb - Vector2(nwx, nwy)
     var per_m := float(SUB) / float(tile_m)
+    # ⚠⚠ THE TWO FRAMES, READ AS QUANTITIES THAT CAN DISAGREE. Three
+    # derivations off the gate-29 dump all failed to reproduce its residue of
+    # 4.453410989977419 sub (0.08836132916621864 m):
+    #   -- an axis-to-axis distance on the integer sub-lattice. Every vertex is
+    #      at an integer `lat_u`/`lat_v` by the type of those arrays, and
+    #      `nearest_of` puts a box edge at `ox + gx * tile_m`, which is
+    #      `gx * SUB - SUB / 2` in sub units -- also an integer. So this form is
+    #      a WHOLE NUMBER of sub units and cannot be the reading;
+    #   -- any corner form: `hypot(a, b)` against an axis distance or against
+    #      another corner, both coordinates integers out to 1,150 sub, which
+    #      covers the whole band. NO representation of the residue exists;
+    #   -- float32 snapping of the query point, at this basin's own pinned
+    #      origin (-1809292.9365744274, 2356726.304046243), where near node
+    #      (5300, 3078) the x axis lands in binade 2^20 and the y axis in 2^21,
+    #      giving ulps of 0.125 m and 0.25 m against a lattice step of
+    #      0.019841270 m. No exact hit over every lattice offset in the taper.
+    # So a premise above is false, and these fields say which. They print the
+    # same position TWICE: once as `_lattice_world` carries it -- a `Vector2`,
+    # whose components are 32-bit in a standard build -- and once recomputed in
+    # GDScript `float`, which is 64-bit. `dw_*` is that difference per axis.
+    # `d_*_sub` asks whether the nearest distance is a whole number of sub units
+    # at all, and `dlat_*` is the per-axis vertex-to-box-edge distance, which is
+    # an integer if and only if the two frames agree.
+    #
+    # ⚠ AND NOT "the node's world coordinate computed both ways": the node is
+    # `ox + nd.x * tile_m` and a box edge is `ox + gx * tile_m` -- the SAME
+    # expression, so their difference is zero by construction and would certify
+    # nothing whatever it printed. A stake that cannot fail is the defect B1
+    # already cost a landing once.
+    var f64ax := ox + (float(lu[va]) / float(SUB) + 0.5) * float(tile_m)
+    var f64ay := oy + (float(lv[va]) / float(SUB) + 0.5) * float(tile_m)
+    var f64bx := ox + (float(lu[vb]) / float(SUB) + 0.5) * float(tile_m)
+    var f64by := oy + (float(lv[vb]) / float(SUB) + 0.5) * float(tile_m)
     out.band_crease_pairs.append({
         "node": nd, "cls": nc,
         "ax": "%d/%d" % [axa, axb],
@@ -1528,6 +1561,14 @@ static func _note_crease_pair(out: Built, va: int, vb: int, nd: Vector2i, nc: in
         "side_a": signf(ra.cross(bis)), "side_b": signf(rb.cross(bis)),
         "lat_a": Vector2i(int(lu[va]), int(lv[va])),
         "lat_b": Vector2i(int(lu[vb]), int(lv[vb])),
+        "dw_a_x": f64ax - float(wa.x), "dw_a_y": f64ay - float(wa.y),
+        "dw_b_x": f64bx - float(wb.x), "dw_b_y": f64by - float(wb.y),
+        "d_a_sub": float(d1.get(va, -1.0)) * per_m,
+        "d_b_sub": float(d1.get(vb, -1.0)) * per_m,
+        "dlat_a_u": float(lu[va]) - ((float(pa.x) - ox) / float(tile_m) - 0.5) * float(SUB),
+        "dlat_a_v": float(lv[va]) - ((float(pa.y) - oy) / float(tile_m) - 0.5) * float(SUB),
+        "dlat_b_u": float(lu[vb]) - ((float(pb.x) - ox) / float(tile_m) - 0.5) * float(SUB),
+        "dlat_b_v": float(lv[vb]) - ((float(pb.y) - oy) / float(tile_m) - 0.5) * float(SUB),
     })
 
 

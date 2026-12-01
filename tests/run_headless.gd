@@ -26784,6 +26784,20 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                                    String.num_scientific(float(r["gap_a_sub"])),
                                    String.num_scientific(float(r["gap_b"])),
                                    String.num_scientific(float(r["gap_b_sub"]))]))
+                # ⚠⚠ THE TWO FRAMES. `dw` is the SAME vertex position
+                # carried by `Vector2` against the float64 recomputation -- non-zero
+                # means `_lattice_world`'s return type is losing bits before
+                # `nearest_of` ever sees the point. `d_sub` is the nearest distance in
+                # sub units and `dlat` the per-axis vertex-to-box-edge distance: both
+                # are whole numbers if and only if the frames agree, because every
+                # vertex and every box edge is at an integer sub coordinate.
+                print("         A  d %.17f sub   dlat (%.17f, %.17f) sub   dw (%.17f, %.17f) m"
+                        % [float(r["d_a_sub"]), float(r["dlat_a_u"]), float(r["dlat_a_v"]),
+                           float(r["dw_a_x"]), float(r["dw_a_y"])])
+                print("         B  d %.17f sub   dlat (%.17f, %.17f) sub   dw (%.17f, %.17f) m"
+                        % [float(r["d_b_sub"]), float(r["dlat_b_u"]), float(r["dlat_b_v"]),
+                           float(r["dw_b_x"]), float(r["dw_b_y"])])
+                print("         lat A %s  lat B %s" % [str(r["lat_a"]), str(r["lat_b"])])
         print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
                 % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
                    (b.indices.size() - b.band_index_start) / 3])
