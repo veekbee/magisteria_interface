@@ -17,6 +17,24 @@ extends RefCounted
 ## So: base = the maximum of the four corner ground heights; the plinth at each
 ## corner is `base - that corner's ground`; the largest is the spread.
 ##
+## ⚠⚠ AND THE SPREAD IS **NOT** THE QUANTITY CONDITION 2 BOUNDS. This block
+## used to say it was, which was decision 2170's reading and is SUPERSEDED by
+## 2226 (e). The spread is `plinth_exposed_m`, which heading 2.8 places among the
+## statistics that GATE NOTHING and attributes to the REFERENCE, not to this
+## client. Condition 2's box field is `kerb_box_max_m`, heading 2.7's open air
+## UNDER the plinth at a base corner -- a different quantity, predicted 0 with no
+## box refused, whose failures are a floating building or a plinth that stops
+## short. `kerb_box_n` is the number of CORNERS, four per box, not the box count.
+##
+## ⚠ HOW THE OLD WORDING COST A LANDING'S WORTH OF WORK. The block opens by
+## saying it is a READING of 2170 and not a statement of it. A reader -- me --
+## took the reading as the rule anyway, measured the spread, and reported
+## condition 2 as reading FALSE at 17 to 103 times the kerb on figures that were
+## 2.8's rejected statistic. The disclaimer did not help, because a reading cited
+## as a rule reads exactly like a rule. So the correction is not just the
+## sentence: ANY COMMENT NAMING A DECISION NUMBER IS DATED TO THAT NUMBER, and
+## the corpus is what settles what a decision says.
+##
 ## ⚠⚠ THE PLINTHS ARE DRAWN AS THEY ARE, AND MOST WILL STAND TALLER THAN A KERB.
 ## On the look's city at 2039, 72.9% of 12,702 comparable tile centres differ
 ## from the terrain mesh's ground by more than `ground.kerb_m` -- so the visible

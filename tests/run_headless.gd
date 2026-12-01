@@ -25769,12 +25769,26 @@ func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void
                             % [name, year, String.num_scientific(float(r["algebra_residual"]))])
             # ⚠ REPORTED, NOT ASSERTED: the kerb multiple. It is the point of the
             # measurement and it is not a pass/fail until item 2 has cut the mesh.
-            print("  2.5 on the drawn ground %s %d: kerb_surface_max_m %.6f m over %d pieces "
+            #
+            # ⚠⚠ AND THE FIGURE IS **NOT** `kerb_surface_max_m`. It used to print
+            # under that name, and that is how a reader -- me -- came to report
+            # condition 2 as failing at 55 times the kerb on a geometry decision
+            # 2226 (b) WITHDREW. This measures the UNCUT quad-per-cell ground,
+            # which the design pass had already recorded over the kerb by a wide
+            # margin, and which is the REASON item 2 cut the mesh to the cell
+            # lines. The live field is item 2's, on the CUT mesh, at 0.074996 m.
+            # The figure stays because it is the argument FOR the cut mesh and
+            # losing it loses the argument; the NAME goes, because a withdrawn
+            # geometry printed under a declared field's name will mislead the next
+            # reader exactly as it misled this one.
+            print("  2.5 on the UNCUT quad-per-cell ground (WITHDRAWN by 2226 (b), "
+                    + "NOT `kerb_surface_max_m`) %s %d: |G - H| max %.6f m over %d pieces "
                     % [name, year, float(r["max_m"]), int(r["n_pieces"])]
                     + "(%d sides, %d turning points used), %.1fx ground.kerb_m -- the 25 "
                     % [int(r["n_sides"]), int(r["n_turning"]),
                        float(r["max_m"]) / 0.3]
-                    + "declared sample points read 0 on this same ground")
+                    + "declared sample points read 0 on this same ground. The LIVE field is "
+                    + "item 2's, on the cut mesh")
     check(ran >= 1,
             "2.5's rule was not measured against the reference's figure on a single "
                     + "settlement-year, so every equality above is vacuous")
