@@ -350,7 +350,6 @@ func _initialize() -> void:
     # `_c3_derived`, which that test fills. Registered before it, every
     # condition-3 comparison below would be vacuous -- so the test asserts the
     # stash holds twelve rows rather than trusting this ordering.
-    _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
     _run(test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex, "test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex")
     _run(test_the_citys_boxes_account_for_every_lot_and_invent_none, "test_the_citys_boxes_account_for_every_lot_and_invent_none")
     _run(test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground, "test_the_floor_is_the_highest_corner_and_the_plinth_reaches_the_ground")
@@ -419,6 +418,14 @@ func _initialize() -> void:
     _run(test_g_at_a_point_is_the_built_meshs_height_and_not_h, "test_g_at_a_point_is_the_built_meshs_height_and_not_h")
     _run(test_the_declared_2039_band_is_not_stale_and_meets_the_same_stakes, "test_the_declared_2039_band_is_not_stale_and_meets_the_same_stakes")
     _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
+    # ⚠⚠ MOVED HERE, AND IT IS LOAD-BEARING TWICE OVER. This reads `_c3_derived`,
+    # filled by the whole-city test far above, AND `_c2_derived`, filled by the
+    # four tests just above: the cut ground's, the band's, the declared-2039
+    # reader's and item 4's. At its old position it ran BEFORE all four
+    # condition-2 fillers, and every condition-2 comparison would have been
+    # vacuous. It asserts both stashes hold their full row counts rather than
+    # trusting this order, which is the only reason moving it is safe.
+    _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -737,6 +744,16 @@ func _finish() -> void:
 ## a failure and not a silent pass -- which is the only thing that makes an
 ## order-dependent handover safe to have.
 var _c3_derived: Dictionary = {}
+## ⚠⚠ CONDITION 2's LIVE DERIVATION, STASHED THE WAY `_c3_derived` IS, and for
+## the same reason: the emitter DERIVES these figures and publishes them into the
+## file the reference vendors, so something must compare the published bytes
+## against an independent measurement or the emitter's arithmetic is unguarded.
+## Four tests that ALREADY measure these quantities fill it -- the cut ground's for
+## the surface and box fields, the band's for three pairs' seams, the
+## declared-2039 reader's for the fourth, and item 4's for seam_mismatch_m --
+## rather than a third derivation written for the comparison. A quantity with
+## three homes has no home either.
+var _c2_derived: Dictionary = {}
 
 
 var _per_test: Dictionary = {}
@@ -23740,6 +23757,103 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
                     % [_c3_derived.size(), want_keys.size()] + "dressing was derived that "
                     + "this file does not declare")
 
+    # ---- CONDITION 2, KEY FOR KEY, AGAINST AN INDEPENDENT DERIVATION ----
+    # ⚠⚠ THIS IS WHAT MAKES THE PUBLISHED CONDITION-2 FIGURES MEAN ANYTHING. The
+    # emitter DERIVES them and writes them into the file the reference vendors and
+    # pins. Without a comparison the emitter and this suite would measure the same
+    # quantities by two paths and nothing would notice them drifting -- the defect
+    # `city_massing.gd` refused a refactor over, whose test now asserts BOTH
+    # agreements rather than trusting care. Conditions 1 and 3 have had this guard
+    # all along; condition 2 is published for the first time here and gets it in
+    # the same commit.
+    #
+    # ⚠ THREE PATHS, mirrored exactly. 26 of the 32 values are LIVE from
+    # `_c2_derived`; `kerb_m_read` is compared against the REGISTER read here, not
+    # against a constant typed into this test, which would compare a typed value
+    # with a typed value and pass whatever the register said; and
+    # `ga-1503010406` 2039's seam pair comes from the committed DECLARATION,
+    # because that band is a 500 s build, with the digest reader as its guard.
+    var c2_pairs := {"ga-1503010406": [1890, 2039], "ga-1504000507": [1890, 2039]}
+    var c2_owed := 0
+    for cn in c2_pairs:
+        c2_owed += (c2_pairs[cn] as Array).size()
+    check(_c2_derived.size() == c2_owed,
+            ("the condition-2 stash holds %d rows and %d are owed. Registered before the "
+                    % [_c2_derived.size(), c2_owed])
+                    + "four tests that fill it, every comparison below would be VACUOUS -- "
+                    + "which is why this asserts the count instead of trusting the order")
+    var reg_kerb := float((_doc_at(MASSING_CONTRACT).get("constants", {}) as Dictionary)
+            .get("ground.kerb_m", -1.0))
+    check(reg_kerb > 0.0,
+            "the register carries no ground.kerb_m, so kerb_m_read would be compared "
+                    + "against nothing")
+    for cn in c2_pairs:
+        for cy: int in (c2_pairs[cn] as Array):
+            var pub: Dictionary = (((doc.get("dressings", {}) as Dictionary)
+                    .get(str(cn), {}) as Dictionary).get("years", {}) as Dictionary) \
+                    .get(str(cy), {})
+            var slot: Dictionary = pub.get("condition_2", {})
+            check(not slot.is_empty() and not slot.has("status"),
+                    ("%s at %d: the published condition_2 is empty or still carries "
+                            % [str(cn), cy]) + "`status`, which means HELD -- but this pair "
+                            + "is one of the four §25 backlog 810 names as measured")
+            if slot.is_empty() or slot.has("status"):
+                continue
+            var live: Dictionary = _c2_derived.get("%s@%d" % [str(cn), cy], {})
+            check(not live.is_empty(),
+                    "%s at %d: nothing was derived live for this pair" % [str(cn), cy])
+            if live.is_empty():
+                continue
+            # the REGISTER path
+            check(float(slot.get("kerb_m_read", -1.0)) == reg_kerb,
+                    ("%s at %d: kerb_m_read publishes %s and the register reads %s. "
+                            % [str(cn), cy, String.num(float(slot.get("kerb_m_read", -1.0)), 9),
+                               String.num(reg_kerb, 9)])
+                            + "Condition 2 holds only when they are EQUAL")
+            # the LIVE and DECLARATION paths, exact doubles both
+            for fk: String in ["kerb_surface_max_m", "kerb_seam_max_m", "kerb_box_max_m"]:
+                check(float(slot.get(fk, -1.0)) == float(live.get(fk, -2.0)),
+                        ("%s at %d: %s publishes %s and the live derivation reads %s -- "
+                                % [str(cn), cy, fk,
+                                   String.num(float(slot.get(fk, -1.0)), 12),
+                                   String.num(float(live.get(fk, -2.0)), 12)])
+                                + "EXACT doubles, because a figure six digits short still "
+                                + "looks right")
+            for nk: String in ["kerb_surface_n", "kerb_seam_n", "kerb_box_n"]:
+                check(int(slot.get(nk, -1)) == int(live.get(nk, -2)),
+                        "%s at %d: %s publishes %d and the live derivation reads %d"
+                                % [str(cn), cy, nk, int(slot.get(nk, -1)),
+                                   int(live.get(nk, -2))])
+            # seam_mismatch_m: the whole object, every key of 6.4's form plus max_m
+            var pub_sm: Dictionary = slot.get("seam_mismatch_m", {})
+            var liv_sm: Dictionary = live.get("seam_mismatch_m", {})
+            check(not pub_sm.is_empty() and not liv_sm.is_empty(),
+                    "%s at %d: seam_mismatch_m is absent from the published file or the "
+                            % [str(cn), cy] + "derivation")
+            if pub_sm.is_empty() or liv_sm.is_empty():
+                continue
+            for sk: String in ["count", "distinct"]:
+                check(int(pub_sm.get(sk, -1)) == int(liv_sm.get(sk, -2)),
+                        "%s at %d: seam_mismatch_m.%s publishes %d, derived %d"
+                                % [str(cn), cy, sk, int(pub_sm.get(sk, -1)),
+                                   int(liv_sm.get(sk, -2))])
+            for sk2: String in ["p10", "p50", "p90", "max_m"]:
+                check(float(pub_sm.get(sk2, -1.0)) == float(liv_sm.get(sk2, -2.0)),
+                        "%s at %d: seam_mismatch_m.%s publishes %s, derived %s"
+                                % [str(cn), cy, sk2,
+                                   String.num(float(pub_sm.get(sk2, -1.0)), 12),
+                                   String.num(float(liv_sm.get(sk2, -2.0)), 12)])
+            # ⚠ `holds` IS RECOMPUTED HERE FROM THE PUBLISHED MAXIMA, not copied.
+            # A published `holds: true` beside a maximum over the kerb is the one
+            # thing this file must never carry.
+            var recomputed := (float(slot.get("kerb_surface_max_m", 1e9)) <= reg_kerb
+                    and float(slot.get("kerb_seam_max_m", 1e9)) <= reg_kerb
+                    and float(slot.get("kerb_box_max_m", 1e9)) <= reg_kerb)
+            check(bool(slot.get("holds", false)) == recomputed,
+                    ("%s at %d: condition_2 publishes holds=%s while its own three maxima "
+                            % [str(cn), cy, str(slot.get("holds"))])
+                            + "recompute to %s against the register's kerb" % str(recomputed))
+
     check(str(doc.get("measured_at_commit", "")).length() >= 7,
             "the published gate carries measured_at_commit %s, which is not a sha -- and it "
                     % str(doc.get("measured_at_commit", "")) + "is the field §23.1104's "
@@ -26031,6 +26145,15 @@ func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
                 if boxes.problems.is_empty():
                     var t_kb := Time.get_ticks_usec()
                     var kb := CityMassing.kerb_box(boxes, cut)
+                    var k2 := "%s@%d" % [name, year]
+                    if not _c2_derived.has(k2):
+                        _c2_derived[k2] = {}
+                    var st2: Dictionary = _c2_derived[k2]
+                    st2["kerb_surface_max_m"] = cut.max_miss_m
+                    st2["kerb_surface_n"] = n_tris
+                    st2["kerb_box_max_m"] = float(kb["max_m"])
+                    st2["kerb_box_n"] = int(kb["n"])
+                    _c2_derived[k2] = st2
                     var kb_s := float(Time.get_ticks_usec() - t_kb) / 1000000.0
                     # EVERY base corner is in the domain by `build`'s own refusal,
                     # and the cut mesh COVERS the domain -- this test asserts that
@@ -26613,6 +26736,19 @@ func test_the_seam_mismatch_is_H_against_S_at_every_edge_point() -> void:
             var seen4 := {}
             for v4 in vals:
                 seen4[snappedf(float(v4), 0.000001)] = true
+            var km2 := "%s@%d" % [name4, year]
+            if not _c2_derived.has(km2):
+                _c2_derived[km2] = {}
+            var sm2: Dictionary = _c2_derived[km2]
+            sm2["seam_mismatch_m"] = {
+                "count": vals.size(),
+                "p10": CitySurface.quantile(vals, 0.1),
+                "p50": CitySurface.quantile(vals, 0.5),
+                "p90": CitySurface.quantile(vals, 0.9),
+                "distinct": seen4.size(),
+                "max_m": worst,
+            }
+            _c2_derived[km2] = sm2
             print(("  item 4 %s %d: seam_mismatch_m max %.6f m, distribution {count %d, "
                     % [name4, year, worst, vals.size()])
                     + ("p10 %.6f, p50 %.6f, p90 %.6f, distinct %d}"
@@ -27010,6 +27146,14 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                 print("         B  d %.17f sub   dlat (%.17f, %.17f) sub"
                         % [float(r["d_b_sub"]), float(r["dlat_b_u"]), float(r["dlat_b_v"])])
                 print("         lat A %s  lat B %s" % [str(r["lat_a"]), str(r["lat_b"])])
+        var kb2 := "%s@%d" % [str(job[0]), jyear]
+        if not _c2_derived.has(kb2):
+            _c2_derived[kb2] = {}
+        var sb2: Dictionary = _c2_derived[kb2]
+        sb2["kerb_seam_max_m"] = maxf(b.band_max_vertex,
+                maxf(b.band_max_midpoint, b.band_max_centroid))
+        sb2["kerb_seam_n"] = seam_n
+        _c2_derived[kb2] = sb2
         print(("     817 band   no-narrowing: %d vertices, %d disagree with float64, "
                 % [b.n_band_lat_checked, b.n_band_lat_disagree])
                 + ("%d WOULD differ if narrowed (the control), %.3f s"
@@ -27449,6 +27593,17 @@ func test_the_declared_2039_band_is_not_stale_and_meets_the_same_stakes() -> voi
         check(int(dec.get(kn, 0)) > 0,
                 "declared 2039: %s is %d. Decision 1040 refuses a zero COUNT as it "
                         % [kn, int(dec.get(kn, 0))] + "refuses an absent field")
+    # ⚠ THE DECLARATION'S EXACT DOUBLE, not a re-derivation: that band is a 500 s
+    # build, which is the whole reason it is declared. So the comparison for this one
+    # pair is published == declaration, and the declaration's own guard is the digest
+    # set checked above.
+    var kd2 := "ga-1503010406@2039"
+    if not _c2_derived.has(kd2):
+        _c2_derived[kd2] = {}
+    var sd2: Dictionary = _c2_derived[kd2]
+    sd2["kerb_seam_max_m"] = float(dec["kerb_seam_max_m"])
+    sd2["kerb_seam_n"] = int(dec["kerb_seam_n"])
+    _c2_derived[kd2] = sd2
     print(("     declared 2039 band: kerb_seam_max_m %s m (%.2fx kerb) over %d points, "
             % [String.num(float(dec.get("kerb_seam_max_m", 0.0)), 9),
                float(dec.get("kerb_seam_max_m", 0.0)) / kerb_m,
