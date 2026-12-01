@@ -242,6 +242,14 @@ class Built extends RefCounted:
     var band_delta_s := 0.0           ## the per-square `Δ` pass
     var band_emit_s := 0.0            ## emission
     var band_measure_s := 0.0         ## (a) and (b) over the emitted band
+    ## ⚠ THE WITNESS AND THE GUARD ARE TIMED SEPARATELY BECAUSE THEY RUN IN THE
+    ## GATE TOO. The witness is O(total emitted indices): each shared face walks
+    ## BOTH squares' index ranges, so every range is walked about 2.7 times. At
+    ## gate 26 that was ~93,000 index reads; at the largest city-year it is ~3.9
+    ## million. Folding it into the emission's time would have priced the build
+    ## and not the gate.
+    var band_faces_s := 0.0           ## the emission-reading face witness
+    var band_guard_s := 0.0           ## the construction's self-consistency guard
     var band_ring_depth := 0          ## the candidate ring the collar derived
     var n_band_measure_refused := 0   ## (b) points where H or S refused
     var band_index_start := -1        ## where the band's triangles begin in `indices`
@@ -964,7 +972,9 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
         out.band_n_across[sq] = cut
     out.band_swing_m = swing
     out.band_delta_s = float(Time.get_ticks_usec() - t_delta) / 1000000.0
+    var t_guard := Time.get_ticks_usec()
     _check_faces_construction(out, collar, cuts, wu, on_u, on_v)
+    out.band_guard_s = float(Time.get_ticks_usec() - t_guard) / 1000000.0
     # ---- EMIT: the interior is each square's own cut, and every additional
     # ---- position belongs to the one face it arrives at ----
     var t_emit := Time.get_ticks_usec()
@@ -1050,6 +1060,16 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                     # whenever the span is at least 2 -- and a span of 1 cannot
                     # be split at all, since a split position must be an integer
                     # STRICTLY between the ends. So a fanned cell always has one.
+                    #
+                    # AND THE MARGIN IS WIDER THAN THAT. A FANNED CELL'S CUT IS
+                    # AT MOST 72: cut 504's span is one unit, which admits no
+                    # integer strictly inside it, and 504 is the chain's TOP so
+                    # it has no finer neighbour either -- never fanned on either
+                    # count. The finest fanned cut is therefore 72, span
+                    # 504/72 = 7, in BOTH axes since the cut is isotropic. So the
+                    # floored midpoint has three units of margin either side, not
+                    # the bare one that "span >= 2" would leave. Chain spans:
+                    # 504, 252, 126, 63, 21, 7, 1 -- only cut 504 is unsplittable.
                     var cu := ua + (ua1 - ua) / 2
                     var cv := vb + (vb1 - vb) / 2
                     var kc := _band_vertex(out, seen, cu, cv, centres, tile_m,
@@ -1089,7 +1109,9 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     out.collar_area2 = 2 * collar.size() * wu * wu
     out.band_emit_s = float(Time.get_ticks_usec() - t_emit) / 1000000.0
     # THE WITNESS, after emission because it reads what was emitted
+    var t_faces := Time.get_ticks_usec()
     _check_faces_emitted(out, collar, wu, emit_range)
+    out.band_faces_s = float(Time.get_ticks_usec() - t_faces) / 1000000.0
     var t_meas := Time.get_ticks_usec()
     _band_measure(out, ox, oy, tile_m, clip, zc, s_at, idx, taper_m)
     out.band_measure_s = float(Time.get_ticks_usec() - t_meas) / 1000000.0

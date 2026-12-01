@@ -26691,6 +26691,8 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
             % [b.n_vertex_reuses, (b.indices.size() - b.band_index_start) / 3])
     print("     817 band   TIME wall %.3f s = collar %.3f + delta %.3f + emit %.3f + measure %.3f"
             % [wall, b.band_collar_s, b.band_delta_s, b.band_emit_s, b.band_measure_s])
+    print("     817 band        + witness %.3f + guard %.3f   (both run in the gate too)"
+            % [b.band_faces_s, b.band_guard_s])
     print("     817 band   (a) vertex %.9f m over %d; (b) midpoint %.6f m, centroid %.6f m"
             % [b.band_max_vertex, int(b.n_band_points["vertex"]), b.band_max_midpoint,
                b.band_max_centroid])
