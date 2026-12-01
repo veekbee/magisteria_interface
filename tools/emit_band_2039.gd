@@ -209,6 +209,22 @@ func _init() -> void:
                 + "`==` inside `height_at_world`, which is S0's entry, giving a flat spot "
                 + "of about an ulp around every pyramid node. Fixing it MUST stale this "
                 + "declaration, and whoever fixes it should expect the re-emit."),
+        # ⚠⚠ 1.0, AND MEASURED RATHER THAN COPIED. Gate 35 went red on one
+        # check out of 13,347: a measurements/ file recording metres must record
+        # the vertical exaggeration those metres were taken at, because plant
+        # height and relief carry the factor while horizontal distance does not,
+        # so a range here would not be a range in the field and a reader could not
+        # tell by how much. Every other file in measurements/ records 1.0 and I
+        # did not copy that: `exaggeration` appears NOWHERE in `src/dressing/`, so
+        # the band's height path never touches it, and `terrain_mesh.gd` records
+        # that the space is 1:1 with only the SHADING exaggerated. The band
+        # samples the DEM clip and the pyramid directly and never goes through a
+        # view. `measure_cross_parent.gd` is the precedent for saying so.
+        "vertical_exaggeration": 1.0,
+        "_vertical_exaggeration_is": ("1.0 because this band is measured from the DEM "
+                + "clip and the tile pyramid DIRECTLY, never through a view. "
+                + "`exaggeration` does not appear anywhere in src/dressing/, and the "
+                + "view's own factor applies to shading rather than to the space."),
         "city": CITY,
         "year": YEAR,
         "measured_at_commit": sha,
