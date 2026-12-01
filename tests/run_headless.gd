@@ -415,6 +415,7 @@ func _initialize() -> void:
     _run(test_the_seam_collar_is_a_set_that_closes_round_every_corner, "test_the_seam_collar_is_a_set_that_closes_round_every_corner")
     _run(test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face, "test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face")
     _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
+    _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -26529,6 +26530,74 @@ func test_the_seam_mismatch_is_H_against_S_at_every_edge_point() -> void:
 ## into one set: the union's size is strictly LESS than the sum of the two
 ## separate collars. That is falsifiable, and it fails if the collar ever
 ## double-counts a shared square.
+func test_the_face_witness_reads_the_emission_and_catches_a_dropped_position() -> void:
+    """§25 817: THE FACE WITNESS MUST READ THE EMISSION, AND MUST BE SHOWN TO FIRE.
+
+    ⚠⚠ WHY THIS TEST EXISTS. The obvious witness for "both sides of a shared face
+    agree" compares each side's face-set FUNCTION -- and those both reduce to
+    `steps(max(A,B)) u dom` by construction, so such a check CANNOT FAIL. That
+    would have put the cannot-fail shape inside the witness for the whole
+    landing's central claim. The real witness reads `lat_u`/`lat_v` of the
+    vertices each square's EMITTED index range places on the face line.
+
+    Two hand-built adjacent squares, with a position DELIBERATELY DROPPED from
+    one side, and the paired control. The arithmetic was worked before the code:
+    squares (0,0) and (0,1) share the v-face at lat_v = 504 over u in [0, 504];
+    the dropped case gives [0, 252, 504] against [0, 504].
+    """
+    var wu := 504
+    # v0..v6, the two squares' corners plus the split position v2 at u = 252
+    var lus := [0, 0, 252, 504, 504, 0, 504]
+    var lvs := [0, 504, 504, 504, 0, 1008, 1008]
+    # ---- THE PLANTED DROP: the lower square fans its top edge through v2,
+    # ---- the upper square's bottom edge does not carry it ----
+    var bad := CityGround.Built.new()
+    _seed_lattice(bad, lus, lvs)
+    bad.indices = PackedInt32Array([0, 1, 2, 0, 2, 3, 0, 3, 4,
+            1, 5, 6, 1, 6, 3])
+    var collar := {Vector2i(0, 0): true, Vector2i(0, 1): true}
+    var rng := {Vector2i(0, 0): Vector2i(0, 9), Vector2i(0, 1): Vector2i(9, 15)}
+    CityGround._check_faces_emitted(bad, collar, wu, rng)
+    check(bad.n_face_pairs == 1,
+            "the witness examined %d pairs over two adjacent squares, wanting 1 -- the one "
+                    % bad.n_face_pairs
+                    + "v-face they share. A zero would mean it found no pair and its verdict "
+                    + "would be about nothing")
+    check(bad.n_face_mismatch == 1,
+            ("the witness found %d mismatches where a position was DELIBERATELY DROPPED from "
+                    % bad.n_face_mismatch)
+                    + "one side of a shared face. It must find exactly 1. Zero means the "
+                    + "witness cannot see a dropped fan position, which is the whole thing it "
+                    + "is for -- and the construction-level comparison could not see it "
+                    + "either, by construction")
+    check(not bad.face_mismatch_named.is_empty()
+                    and str(bad.face_mismatch_named[0]).find("(0, 0)") >= 0,
+            "the witness did not NAME the offending face: %s"
+                    % str(bad.face_mismatch_named))
+    # ---- THE CONTROL: the same two squares with no split at all ----
+    var ok := CityGround.Built.new()
+    _seed_lattice(ok, lus, lvs)
+    ok.indices = PackedInt32Array([0, 1, 3, 0, 3, 4,
+            1, 5, 6, 1, 6, 3])
+    var rng2 := {Vector2i(0, 0): Vector2i(0, 6), Vector2i(0, 1): Vector2i(6, 12)}
+    CityGround._check_faces_emitted(ok, collar, wu, rng2)
+    check(ok.n_face_pairs == 1 and ok.n_face_mismatch == 0,
+            ("the control -- two squares agreeing on their shared face -- reported %d of %d "
+                    % [ok.n_face_mismatch, ok.n_face_pairs])
+                    + "pairs mismatched. It must report 0, or the witness fires on agreement "
+                    + "and tells us nothing by firing on disagreement")
+
+
+## Seed a Built's lattice arrays for a hand-built mesh. `heights` and `vertices`
+## are sized to match so nothing indexes past them.
+func _seed_lattice(b: CityGround.Built, lus: Array, lvs: Array) -> void:
+    for i: int in lus.size():
+        b.lat_u.append(int(lus[i]))
+        b.lat_v.append(int(lvs[i]))
+        b.heights.append(0.0)
+        b.vertices.append(Vector3(0.0, 0.0, 0.0))
+
+
 func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     """§25 817: THE FIRST TIME `_band` HAS EVER RUN INSIDE THIS GATE.
 
@@ -26605,8 +26674,11 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
             b.band_swing_m])
     print("     817 band   sub-quads EMITTED %d against Sn^2 over the chosen cuts %d"
             % [b.n_band_quads, b.band_subquads_from_cuts])
-    print("     817 band   neighbour breakpoints %d; domain positions applied %d"
-            % [b.n_breaks_from_neighbour, b.n_domain_positions])
+    print("     817 band   domain positions %d; face requirements %d; faces w/ finer nb %d"
+            % [b.n_domain_positions, b.n_face_req_positions,
+               b.n_faces_with_finer_neighbour])
+    print("     817 band   face guard: %d of %d pairs disagree (a GUARD, not evidence)"
+            % [b.n_face_guard_mismatch, b.n_face_guard_pairs])
     print("     817 band   fans: %d cells, %d triangles (%d corner, %d opposite)"
             % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_band_fan_corner_cells,
                b.n_band_fan_opposite_cells])
@@ -26702,11 +26774,31 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     check(b.n_band_tri_inverted == 0,
             ("%d band triangles are INVERTED -- signed 2A < 0. Summing |2A| would have let "
                     % b.n_band_tri_inverted)
-                    + "one ADD area and pass the identity, which is why the sign is kept. "
-                    + "Degenerate triangles are counted apart at %d and are legitimate: an "
-                            % b.n_band_tri_degenerate
-                    + "opposite-split cell forces its fan's apex onto a split edge, and those "
-                    + "are skipped rather than emitted")
+                    + "one ADD area and pass the identity, which is why the sign is kept")
+    # ⚠ RESTAKED FROM POSITIVE, AND THE REASON MATTERS. At gate 24 I predicted
+    # ZERO opposite-split cells and was right -- but only because only the DOMAIN
+    # term could split a face, and no square has both its v-faces (or both its
+    # u-faces) on tile-boundary lines. Now that a NEIGHBOUR's requirement can
+    # split any face, a cut-1 square between two finer neighbours has both
+    # u-faces split, which the histogram {1: 3111, 2: 533, 4: 12} makes ordinary.
+    # So the modular argument is RETIRED and these must now be positive.
+    check(b.n_band_fan_opposite_cells > 0,
+            ("no cell was split on OPPOSITE edges over %d collar squares. With neighbour "
+                    % b.n_collar_squares)
+                    + "requirements on faces a square between two finer neighbours has both "
+                    + "its faces split, so a zero here means the per-face rule is not "
+                    + "reaching the neighbour term at all")
+    check(b.n_band_tri_degenerate > 0,
+            ("no degenerate triangle was produced, though %d cells are split on opposite "
+                    % b.n_band_fan_opposite_cells)
+                    + "edges. Each such cell forces its fan's apex onto a split edge and so "
+                    + "forces one -- a zero means either the apex rule or the skip is wrong")
+    # ---- THE CONSTRUCTION GUARD, reported and never counted as evidence ----
+    check(b.n_face_guard_mismatch == 0,
+            ("the construction's own self-consistency disagrees on %d of %d faces. This is a "
+                    % [b.n_face_guard_mismatch, b.n_face_guard_pairs])
+                    + "GUARD, not a witness -- both sides reduce to steps(max(A,B)) u dom by "
+                    + "construction, so it cannot fail unless one side's formula was changed")
     # ---- THE CONVEX-CORNER RULE'S POPULATION ----
     check(b.n_squares_convex_governed > 0,
             "no collar square was governed by a convex corner, over %d squares. The rule "
@@ -27070,21 +27162,44 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
                             % _fan_degenerate(r_opp, int(cr_opp["apex"])))
                     + "none can exist")
     # ---- THE CONVEX GUIDE IS A DIFFERENT CHAIN MEMBER FROM THE STRAIGHT ONE ----
-    # Planted with a delta chosen so the two rules land on DIFFERENT members; at
-    # equal members the check could not tell them apart.
+    # ⚠⚠ THE DELTA MATTERS AND I GOT IT WRONG ONCE. At gate 24 this check used
+    # delta = 2.0, where the straight guide gives n 3 -> chain 4 and the corner
+    # guide n 4 -> chain 4 -- THE SAME MEMBER -- so it could not tell the two
+    # rules apart, which is exactly what this check exists to do. Worked out
+    # before writing it this time:
+    #
+    #   delta 0.4: straight n 1 -> chain 1;  corner n 2 -> chain 2    usable
+    #   delta 1.0: straight n 2 -> chain 2;  corner n 3 -> chain 4    usable
+    #   delta 2.0: straight n 3 -> chain 4;  corner n 4 -> chain 4    USELESS
+    #   delta 3.0: straight n 3 -> chain 4;  corner n 4 -> chain 4    USELESS
+    #   delta 5.0: straight n 4 -> chain 4;  corner n 5 -> chain 8    usable
+    #
+    # TWO values, not one: a single delta is a sample and the rule is a sqrt(2)
+    # ratio across the whole range.
     var kerb := 0.3
-    var d_pick := 2.0
-    var n_s := int(ceil(sqrt(0.75 * d_pick / kerb)))
-    var n_c := int(ceil(sqrt(1.5 * d_pick / kerb)))
-    check(CityGround._chain_cut(n_s) != CityGround._chain_cut(n_c),
-            ("at delta %.6f m the straight guide gives n %d -> chain %d and the corner guide "
-                    % [d_pick, n_s, CityGround._chain_cut(n_s)])
-                    + ("n %d -> chain %d. They must DIFFER or this check cannot tell the two "
-                            % [n_c, CityGround._chain_cut(n_c)])
-                    + "rules apart")
-    check(n_c > n_s,
-            "the corner guide %d must exceed the straight guide %d: it is sqrt(2) times it"
-                    % [n_c, n_s])
+    var n_s := 0
+    var n_c := 0
+    for d_pick: float in [1.0, 0.4]:
+        n_s = int(ceil(sqrt(0.75 * d_pick / kerb)))
+        n_c = int(ceil(sqrt(1.5 * d_pick / kerb)))
+        check(CityGround._chain_cut(n_s) != CityGround._chain_cut(n_c),
+                ("at delta %.6f m the straight guide gives n %d -> chain %d and the corner "
+                        % [d_pick, n_s, CityGround._chain_cut(n_s)])
+                        + ("guide n %d -> chain %d. They must DIFFER or this check cannot "
+                                % [n_c, CityGround._chain_cut(n_c)])
+                        + "tell the two rules apart")
+        check(n_c > n_s,
+                "at delta %.6f the corner guide %d must exceed the straight guide %d"
+                        % [d_pick, n_c, n_s])
+    # and the delta that caught me, asserted to be the useless case it is, so the
+    # table above is checked rather than merely written
+    var bad_n_s := int(ceil(sqrt(0.75 * 2.0 / kerb)))
+    var bad_n_c := int(ceil(sqrt(1.5 * 2.0 / kerb)))
+    check(CityGround._chain_cut(bad_n_s) == CityGround._chain_cut(bad_n_c),
+            ("delta 2.0 must land BOTH guides on the same chain member -- %d and %d -- "
+                    % [CityGround._chain_cut(bad_n_s), CityGround._chain_cut(bad_n_c)])
+                    + "which is why it was the wrong choice. If they differ, the comment's "
+                    + "table is wrong and the delta I blamed was fine")
 
 
 func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:

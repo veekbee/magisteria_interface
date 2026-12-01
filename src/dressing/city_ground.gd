@@ -211,9 +211,27 @@ class Built extends RefCounted:
     ## topology, not a gap in coverage: both squares still tile their own area
     ## exactly, so `band_area2 == collar_area2` holds right through it. That is
     ## precisely why this check exists separately.
-    var n_face_pairs := 0             ## adjacent pairs examined
-    var n_face_mismatch := 0          ## pairs whose shared face disagrees
+    ## ⚠⚠ THE WITNESS READS THE EMITTED TRIANGLES, NOT THE FACE-SET FUNCTION.
+    ## Comparing the face-set function from each side compares a function with
+    ## ITSELF on symmetric arguments -- steps(A) u req_A and steps(B) u req_B both
+    ## reduce to steps(max(A,B)) u dom by construction -- so it can never fail,
+    ## and it would have been the cannot-fail shape sitting in the witness for
+    ## this landing's central claim. These counters come from `lat_u`/`lat_v` of
+    ## the vertices each square's OWN EMITTED index range puts on the face line.
+    ## A fan that drops a position, a strip fanned on the wrong side, or a corner
+    ## cell that loses an edge vertex all show up, whatever the function says.
+    var n_face_pairs := 0             ## adjacent pairs examined, from the emission
+    var n_face_mismatch := 0          ## pairs whose EMITTED face vertices disagree
     var face_mismatch_named: Array = []
+
+    ## The function-level comparison, kept and LABELLED A GUARD: it is the
+    ## construction's self-consistency and cannot fail while the construction
+    ## stands. It fires only if someone changes one side's formula.
+    var n_face_guard_pairs := 0
+    var n_face_guard_mismatch := 0
+
+    var n_face_req_positions := 0     ## positions a face required beyond the interior
+    var n_faces_with_finer_neighbour := 0  ## squares with at least one finer neighbour
 
     var band_collar_s := 0.0          ## building the collar set and its closure
     var band_delta_s := 0.0           ## the per-square `Δ` pass
@@ -941,30 +959,46 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
         out.band_n_across[sq] = cut
     out.band_swing_m = swing
     out.band_delta_s = float(Time.get_ticks_usec() - t_delta) / 1000000.0
-    _check_faces(out, collar, cuts, wu)
-    # ---- EMIT, with the breakpoints a union so no T-junction can arise ----
+    _check_faces_construction(out, collar, cuts, wu, on_u, on_v)
+    # ---- EMIT: the interior is each square's own cut, and every additional
+    # ---- position belongs to the one face it arrives at ----
     var t_emit := Time.get_ticks_usec()
+    var emit_range := {}
     for ck in collar:
         var sq: Vector2i = ck
         var n_own := int(cuts[sq])
         var u0 := sq.x * wu
         var v0 := sq.y * wu
-        # ⚠ WHICH NEIGHBOURS CONSTRAIN WHICH AXIS, and it is the crossed pairing.
-        # `us` are the VERTICAL lines; they terminate on the square's two
-        # `v`-faces, which it shares with its `v`-neighbours -- so it is the
-        # v-neighbours' cuts that must enter `us`. Getting this pairing the
-        # obvious way round would leave a hanging vertex on exactly the faces the
-        # union exists to protect, and the per-face equality check in the suite
-        # is what would catch it.
-        var us := _us_of(sq, wu, cuts, out)
-        var vs := _vs_of(sq, wu, cuts, out)
-        # ---- THE DOMAIN'S POSITIONS, PER FACE, APPLIED ONLY ON THAT FACE ----
-        var dom_bot := _domain_on(on_v, v0, u0, wu)          # u-positions, face v0
-        var dom_top := _domain_on(on_v, v0 + wu, u0, wu)     # u-positions, face v0+wu
-        var dom_lft := _domain_on(on_u, u0, v0, wu)          # v-positions, face u0
-        var dom_rgt := _domain_on(on_u, u0 + wu, v0, wu)     # v-positions, face u0+wu
+        # ---- THE INTERIOR IS THE SQUARE'S OWN CUT AND NOTHING ELSE ----
+        # Not a union with its neighbours. A neighbour's requirement belongs to
+        # the one face it arrives at, below.
+        var us := _steps(u0, wu, n_own, [], out)
+        var vs := _steps(v0, wu, n_own, [], out)
+        # ---- EACH FACE'S OWN REQUIREMENT: the finer of the two cuts meeting
+        # ---- there, plus the domain's positions on that same face ----
+        # ⚠ THE CROSSED PAIRING, as before: a v-face's extra positions are
+        # U-POSITIONS, because that face runs along u. The v-NEIGHBOURS are the
+        # squares across the v-faces.
+        var dom_bot := _domain_on(on_v, v0, u0, wu)
+        var dom_top := _domain_on(on_v, v0 + wu, u0, wu)
+        var dom_lft := _domain_on(on_u, u0, v0, wu)
+        var dom_rgt := _domain_on(on_u, u0 + wu, v0, wu)
         out.n_domain_positions += (dom_bot.size() + dom_top.size()
                 + dom_lft.size() + dom_rgt.size())
+        var req_bot := _face_req(n_own, _cut_at(cuts, sq + Vector2i(0, -1)),
+                u0, wu, dom_bot)
+        var req_top := _face_req(n_own, _cut_at(cuts, sq + Vector2i(0, 1)),
+                u0, wu, dom_top)
+        var req_lft := _face_req(n_own, _cut_at(cuts, sq + Vector2i(-1, 0)),
+                v0, wu, dom_lft)
+        var req_rgt := _face_req(n_own, _cut_at(cuts, sq + Vector2i(1, 0)),
+                v0, wu, dom_rgt)
+        out.n_face_req_positions += (req_bot.size() + req_top.size()
+                + req_lft.size() + req_rgt.size())
+        if req_bot.size() > dom_bot.size() or req_top.size() > dom_top.size() \
+                or req_lft.size() > dom_lft.size() or req_rgt.size() > dom_rgt.size():
+            out.n_faces_with_finer_neighbour += 1
+        var emit_from := out.indices.size()
         var a_last := us.size() - 2
         var b_last := vs.size() - 2
         for a: int in range(us.size() - 1):
@@ -974,10 +1008,10 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                 var vb := int(vs[b])
                 var vb1 := int(vs[b + 1])
                 # only the strip adjacent to a bearing face takes its positions
-                var e_bot: Array = _within(dom_bot, ua, ua1) if b == 0 else []
-                var e_top: Array = _within(dom_top, ua, ua1) if b == b_last else []
-                var e_lft: Array = _within(dom_lft, vb, vb1) if a == 0 else []
-                var e_rgt: Array = _within(dom_rgt, vb, vb1) if a == a_last else []
+                var e_bot: Array = _within(req_bot, ua, ua1) if b == 0 else []
+                var e_top: Array = _within(req_top, ua, ua1) if b == b_last else []
+                var e_lft: Array = _within(req_lft, vb, vb1) if a == 0 else []
+                var e_rgt: Array = _within(req_rgt, vb, vb1) if a == a_last else []
                 var cr := _cell_ring(ua, ua1, vb, vb1, e_lft, e_top, e_rgt, e_bot)
                 var ring: Array = cr["ring"]
                 var apex := int(cr["apex"])
@@ -1029,8 +1063,11 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                     if fanned:
                         out.n_band_fan_triangles += 1
                 out.n_band_quads += 1
+        emit_range[sq] = Vector2i(emit_from, out.indices.size())
     out.collar_area2 = 2 * collar.size() * wu * wu
     out.band_emit_s = float(Time.get_ticks_usec() - t_emit) / 1000000.0
+    # THE WITNESS, after emission because it reads what was emitted
+    _check_faces_emitted(out, collar, wu, emit_range)
     var t_meas := Time.get_ticks_usec()
     _band_measure(out, ox, oy, tile_m, clip, zc, s_at, idx, taper_m)
     out.band_measure_s = float(Time.get_ticks_usec() - t_meas) / 1000000.0
@@ -1101,6 +1138,14 @@ static func _cell_ring(ua: int, ua1: int, vb: int, vb1: int, e_left: Array,
     return {"ring": ring, "apex": apex}
 
 
+## The cut at a square, or 0 where there is no band square. 0 means a face
+## carries no neighbour requirement, which is different from a cut of 1.
+static func _cut_at(cuts: Dictionary, sq: Vector2i) -> int:
+    if not cuts.has(sq):
+        return 0
+    return int(cuts[sq])
+
+
 ## A square's neighbours' cuts along one axis, for the break union. Absent
 ## neighbours contribute nothing: where there is no band square there is no
 ## shared band face to keep closed.
@@ -1134,44 +1179,125 @@ static func _vs_of(sq: Vector2i, wu: int, cuts: Dictionary, tally: Built) -> Arr
             _nb_cuts(sq, cuts, Vector2i(-1, 0), Vector2i(1, 0)), tally)
 
 
-## EVERY SHARED FACE, BOTH SIDES, COMPARED AS SETS. The direct statement of "no
-## hanging vertex", and the thing the area identity is blind to.
+## EVERY SHARED FACE, BOTH SIDES, READ FROM THE EMITTED TRIANGLES. The witness.
 ##
-## ⚠ THE SCRATCH `Built` IS NOT COSMETIC. `_breaks` tallies its break sources
-## into whatever `Built` it is handed, so recomputing a square's sets here with
-## `out` would double every figure in `n_breaks_from_*`. The scratch takes the
-## duplicate tallies and is discarded.
-static func _check_faces(out: Built, collar: Dictionary, cuts: Dictionary, wu: int) -> void:
-    var scratch := Built.new()
+## ⚠⚠ THIS READS `indices`, `lat_u` AND `lat_v` -- what was actually emitted --
+## and NOT the function that decided what to emit. Gate 24's fix would otherwise
+## have been witnessed by comparing a function with itself on symmetric
+## arguments: `steps(A) u req_A` and `steps(B) u req_B` both reduce to
+## `steps(max(A,B)) u dom` by construction, so such a check could never fail. A
+## cannot-fail check in the witness for the claim the landing exists to make is
+## the worst place for one, and this file has produced five of that family.
+static func _check_faces_emitted(out: Built, collar: Dictionary, wu: int,
+        emit_range: Dictionary) -> void:
+    for ck in collar:
+        var sq: Vector2i = ck
+        if not emit_range.has(sq):
+            continue
+        var ra: Vector2i = emit_range[sq]
+        var u0 := sq.x * wu
+        var v0 := sq.y * wu
+        var up: Vector2i = sq + Vector2i(0, 1)
+        if emit_range.has(up):
+            var pa := _face_positions(out, ra, true, v0 + wu, u0, u0 + wu)
+            var pb := _face_positions(out, emit_range[up] as Vector2i, true,
+                    v0 + wu, u0, u0 + wu)
+            out.n_face_pairs += 1
+            _compare_face(out, pa, pb, sq, up, "v")
+        var rt: Vector2i = sq + Vector2i(1, 0)
+        if emit_range.has(rt):
+            var qa := _face_positions(out, ra, false, u0 + wu, v0, v0 + wu)
+            var qb := _face_positions(out, emit_range[rt] as Vector2i, false,
+                    u0 + wu, v0, v0 + wu)
+            out.n_face_pairs += 1
+            _compare_face(out, qa, qb, sq, rt, "u")
+
+
+## The lattice positions ONE SQUARE'S EMITTED TRIANGLES put on one face line,
+## within that face's segment. Read from the index range the square emitted.
+static func _face_positions(out: Built, rng: Vector2i, is_v_face: bool, line: int,
+        lo: int, hi: int) -> Array:
+    var got := {}
+    for i: int in range(rng.x, rng.y):
+        var vi := int(out.indices[i])
+        if is_v_face:
+            if int(out.lat_v[vi]) == line:
+                var lu := int(out.lat_u[vi])
+                if lu >= lo and lu <= hi:
+                    got[lu] = true
+        else:
+            if int(out.lat_u[vi]) == line:
+                var lv := int(out.lat_v[vi])
+                if lv >= lo and lv <= hi:
+                    got[lv] = true
+    var outa: Array = got.keys()
+    outa.sort()
+    return outa
+
+
+## THE CONSTRUCTION'S SELF-CONSISTENCY -- A GUARD, NOT A WITNESS.
+##
+## Compares each side's face-set FUNCTION. Both reduce to `steps(max(A,B)) u dom`
+## by construction, so this CANNOT FAIL while the construction stands; it fires
+## only if someone changes one side's formula. Kept for that, and labelled, so it
+## is never reported as evidence that the faces agree.
+static func _check_faces_construction(out: Built, collar: Dictionary,
+        cuts: Dictionary, wu: int, on_u: Dictionary, on_v: Dictionary) -> void:
     for ck in collar:
         var sq: Vector2i = ck
         if not cuts.has(sq):
             continue
-        # the +v neighbour: the shared face is a v-face, so the breakpoints ALONG
-        # it are the two squares' `us`
+        var own := int(cuts[sq])
+        var u0 := sq.x * wu
+        var v0 := sq.y * wu
         var up: Vector2i = sq + Vector2i(0, 1)
         if cuts.has(up):
-            _compare_face(out, _us_of(sq, wu, cuts, scratch),
-                    _us_of(up, wu, cuts, scratch), sq, up, "v")
-        # the +u neighbour: compare the `vs`
+            var nb := int(cuts[up])
+            var dom := _domain_on(on_v, v0 + wu, u0, wu)
+            var sa := _face_full(own, _face_req(own, nb, u0, wu, dom), u0, wu)
+            var sb := _face_full(nb, _face_req(nb, own, u0, wu, dom), u0, wu)
+            out.n_face_guard_pairs += 1
+            if not _same_set(sa, sb):
+                out.n_face_guard_mismatch += 1
         var rt: Vector2i = sq + Vector2i(1, 0)
         if cuts.has(rt):
-            _compare_face(out, _vs_of(sq, wu, cuts, scratch),
-                    _vs_of(rt, wu, cuts, scratch), sq, rt, "u")
+            var nb2 := int(cuts[rt])
+            var dom2 := _domain_on(on_u, u0 + wu, v0, wu)
+            var ta := _face_full(own, _face_req(own, nb2, v0, wu, dom2), v0, wu)
+            var tb := _face_full(nb2, _face_req(nb2, own, v0, wu, dom2), v0, wu)
+            out.n_face_guard_pairs += 1
+            if not _same_set(ta, tb):
+                out.n_face_guard_mismatch += 1
+
+
+## A face's full position set under the construction: the interior steps along it
+## plus that face's own requirement.
+static func _face_full(own_cut: int, req: Array, a0: int, wu: int) -> Array:
+    var got := {}
+    var step := wu / own_cut
+    for i: int in range(own_cut + 1):
+        got[a0 + i * step] = true
+    for q in req:
+        got[int(q)] = true
+    var outa: Array = got.keys()
+    outa.sort()
+    return outa
+
+
+static func _same_set(a: Array, b: Array) -> bool:
+    if a.size() != b.size():
+        return false
+    for i: int in a.size():
+        if int(a[i]) != int(b[i]):
+            return false
+    return true
 
 
 ## One pair, compared. Both arrays are sorted, so a size difference or any
 ## element difference is a disagreement.
 static func _compare_face(out: Built, a: Array, b: Array, sa: Vector2i, sb: Vector2i,
         axis: String) -> void:
-    out.n_face_pairs += 1
-    var same := a.size() == b.size()
-    if same:
-        for i: int in a.size():
-            if int(a[i]) != int(b[i]):
-                same = false
-                break
-    if same:
+    if _same_set(a, b):
         return
     out.n_face_mismatch += 1
     if out.face_mismatch_named.size() < 20:
@@ -1481,6 +1607,37 @@ static func _steps(a0: int, wu: int, n: int, nb_ns: Array, out: Built) -> Array:
                 own[q] = true
                 out.n_breaks_from_neighbour += 1
     var outa: Array = own.keys()
+    outa.sort()
+    return outa
+
+
+## ONE FACE'S OWN REQUIREMENT: the positions that face needs beyond the square's
+## own interior steps. The finer of the two cuts that meet there, minus the
+## square's own steps, union the domain's positions on that same face.
+##
+## ⚠⚠ THIS IS THE WHOLE FIX FOR GATE 24. A requirement used to be unioned into a
+## set held FOR THE WHOLE SQUARE, so a finer neighbour's steps reached the
+## square's FAR face as well -- where the far neighbour does not share them. Gate
+## 24: squares 52991 and 52992 both at cut 1, 52993 at cut 2, and the face 52991
+## and 52992 SHARE disagreed 2 against 3. The requirement now belongs to the ONE
+## FACE IT ARRIVES AT.
+##
+## `nb_cut <= 0` means no band square across that face, so the face carries no
+## neighbour requirement -- only whatever the domain puts there.
+static func _face_req(own_cut: int, nb_cut: int, a0: int, wu: int, dom: Array) -> Array:
+    var got := {}
+    if nb_cut > own_cut:
+        # chain members: the finer cut is the larger `n`, and its steps CONTAIN
+        # the coarser one's, so "minus own steps" is what is left over
+        var step := wu / nb_cut
+        var own_step := wu / own_cut
+        for i: int in range(nb_cut + 1):
+            var q := a0 + i * step
+            if q > a0 and q < a0 + wu and (q - a0) % own_step != 0:
+                got[q] = true
+    for d in dom:
+        got[int(d)] = true
+    var outa: Array = got.keys()
     outa.sort()
     return outa
 
