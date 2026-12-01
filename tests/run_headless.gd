@@ -26700,6 +26700,13 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
             % [b.band_max_at, b.n_band_measure_refused])
     print("     817 band   shared faces: %d pairs examined, %d DISAGREE"
             % [b.n_face_pairs, b.n_face_mismatch])
+    # §5's three populations, DECLARED. Ruled to be counted beside the others and
+    # never built until now. ⚠ Reported, NOT asserted: §5 says a measured zero
+    # over a real population is the legal shape and an asserted one is not -- so
+    # cell-line-crossed is counted even though the argument says it must be 0.
+    print("     817 band   §5: crease-crossed AT LEAST %d, obtuse %d, cell-line %d of %d tri"
+            % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
+               (b.indices.size() - b.band_index_start) / 3])
     if b.n_face_mismatch > 0:
         print("     817 band   first face mismatch: %s" % str(b.face_mismatch_named[0]))
     # ---- CHECK 2 ON REAL DATA: no hanging vertex on any shared face ----

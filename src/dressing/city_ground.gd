@@ -201,6 +201,26 @@ class Built extends RefCounted:
     var n_band_tri_degenerate := 0    ## signed 2A == 0: now impossible, must be 0
     var n_band_fan_centres := 0       ## interior apex vertices the fans added
 
+    ## ---- §5's THREE POPULATIONS, counted and declared ----
+    ## Ruled to be counted beside the other figures, and never built until now.
+    ## Every triangle a crease crosses or that has an obtuse angle is evaluated at
+    ## (b) directly rather than covered by decision 2241's bound.
+    ##
+    ## ⚠ CREASE-CROSSED IS A LOWER BOUND, AND IS LABELLED ONE. `s` is the distance
+    ## to the nearest tile, so `G*₀` is creased exactly where THE NEAREST TILE
+    ## CHANGES -- no bisector geometry is reconstructed. The test is that the three
+    ## vertices do not share one nearest tile. A crease that dips into a triangle
+    ## without separating its vertices is NOT counted, so the true population is
+    ## at least this. Saying "at least" is the honest form; calling it the count
+    ## would be a figure that cannot be wrong.
+    var n_tri_crease_crossed := 0     ## AT LEAST this many: vertices disagree on the nearest tile
+    var n_tri_obtuse := 0             ## an angle above 90 degrees, from the integer lattice
+    var n_tri_cell_line_crossed := 0  ## straddles an integer cell line: §5 argues ZERO
+
+    ## The largest (b) readings with their context, for locating a kerb failure.
+    ## Reporting only -- nothing is asserted on it.
+    var band_worst_b: Array = []
+
     ## The convex-corner cut rule's population, reported rather than assumed.
     var n_squares_convex_governed := 0
     var band_cut_hist_straight := {}  ## cut -> squares, straight rule
@@ -1309,6 +1329,31 @@ static func _compare_face(out: Built, a: Array, b: Array, sa: Vector2i, sb: Vect
                 + "area exactly")
 
 
+## The cell a lattice coordinate falls in. An integer cell coordinate is a
+## multiple of `SUB`, so this is the floor of the division -- and it must FLOOR,
+## not truncate, because lattice coordinates go negative.
+static func _cell_of(lat: int) -> int:
+    return int(floor(float(lat) / float(SUB)))
+
+
+## Keep the 20 largest (b) readings with their context. Reporting only; nothing
+## is asserted on this, and it exists to LOCATE a kerb failure rather than to
+## detect one.
+static func _note_b(out: Built, d: float, kind: String, at: int, lu: int, lv: int,
+        creased: bool, obtuse: bool) -> void:
+    if out.band_worst_b.size() >= 20:
+        var smallest := 0
+        for i: int in out.band_worst_b.size():
+            if float((out.band_worst_b[i] as Dictionary)["d"]) \
+                    < float((out.band_worst_b[smallest] as Dictionary)["d"]):
+                smallest = i
+        if d <= float((out.band_worst_b[smallest] as Dictionary)["d"]):
+            return
+        out.band_worst_b.remove_at(smallest)
+    out.band_worst_b.append({"d": d, "kind": kind, "at": at, "lu": lu, "lv": lv,
+            "creased": creased, "obtuse": obtuse})
+
+
 ## One world position from an exact integer lattice coordinate. The band's own
 ## conversion, in one place, so a measurement and an emission cannot disagree
 ## about where a vertex is.
@@ -1367,12 +1412,19 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
     var worst := -1.0
     var worst_at := ""
     # ---- (a): every DISTINCT vertex the band's triangles draw ----
+    # ⚠ THE NEAREST TILE IS TAKEN HERE, ONCE PER DISTINCT VERTEX, and cached. The
+    # crease test then costs three dictionary lookups a triangle instead of three
+    # scans. Vertices are shared, so this is the cheapest place to pay for it.
+    var near_t := {}
     var seen_v := {}
     for i: int in range(out.band_index_start, out.indices.size()):
         var vi := int(out.indices[i])
         if seen_v.has(vi):
             continue
         seen_v[vi] = true
+        var vw := _lattice_world(int(out.lat_u[vi]), int(out.lat_v[vi]), ox, oy, tile_m)
+        var nr := SeamBlend.nearest_of(vw.x, vw.y, ox, oy, tile_m, idx, 2)
+        near_t[vi] = nr["tile"]
         var da := absf(float(out.vertices[vi].y) - float(out.heights[vi]))
         n_v += 1
         if da > out.band_max_vertex:
@@ -1393,6 +1445,42 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                 _lattice_world(int(out.lat_u[ib]), int(out.lat_v[ib]), ox, oy, tile_m),
                 _lattice_world(int(out.lat_u[ic]), int(out.lat_v[ic]), ox, oy, tile_m)]
         var hs := [float(out.heights[ia]), float(out.heights[ib]), float(out.heights[ic])]
+        # ---- §5's THREE POPULATIONS, for this triangle ----
+        var lus := [int(out.lat_u[ia]), int(out.lat_u[ib]), int(out.lat_u[ic])]
+        var lvs := [int(out.lat_v[ia]), int(out.lat_v[ib]), int(out.lat_v[ic])]
+        # 1. crease-crossed: the nearest tile is not the same at all three vertices
+        var creased := false
+        if near_t.has(ia) and near_t.has(ib) and near_t.has(ic):
+            var ta: Vector2i = near_t[ia]
+            creased = (near_t[ib] as Vector2i) != ta or (near_t[ic] as Vector2i) != ta
+        if creased:
+            out.n_tri_crease_crossed += 1
+        # 2. obtuse: at each vertex, the dot of the two edge vectors. Negative is
+        #    an angle above 90 degrees. Integer arithmetic, so exact.
+        var obt := false
+        for k: int in 3:
+            var k1 := (k + 1) % 3
+            var k2 := (k + 2) % 3
+            var e1u := int(lus[k1]) - int(lus[k])
+            var e1v := int(lvs[k1]) - int(lvs[k])
+            var e2u := int(lus[k2]) - int(lus[k])
+            var e2v := int(lvs[k2]) - int(lvs[k])
+            if e1u * e2u + e1v * e2v < 0:
+                obt = true
+        if obt:
+            out.n_tri_obtuse += 1
+        # 3. cell-line-crossed: an integer cell coordinate is `lat == 0 mod SUB`, so
+        #    a triangle straddles one when its vertices fall in different cells.
+        #    §5 argues this is ZERO -- both crease families lie on collar-square
+        #    boundaries and no square straddles either -- and it is COUNTED, not
+        #    asserted, because a measured zero over a real population is the legal
+        #    shape and an asserted one is not.
+        var lu_lo := mini(mini(int(lus[0]), int(lus[1])), int(lus[2]))
+        var lu_hi := maxi(maxi(int(lus[0]), int(lus[1])), int(lus[2]))
+        var lv_lo := mini(mini(int(lvs[0]), int(lvs[1])), int(lvs[2]))
+        var lv_hi := maxi(maxi(int(lvs[0]), int(lvs[1])), int(lvs[2]))
+        if _cell_of(lu_lo) != _cell_of(lu_hi) or _cell_of(lv_lo) != _cell_of(lv_hi):
+            out.n_tri_cell_line_crossed += 1
         for e: int in 3:
             var j := (e + 1) % 3
             var p0: Vector2 = ps[e]
@@ -1404,6 +1492,7 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                 continue
             var d := absf((float(hs[e]) + float(hs[j])) * 0.5 - g)
             n_m += 1
+            _note_b(out, d, "midpoint %d" % e, at, lus[0], lvs[0], creased, obt)
             if d > out.band_max_midpoint:
                 out.band_max_midpoint = d
             if d > worst:
@@ -1417,6 +1506,7 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         else:
             var dc := absf((float(hs[0]) + float(hs[1]) + float(hs[2])) / 3.0 - gc)
             n_c += 1
+            _note_b(out, dc, "centroid", at, lus[0], lvs[0], creased, obt)
             if dc > out.band_max_centroid:
                 out.band_max_centroid = dc
             if dc > worst:

@@ -178,6 +178,69 @@ static func distance_to_domain(px: float, py: float, origin_x: float, origin_y: 
     return best
 
 
+## THE NEAREST TILE, NOT ONLY ITS DISTANCE -- and the number of tiles that TIE.
+##
+## ⚠⚠ THIS IS WHAT A CREASE IS. `s` is the distance to the nearest tile, so `G*₀`
+## is creased exactly where THE NEAREST TILE CHANGES: on the bisector of each
+## concave corner, and of each notch where two tiles meet at a point. A crease is
+## therefore detectable without reconstructing any bisector geometry -- two tiles
+## tie for nearest on it, and the identity of the nearest tile differs across it.
+##
+## ⚠ SAME SCAN AS `distance_to_domain`, SO THE CREASE TEST COSTS NOTHING EXTRA
+## WHERE THE DISTANCE IS ALREADY BEING TAKEN. The distance it returns must equal
+## `distance_to_domain`'s for the same arguments; the suite asserts that rather
+## than assuming it, because two routes to one number are free to disagree.
+##
+## ⚠ NO EARLY RETURN AT ZERO. `distance_to_domain` short-circuits on `d == 0`,
+## which is correct for a distance and wrong for an argmin: inside the domain
+## several tiles are at zero and the first one found is not meaningfully "the"
+## nearest. The tie count is what carries that.
+##
+## Returns `{"d": float, "tile": Vector2i, "ties": int}`. `ties` counts tiles
+## within `tie_eps` of the best, so a point ON a crease reports 2 or more. `tile`
+## is the lowest `Vector2i` among the tied, so it is deterministic.
+static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
+        tile_m: int, surface_idx: Dictionary, reach: int,
+        tie_eps: float = 1e-9) -> Dictionary:
+    var t := float(tile_m)
+    var cx := int(floor((px - origin_x) / t))
+    var cy := int(floor((py - origin_y) / t))
+    var best := INF
+    var best_tile := Vector2i(0, 0)
+    var found := false
+    for gx in range(cx - reach, cx + reach + 1):
+        for gy in range(cy - reach, cy + reach + 1):
+            var key := Vector2i(gx, gy)
+            if not surface_idx.has(key):
+                continue
+            var x0 := origin_x + float(gx) * t
+            var y0 := origin_y + float(gy) * t
+            var dx := maxf(maxf(x0 - px, 0.0), px - (x0 + t))
+            var dy := maxf(maxf(y0 - py, 0.0), py - (y0 + t))
+            var d := sqrt(dx * dx + dy * dy)
+            if not found or d < best - tie_eps:
+                best = d
+                best_tile = key
+                found = true
+            elif absf(d - best) <= tie_eps and key < best_tile:
+                best_tile = key
+    if not found:
+        return {"d": INF, "tile": Vector2i(0, 0), "ties": 0}
+    var ties := 0
+    for gx in range(cx - reach, cx + reach + 1):
+        for gy in range(cy - reach, cy + reach + 1):
+            var key2 := Vector2i(gx, gy)
+            if not surface_idx.has(key2):
+                continue
+            var x1 := origin_x + float(gx) * t
+            var y1 := origin_y + float(gy) * t
+            var ex := maxf(maxf(x1 - px, 0.0), px - (x1 + t))
+            var ey := maxf(maxf(y1 - py, 0.0), py - (y1 + t))
+            if absf(sqrt(ex * ex + ey * ey) - best) <= tie_eps:
+                ties += 1
+    return {"d": best, "tile": best_tile, "ties": ties}
+
+
 ## THE SEAM'S ON-EDGE SAMPLE POINTS. The outward half is retired: see the class
 ## header, and `CityGround`'s band for where the seam is measured now.
 ##
