@@ -26682,8 +26682,8 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     print("     817 band   fans: %d cells, %d triangles (%d corner, %d opposite)"
             % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_band_fan_corner_cells,
                b.n_band_fan_opposite_cells])
-    print("     817 band   triangles inverted %d (must be 0), degenerate+skipped %d"
-            % [b.n_band_tri_inverted, b.n_band_tri_degenerate])
+    print("     817 band   triangles inverted %d, degenerate %d (both must be 0); fan centres %d"
+            % [b.n_band_tri_inverted, b.n_band_tri_degenerate, b.n_band_fan_centres])
     print("     817 band   convex-governed squares %d; straight hist %s; convex hist %s"
             % [b.n_squares_convex_governed, str(b.band_cut_hist_straight),
                str(b.band_cut_hist_convex)])
@@ -26742,20 +26742,44 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     # ⚠ THIS IS NOT A WITNESS FOR THE NEIGHBOUR UNION. The domain's own vertex
     # lines add sub-quads by themselves, so this holds with the union inert.
     # Check 4 is the union's witness.
-    check(b.n_band_quads > b.band_subquads_from_cuts,
-            ("%d sub-quads were emitted against Sn^2 = %d over the cuts chosen. It must "
+    # ⚠ RESTATED AS AN EXACT IDENTITY. This used to read "n_band_quads must
+    # EXCEED Sn^2", which died with the per-face rule and I did not notice: the
+    # interior grid is now the square's OWN cut, so the cell count IS exactly
+    # Sn^2 by construction, and extra positions become fan triangles INSIDE a
+    # cell rather than extra cells. An inequality there was a check that had to
+    # fail; the identity below fails if a requirement ever leaks back into the
+    # interior grid.
+    check(b.n_band_quads == b.band_subquads_from_cuts,
+            ("%d cells were emitted against Sn^2 = %d over the cuts chosen. These must be "
                     % [b.n_band_quads, b.band_subquads_from_cuts])
-                    + "EXCEED it: every breakpoint beyond a square's own steps splits a "
-                    + "sub-quad. Equality means neither the domain's vertex lines nor a "
-                    + "neighbour's steps reached the break sets at all")
+                    + "EQUAL: the interior grid is the square's own cut and nothing else, so "
+                    + "a difference means a face requirement leaked into the interior and "
+                    + "every breakpoint line crosses the square again")
+    # and the triangles, which is where the extra positions DO show up
+    var want_tri := 2 * (b.band_subquads_from_cuts - b.n_band_fan_cells) \
+            + b.n_band_fan_triangles
+    var got_tri := (b.indices.size() - b.band_index_start) / 3
+    check(got_tri == want_tri,
+            ("the band emitted %d triangles against %d expected -- 2 per unsplit cell over "
+                    % [got_tri, want_tri])
+                    + ("%d cells, %d of them fanned, plus %d fan triangles. A difference "
+                            % [b.band_subquads_from_cuts, b.n_band_fan_cells,
+                               b.n_band_fan_triangles])
+                    + "means a fan dropped or duplicated a triangle, which is what dropped "
+                    + "six face vertices at gate 25 and which the area identity cannot see")
     # ---- CHECK 4: BOTH sources of the union are live ----
-    check(b.n_breaks_from_neighbour > 0,
-            ("no breakpoint was credited to a differing NEIGHBOUR over %d collar squares. "
-                    % b.n_collar_squares)
-                    + ("The cut histogram is %s -- if it holds more than one cut, squares of "
+    # ⚠ RESTATED. This read `n_breaks_from_neighbour`, which the per-face rule
+    # made UNABLE TO MOVE -- `_steps` is now called with an empty neighbour list,
+    # so the counter is necessarily 0 and the check had to fail. The neighbour
+    # requirement moved to `_face_req`, and these are its counters.
+    check(b.n_faces_with_finer_neighbour > 0 and b.n_face_req_positions > 0,
+            ("%d squares have a finer neighbour on some face and %d positions were required "
+                    % [b.n_faces_with_finer_neighbour, b.n_face_req_positions])
+                    + ("beyond the interior. The cut histogram is %s -- if it holds more than "
                             % str(b.band_cut_hist))
-                    + "different cuts are adjacent somewhere and the union must have fired. "
-                    + "A zero here is the per-square cut behaving like the old uniform one")
+                    + "one cut, squares of different cuts are adjacent somewhere and a face "
+                    + "requirement must have fired. A zero is the per-square cut behaving "
+                    + "like the old uniform one")
     check(b.n_domain_positions > 0,
             "no domain position was applied on any face, though the domain emits vertices "
                     + "along every face it shares with the band. They are no longer "
@@ -26788,11 +26812,17 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                     + "requirements on faces a square between two finer neighbours has both "
                     + "its faces split, so a zero here means the per-face rule is not "
                     + "reaching the neighbour term at all")
-    check(b.n_band_tri_degenerate > 0,
-            ("no degenerate triangle was produced, though %d cells are split on opposite "
-                    % b.n_band_fan_opposite_cells)
-                    + "edges. Each such cell forces its fan's apex onto a split edge and so "
-                    + "forces one -- a zero means either the apex rule or the skip is wrong")
+    # ⚠⚠ RESTAKED TO ZERO, THE OPPOSITE OF LAST RUN, AND THE REASON IS THE FIX.
+    # Under a corner apex an opposite-split cell FORCED a degenerate, which I
+    # then skipped -- and the skip dropped the only triangle carrying that
+    # vertex, which is what gate 25's six disagreeing faces were. From an
+    # interior apex a degenerate is IMPOSSIBLE, so this is now a hard check and
+    # there is no skip path left to tolerate one.
+    check(b.n_band_tri_degenerate == 0,
+            ("%d band triangles are degenerate. From a strictly interior apex every triangle "
+                    % b.n_band_tri_degenerate)
+                    + "is positive, so any at all means the apex is not interior -- and a "
+                    + "degenerate triangle is how six face vertices went missing at gate 25")
     # ---- THE CONSTRUCTION GUARD, reported and never counted as evidence ----
     check(b.n_face_guard_mismatch == 0,
             ("the construction's own self-consistency disagrees on %d of %d faces. This is a "
@@ -26915,6 +26945,48 @@ func _fan_2a(ring: Array, apex: int) -> int:
         var q2: Vector2i = ring[(apex + 2 + j) % n]
         total += (q2.x - q0.x) * (q1.y - q0.y) - (q1.x - q0.x) * (q2.y - q0.y)
     return total
+
+
+## A centre fan's signed 2A, summed over the CLOSED ring -- the suite's own
+## arithmetic, so it is not asking the code under test what the answer is.
+func _centre_fan_2a(ring: Array, ctr: Vector2i) -> int:
+    var n := ring.size()
+    var total := 0
+    for i: int in n:
+        var q1: Vector2i = ring[i]
+        var q2: Vector2i = ring[(i + 1) % n]
+        total += (q2.x - ctr.x) * (q1.y - ctr.y) - (q1.x - ctr.x) * (q2.y - ctr.y)
+    return total
+
+
+## How many of a centre fan's triangles are degenerate or inverted.
+func _centre_fan_degenerate(ring: Array, ctr: Vector2i) -> int:
+    var n := ring.size()
+    var bad := 0
+    for i: int in n:
+        var q1: Vector2i = ring[i]
+        var q2: Vector2i = ring[(i + 1) % n]
+        if (q2.x - ctr.x) * (q1.y - ctr.y) - (q1.x - ctr.x) * (q2.y - ctr.y) <= 0:
+            bad += 1
+    return bad
+
+
+## One fanned cell, checked three ways: exact coverage, no degenerate or inverted
+## triangle, and every ring vertex used twice.
+func _check_centre_fan(ring: Array, ctr: Vector2i, want2a: int, what: String) -> void:
+    check(_centre_fan_2a(ring, ctr) == want2a,
+            "%s: the centre fan sums to signed 2A %d against the rectangle's %d -- it must "
+                    % [what, _centre_fan_2a(ring, ctr), want2a]
+                    + "cover the cell EXACTLY, and twice the figure would mean it was fanned "
+                    + "once per split edge instead of once over the ring")
+    check(_centre_fan_degenerate(ring, ctr) == 0,
+            "%s: %d of the centre fan's triangles are degenerate or inverted. From a strictly "
+                    % [what, _centre_fan_degenerate(ring, ctr)]
+                    + "interior apex every triangle is positive, so any at all means the apex "
+                    + "is not interior or the ring is not convex")
+    check(ring.size() >= 4,
+            "%s: the ring holds %d vertices, fewer than a rectangle's corners"
+                    % [what, ring.size()])
 
 
 ## How many of a fan's triangles are degenerate -- the suite's own arithmetic.
@@ -27057,44 +27129,50 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
                     + "wearing a formula's name, which is the defect this replaced")
     # ---- THE BREAK UNION CLOSES A FACE BETWEEN SQUARES OF DIFFERENT CUTS ----
     # The direct statement of "no hanging vertex", on `_breaks` itself.
-    var bz := CityGround.Built.new()
+    # ---- THE LIVE PATH IS `_face_req`, SO THAT IS WHAT IS CHECKED ----
+    # ⚠⚠ THESE CHECKS USED TO EXERCISE `_steps`' NEIGHBOUR UNION, which the
+    # per-face rule retired. `_nb_cuts`, `_us_of` and `_vs_of` had no callers
+    # left, so the suite was asserting a construction the band no longer used --
+    # coverage in appearance only. Found by listing every field whose meaning
+    # changed and grepping its readers, which is the habit gate 25 cost me.
     var fine := 8
     var coarse := 2
-    var own_only := CityGround._steps(0, wu, coarse, [], bz)
-    var with_nb := CityGround._steps(0, wu, coarse, [fine], bz)
-    var fine_side := CityGround._steps(0, wu, fine, [coarse], bz)
-    check(with_nb.size() == fine_side.size(),
-            ("a coarse square beside a fine one gives %d breakpoints and the fine side gives "
-                    % with_nb.size())
-                    + ("%d. They must be EQUAL AS SETS or the shared face carries a hanging "
-                            % fine_side.size())
-                    + "vertex, which is the T-junction the union exists to make impossible")
-    var mismatched: Array = []
-    for i: int in with_nb.size():
-        if i >= fine_side.size() or int(with_nb[i]) != int(fine_side[i]):
-            mismatched.append(str(with_nb[i]))
-    check(mismatched.is_empty(),
-            "the two sides of a shared face disagree at %s" % str(mismatched))
-    # THE PLANTED CASE: without the neighbour, the two sides DIFFER. If this came
-    # back equal, the union would be inert and the equality above would pass for
-    # the wrong reason.
-    check(own_only.size() != fine_side.size(),
-            ("a coarse square that IGNORES its fine neighbour gave %d breakpoints, the same "
-                    % own_only.size())
-                    + "as the fine side. Then the union is inert and the equality above is "
-                    + "not evidence of anything")
+    # a FINER neighbour contributes its steps that the interior does not have:
+    # steps(8) over 504 is every 63; steps(2) is every 252; so 63, 126, 189, 315,
+    # 378, 441 -- six, which is 8 - 2, and 252 is excluded as an own step.
+    var req_f := CityGround._face_req(coarse, fine, 0, wu, [])
+    check(req_f.size() == fine - coarse,
+            ("a face between cut %d and cut %d must require %d positions beyond the interior "
+                    % [coarse, fine, fine - coarse])
+                    + "and required %d: %s" % [req_f.size(), str(req_f)])
+    check(not req_f.has(wu / coarse),
+            "the face requirement holds %d, which is already an interior step -- a duplicated "
+                    % (wu / coarse)
+                    + "ring vertex, and a degenerate triangle behind it")
+    # a COARSER neighbour asks for nothing: its steps are a subset of the interior
+    check(CityGround._face_req(fine, coarse, 0, wu, []).is_empty(),
+            "a face whose neighbour is COARSER required %s; the coarser cut's steps are a "
+                    % str(CityGround._face_req(fine, coarse, 0, wu, []))
+                    + "subset of the finer interior, so nothing is owed")
+    # NO neighbour at all -- the edge of the band -- is different from cut 1
+    check(CityGround._face_req(coarse, 0, 0, wu, []).is_empty(),
+            "a face with NO band square across it required %s, but there is no shared face "
+                    % str(CityGround._face_req(coarse, 0, 0, wu, []))
+                    + "there to keep closed")
+    # and the domain's positions ride along on the same face
+    var req_d := CityGround._face_req(coarse, fine, 0, wu, [168])
+    check(req_d.size() == fine - coarse + 1 and req_d.has(168),
+            ("a face with a finer neighbour AND a domain position must require %d and "
+                    % (fine - coarse + 1))
+                    + "required %d: %s" % [req_d.size(), str(req_d)])
     # ---- THE DOMAIN'S POSITIONS ARE NOT IN THE STEPS AT ALL ANY MORE ----
     # This is what makes the shared-face sets equal BY CONSTRUCTION: both sides
     # union the same two cut ladders and nothing else. Gate 23 measured the
     # alternative at 115 of 4,858 faces disagreeing.
-    var bn := CityGround.Built.new()
-    var only_nb := CityGround._steps(0, wu, coarse, [fine], bn)
-    check(bn.n_breaks_from_neighbour == fine - coarse,
-            ("cut %d beside cut %d must credit %d breakpoints to the neighbour and credited "
-                    % [coarse, fine, fine - coarse]) + "%d" % bn.n_breaks_from_neighbour)
+    var interior := CityGround._steps(0, wu, coarse)
     var dom_q := wu / 3
     var on_line := {0: {dom_q: true}}
-    check(not only_nb.has(dom_q),
+    check(not interior.has(dom_q),
             ("the step set holds %d, a domain position, though the domain term was removed "
                     % dom_q)
                     + "from `_steps` entirely. If it is back in there, every breakpoint line "
@@ -27105,62 +27183,47 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
                     % [str(got_dom), dom_q])
     check(CityGround._domain_on(on_line, wu, 0, wu).is_empty(),
             "a face with no domain entry must give no positions, and gave some")
-    # ---- THE FAN: a split edge costs k + 2 triangles and covers EXACTLY ----
+    # ---- THE FAN IS FROM AN INTERIOR LATTICE POINT, AND COVERS EXACTLY ----
+    # ⚠⚠ WHY NOT A RING VERTEX. I got that argument wrong twice. A CORNER apex is
+    # forced onto a split edge by an opposite-split cell, giving a zero-area
+    # triangle; and greedy EAR CLIPPING can strand a vertex -- in a ring
+    # A, P, B, C with P strictly on AB, clipping C's ear (B, C, A) is legal and
+    # non-collinear, and leaves A, P, B with zero area. An INTERIOR apex needs no
+    # ordering argument: consecutive ring vertices always share an edge line, and
+    # a strictly interior point lies on no edge line, so every triangle is
+    # positive. That is the whole proof.
     var rect2a := 2 * 100 * 50
-    var cr0 := CityGround._cell_ring(0, 100, 0, 50, [], [], [], [])
-    var r0: Array = cr0["ring"]
-    check(r0.size() == 4 and int(cr0["apex"]) == 0,
-            "an unsplit cell must ring 4 vertices and fan from index 0, giving the SAME two "
-                    + "triangles as before option B; it gave %d and apex %d"
-                            % [r0.size(), int(cr0["apex"])])
-    check(_fan_2a(r0, int(cr0["apex"])) == rect2a,
-            "an unsplit cell's two triangles sum to signed 2A %d against the rectangle's %d"
-                    % [_fan_2a(r0, int(cr0["apex"])), rect2a])
-    var cr1 := CityGround._cell_ring(0, 100, 0, 50, [], [], [], [40, 70])
-    var r1: Array = cr1["ring"]
-    check(r1.size() == 6 and _fan_2a(r1, int(cr1["apex"])) == rect2a,
-            ("a cell with 2 positions on its bottom edge rings %d vertices and its fan sums "
-                    % r1.size())
-                    + ("to %d against the rectangle's %d. The fan must cover the cell EXACTLY "
-                            % [_fan_2a(r1, int(cr1["apex"])), rect2a])
-                    + "-- this is the area identity in miniature")
-    # THE CORNER CELL: two ADJACENT edges split, fanned ONCE from the opposite
-    # corner. Fanning per-strip would fan it twice and DOUBLE its area, so the
-    # area is the witness.
-    var cr2 := CityGround._cell_ring(0, 100, 0, 50, [20], [], [], [40, 70])
-    var r2: Array = cr2["ring"]
-    check(_fan_2a(r2, int(cr2["apex"])) == rect2a,
-            ("a CORNER cell split on two adjacent edges sums to %d against the rectangle's "
-                    % _fan_2a(r2, int(cr2["apex"])))
-                    + ("%d. Twice that figure means it was fanned once per strip instead of "
-                            % rect2a)
-                    + "once over the whole ring")
-    check(int(cr2["apex"]) == 3,
-            "a corner cell split on bottom and left must fan from the corner whose two "
-                    + "adjacent edges are both unsplit -- the top-right one, ring index 3 "
-                    + "-- and chose %d" % int(cr2["apex"]))
-    check(_fan_degenerate(r2, int(cr2["apex"])) == 0,
-            "a corner cell fanned from the both-unsplit corner must produce NO degenerate "
-                    + "triangle, and produced %d" % _fan_degenerate(r2, int(cr2["apex"])))
-    # OPPOSITE edges both split: no corner qualifies, and the fan is still valid.
-    var cr_opp := CityGround._cell_ring(0, 100, 0, 50, [], [60], [], [40])
-    var r_opp: Array = cr_opp["ring"]
-    check(_fan_2a(r_opp, int(cr_opp["apex"])) == rect2a,
-            "a cell split on OPPOSITE edges sums to %d against the rectangle's %d; no corner "
-                    % [_fan_2a(r_opp, int(cr_opp["apex"])), rect2a]
-                    + "has both adjacent edges unsplit there, so the fan falls back to c0 and "
-                    + "must still cover exactly")
-    # ⚠ AND IT FORCES EXACTLY ONE DEGENERATE TRIANGLE, which is legitimate and
-    # not a defect. With opposite edges split, every corner has a split edge
-    # adjacent to it, so the apex is collinear with that edge's own vertices. The
-    # emission SKIPS such a triangle rather than emitting it. Asserting "no
-    # triangle has 2A <= 0" would have made this correct case read as a fault --
-    # which is why the build counts inversion and degeneracy apart.
-    check(_fan_degenerate(r_opp, int(cr_opp["apex"])) == 1,
-            ("an opposite-split cell must force exactly ONE degenerate triangle and forced "
-                    + "%d. Zero would mean the apex rule found a both-unsplit corner where "
-                            % _fan_degenerate(r_opp, int(cr_opp["apex"])))
-                    + "none can exist")
+    var r_plain := CityGround._cell_ring(0, 100, 0, 50, [], [], [], [])
+    check(r_plain.size() == 4,
+            "an unsplit cell must ring exactly its 4 corners and rang %d" % r_plain.size())
+    check(_fan_2a(r_plain, 0) == rect2a,
+            ("an unsplit cell's two triangles, fanned from ring index 0 as the emission still "
+                    + "does, sum to %d against the rectangle's %d"
+                            % [_fan_2a(r_plain, 0), rect2a]))
+    # one split edge
+    var r_bot := CityGround._cell_ring(0, 100, 0, 50, [], [], [], [40, 70])
+    check(r_bot.size() == 6,
+            "a cell with 2 positions on one edge must ring 6 vertices and rang %d"
+                    % r_bot.size())
+    _check_centre_fan(r_bot, Vector2i(50, 25), rect2a, "one split edge")
+    # a CORNER cell: two ADJACENT edges split. Fanned ONCE over the whole ring --
+    # twice would double its area, which is what the area is the witness for.
+    var r_cor := CityGround._cell_ring(0, 100, 0, 50, [20], [], [], [40, 70])
+    _check_centre_fan(r_cor, Vector2i(50, 25), rect2a, "a corner cell")
+    # OPPOSITE edges split. This is the case that produced gate 25's six dropped
+    # vertices under a corner apex, and it must now be clean.
+    var r_opp := CityGround._cell_ring(0, 100, 0, 50, [], [60], [], [40])
+    _check_centre_fan(r_opp, Vector2i(50, 25), rect2a, "an opposite-split cell")
+    # ALL FOUR edges split -- reachable where a square has a finer neighbour on
+    # every side, which the per-face rule makes ordinary.
+    var r_all := CityGround._cell_ring(0, 100, 0, 50, [20], [60], [30], [40])
+    _check_centre_fan(r_all, Vector2i(50, 25), rect2a, "a cell split on all four edges")
+    # THE PLANTED FAILURE: an apex ON an edge line must produce a degenerate
+    # triangle, so the check above is shown to be capable of failing.
+    check(_centre_fan_degenerate(r_opp, Vector2i(50, 0)) > 0,
+            "an apex placed ON the bottom edge line produced NO degenerate triangle, so the "
+                    + "interior-apex checks above cannot distinguish an interior apex from an "
+                    + "edge one and prove nothing")
     # ---- THE CONVEX GUIDE IS A DIFFERENT CHAIN MEMBER FROM THE STRAIGHT ONE ----
     # ⚠⚠ THE DELTA MATTERS AND I GOT IT WRONG ONCE. At gate 24 this check used
     # delta = 2.0, where the straight guide gives n 3 -> chain 4 and the corner

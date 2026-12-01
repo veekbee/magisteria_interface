@@ -168,7 +168,6 @@ class Built extends RefCounted:
     ## only one would mis-attribute it. At a uniform cut 8 the excess was 59,200
     ## sub-quads with no neighbour union in play at all -- that was the domain's
     ## own emitted vertex lines, not a neighbour's steps.
-    var n_breaks_from_neighbour := 0  ## breakpoints a DIFFERING NEIGHBOUR's steps added
     ## The domain's own positions are NOT breakpoints any more. They are applied
     ## only on the face they came from, to that face's strip of cells, which are
     ## fanned -- option B, ruled after gate 23 measured the alternative's cost.
@@ -183,18 +182,24 @@ class Built extends RefCounted:
     ## `_area2_signed` is positive in the emission's own winding, so this sum is
     ## positive and a triangle wound the other way SUBTRACTS.
     ##
-    ## ⚠ INVERSION AND DEGENERACY ARE COUNTED SEPARATELY BECAUSE THEY MEAN
-    ## DIFFERENT THINGS. An inverted triangle (2A < 0) is a defect and must never
-    ## appear. A degenerate one (2A == 0) is UNAVOIDABLE in one legitimate case:
-    ## where a cell has domain positions on OPPOSITE edges, no corner has both
-    ## its adjacent edges unsplit, so the fan's apex necessarily sits on a split
-    ## edge and is collinear with that edge's own vertices. Such a triangle
-    ## covers nothing, so it is SKIPPED rather than emitted -- the remaining
-    ## triangles still cover the cell exactly, and the area identity still holds.
-    ## Lumping the two together as "2A <= 0 must be zero" would have made a
-    ## correct opposite-split cell read as a defect.
+    ## ⚠⚠ BOTH MUST NOW READ 0, AND THE SKIP PATH IS GONE. A fanned cell is
+    ## triangulated from an INTERIOR LATTICE POINT, so every triangle is
+    ## provably positive: consecutive ring vertices always share an edge line,
+    ## and a strictly interior apex lies on no edge line.
+    ##
+    ## ⚠ THE SKIP WAS A DEFECT OF MINE AND GATE 25 MEASURED IT. The old scheme
+    ## fanned from a corner, which an opposite-split cell forces onto a split
+    ## edge, producing a zero-area triangle. I skipped those, reasoning that a
+    ## zero-area triangle "covers nothing, so dropping it leaves the cell exactly
+    ## covered". TRUE ABOUT AREA, FALSE ABOUT VERTICES: the skipped triangle was
+    ## often the ONLY one carrying its edge vertex, so skipping it DROPPED that
+    ## vertex from the mesh and the face lost a position its neighbour still had.
+    ## Gate 25: 6 skipped, 6 faces disagreeing, the same 6. THE AREA IDENTITY
+    ## CANNOT SEE VERTEX INCIDENCE -- a third thing it is blind to, after the
+    ## T-junction itself and triangle inversion.
     var n_band_tri_inverted := 0      ## signed 2A < 0: a defect, must be 0
-    var n_band_tri_degenerate := 0    ## signed 2A == 0: skipped, legitimate
+    var n_band_tri_degenerate := 0    ## signed 2A == 0: now impossible, must be 0
+    var n_band_fan_centres := 0       ## interior apex vertices the fans added
 
     ## The convex-corner cut rule's population, reported rather than assumed.
     var n_squares_convex_governed := 0
@@ -972,8 +977,8 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
         # ---- THE INTERIOR IS THE SQUARE'S OWN CUT AND NOTHING ELSE ----
         # Not a union with its neighbours. A neighbour's requirement belongs to
         # the one face it arrives at, below.
-        var us := _steps(u0, wu, n_own, [], out)
-        var vs := _steps(v0, wu, n_own, [], out)
+        var us := _steps(u0, wu, n_own)
+        var vs := _steps(v0, wu, n_own)
         # ---- EACH FACE'S OWN REQUIREMENT: the finer of the two cuts meeting
         # ---- there, plus the domain's positions on that same face ----
         # ⚠ THE CROSSED PAIRING, as before: a v-face's extra positions are
@@ -1012,9 +1017,7 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                 var e_top: Array = _within(req_top, ua, ua1) if b == b_last else []
                 var e_lft: Array = _within(req_lft, vb, vb1) if a == 0 else []
                 var e_rgt: Array = _within(req_rgt, vb, vb1) if a == a_last else []
-                var cr := _cell_ring(ua, ua1, vb, vb1, e_lft, e_top, e_rgt, e_bot)
-                var ring: Array = cr["ring"]
-                var apex := int(cr["apex"])
+                var ring := _cell_ring(ua, ua1, vb, vb1, e_lft, e_top, e_rgt, e_bot)
                 var vix: Array = []
                 var refused := false
                 for rp in ring:
@@ -1028,8 +1031,7 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                 if refused:
                     continue
                 var nring := ring.size()
-                var fanned := nring > 4
-                if fanned:
+                if nring > 4:
                     out.n_band_fan_cells += 1
                     var n_split := 0
                     for lst in [e_bot, e_top, e_lft, e_rgt]:
@@ -1041,27 +1043,47 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                             out.n_band_fan_opposite_cells += 1
                         else:
                             out.n_band_fan_corner_cells += 1
-                # ONE fan over the whole ring -- never one per split edge
-                for j: int in range(nring - 2):
-                    var i1 := (apex + 1 + j) % nring
-                    var i2 := (apex + 2 + j) % nring
-                    var q0: Vector2i = ring[apex]
-                    var q1: Vector2i = ring[i1]
-                    var q2: Vector2i = ring[i2]
-                    var a2 := _area2_signed(q0.x, q0.y, q1.x, q1.y, q2.x, q2.y)
-                    if a2 == 0:
-                        # ⚠ SKIPPED, NOT EMITTED. Collinear with a split edge the
-                        # apex sits on, which the opposite-split case forces. It
-                        # covers nothing, so dropping it leaves the cell exactly
-                        # covered and keeps a zero-area triangle out of the mesh.
-                        out.n_band_tri_degenerate += 1
+                    # ⚠ AN INTERIOR LATTICE POINT, AND NOT THE EXACT CENTRE. The
+                    # exact centre can fall on a half unit, and `lat_u`/`lat_v`
+                    # are integers because the area identity is exact integer
+                    # arithmetic. The floored midpoint is strictly interior
+                    # whenever the span is at least 2 -- and a span of 1 cannot
+                    # be split at all, since a split position must be an integer
+                    # STRICTLY between the ends. So a fanned cell always has one.
+                    var cu := ua + (ua1 - ua) / 2
+                    var cv := vb + (vb1 - vb) / 2
+                    var kc := _band_vertex(out, seen, cu, cv, centres, tile_m,
+                            origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
+                    if kc < 0:
                         continue
-                    if a2 < 0:
-                        out.n_band_tri_inverted += 1
-                    out.indices.append_array([int(vix[apex]), int(vix[i1]), int(vix[i2])])
-                    out.band_area2 += a2
-                    if fanned:
+                    out.n_band_fan_centres += 1
+                    for i: int in nring:
+                        var j2 := (i + 1) % nring
+                        var q1: Vector2i = ring[i]
+                        var q2: Vector2i = ring[j2]
+                        var a2 := _area2_signed(cu, cv, q1.x, q1.y, q2.x, q2.y)
+                        if a2 == 0:
+                            out.n_band_tri_degenerate += 1
+                        elif a2 < 0:
+                            out.n_band_tri_inverted += 1
+                        out.indices.append_array([kc, int(vix[i]), int(vix[j2])])
+                        out.band_area2 += a2
                         out.n_band_fan_triangles += 1
+                else:
+                    # UNSPLIT, which is almost every cell: the same two triangles
+                    # as before any of this, bit for bit.
+                    for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+                        var w0: Vector2i = ring[int(tri[0])]
+                        var w1: Vector2i = ring[int(tri[1])]
+                        var w2: Vector2i = ring[int(tri[2])]
+                        var a2u := _area2_signed(w0.x, w0.y, w1.x, w1.y, w2.x, w2.y)
+                        if a2u == 0:
+                            out.n_band_tri_degenerate += 1
+                        elif a2u < 0:
+                            out.n_band_tri_inverted += 1
+                        out.indices.append_array([int(vix[int(tri[0])]),
+                                int(vix[int(tri[1])]), int(vix[int(tri[2])])])
+                        out.band_area2 += a2u
                 out.n_band_quads += 1
         emit_range[sq] = Vector2i(emit_from, out.indices.size())
     out.collar_area2 = 2 * collar.size() * wu * wu
@@ -1093,8 +1115,13 @@ static func _within(arr: Array, lo: int, hi: int) -> Array:
 ## THAT IS DELIBERATE: the unsplit case, which is almost every cell, must not
 ## change, and the area identity is what would catch it if it did.
 ##
-## ⚠ THE APEX IS A CORNER WHOSE TWO ADJACENT EDGES ARE BOTH UNSPLIT, so the fan's
-## triangles stay as fat as the construction allows.
+## ⚠⚠ NO APEX IS RETURNED ANY MORE. A fanned cell is triangulated from an
+## INTERIOR LATTICE POINT of the cell, not from any ring vertex. Choosing a ring
+## vertex needs an ordering argument and I got that argument wrong twice: a
+## corner apex is forced onto a split edge by an opposite-split cell, and greedy
+## ear clipping can strand a vertex -- in a ring A, P, B, C with P on AB, clipping
+## C's ear is legal and leaves A, P, B with zero area. An interior apex needs no
+## ordering argument at all.
 ##
 ## ⚠⚠ A CORNER CELL IS FANNED ONCE, NOT TWICE. Where a square has both a u-face
 ## and a v-face bearing domain positions, the cell at their intersection has
@@ -1108,7 +1135,7 @@ static func _within(arr: Array, lo: int, hi: int) -> Array:
 ## through to `c0`. A fan from any vertex of a convex polygon is still a valid
 ## triangulation, only thinner.
 static func _cell_ring(ua: int, ua1: int, vb: int, vb1: int, e_left: Array,
-        e_top: Array, e_right: Array, e_bottom: Array) -> Dictionary:
+        e_top: Array, e_right: Array, e_bottom: Array) -> Array:
     var ring: Array = []
     var c0 := ring.size()
     ring.append(Vector2i(ua, vb))
@@ -1126,16 +1153,10 @@ static func _cell_ring(ua: int, ua1: int, vb: int, vb1: int, e_left: Array,
     ring.append(Vector2i(ua1, vb))
     for i: int in range(e_bottom.size() - 1, -1, -1):    # DESCENDING in u
         ring.append(Vector2i(int(e_bottom[i]), vb))
-    var apex := c0
-    if e_bottom.is_empty() and e_left.is_empty():
-        apex = c0
-    elif e_left.is_empty() and e_top.is_empty():
-        apex = c1
-    elif e_top.is_empty() and e_right.is_empty():
-        apex = c2
-    elif e_right.is_empty() and e_bottom.is_empty():
-        apex = c3
-    return {"ring": ring, "apex": apex}
+    # c0..c3 are the rectangle's own corners, kept named for the reader: the
+    # ring is those four plus whatever each edge carries, in boundary order.
+    var _corners := [c0, c1, c2, c3]
+    return ring
 
 
 ## The cut at a square, or 0 where there is no band square. 0 means a face
@@ -1144,50 +1165,6 @@ static func _cut_at(cuts: Dictionary, sq: Vector2i) -> int:
     if not cuts.has(sq):
         return 0
     return int(cuts[sq])
-
-
-## A square's neighbours' cuts along one axis, for the break union. Absent
-## neighbours contribute nothing: where there is no band square there is no
-## shared band face to keep closed.
-static func _nb_cuts(sq: Vector2i, cuts: Dictionary, d0: Vector2i, d1: Vector2i) -> Array:
-    var out: Array = []
-    for d in [d0, d1]:
-        var nb: Vector2i = sq + (d as Vector2i)
-        if cuts.has(nb):
-            out.append(int(cuts[nb]))
-    return out
-
-
-## A square's `us` -- its VERTICAL breakpoint lines.
-##
-## ⚠ THE CROSSED PAIRING. `us` are the vertical lines, they terminate on the
-## square's two `v`-faces, and those faces are shared with the `v`-NEIGHBOURS --
-## so it is the v-neighbours' cuts that enter `us`. Taking this the obvious way
-## round leaves a hanging vertex on exactly the faces the union exists to protect.
-##
-## ⚠⚠ FACTORED SO THE EMISSION AND THE FACE CHECK CANNOT DIVERGE. The check below
-## must examine the set the emission actually used; two call sites building it
-## separately is how they come to disagree.
-static func _us_of(sq: Vector2i, wu: int, cuts: Dictionary, tally: Built) -> Array:
-    return _steps(sq.x * wu, wu, int(cuts[sq]),
-            _nb_cuts(sq, cuts, Vector2i(0, -1), Vector2i(0, 1)), tally)
-
-
-## A square's `vs` -- its HORIZONTAL breakpoint lines, from the u-neighbours.
-static func _vs_of(sq: Vector2i, wu: int, cuts: Dictionary, tally: Built) -> Array:
-    return _steps(sq.y * wu, wu, int(cuts[sq]),
-            _nb_cuts(sq, cuts, Vector2i(-1, 0), Vector2i(1, 0)), tally)
-
-
-## EVERY SHARED FACE, BOTH SIDES, READ FROM THE EMITTED TRIANGLES. The witness.
-##
-## ⚠⚠ THIS READS `indices`, `lat_u` AND `lat_v` -- what was actually emitted --
-## and NOT the function that decided what to emit. Gate 24's fix would otherwise
-## have been witnessed by comparing a function with itself on symmetric
-## arguments: `steps(A) u req_A` and `steps(B) u req_B` both reduce to
-## `steps(max(A,B)) u dom` by construction, so such a check could never fail. A
-## cannot-fail check in the witness for the claim the landing exists to make is
-## the worst place for one, and this file has produced five of that family.
 static func _check_faces_emitted(out: Built, collar: Dictionary, wu: int,
         emit_range: Dictionary) -> void:
     for ck in collar:
@@ -1573,9 +1550,16 @@ static func _chain_cut(n: int) -> int:
     return -1
 
 
-## The breakpoints along one axis of a square: its own `n` equal steps, UNION a
-## DIFFERING NEIGHBOUR's steps on the faces this axis terminates on. Sorted and
-## deduplicated.
+## A square's INTERIOR grid along one axis: its own `n` equal steps, and nothing
+## else. Sorted.
+##
+## ⚠⚠ IT USED TO UNION ITS NEIGHBOURS' STEPS TOO, and `_nb_cuts`, `_us_of` and
+## `_vs_of` existed for that. They are GONE, and so is the counter that fed them.
+## A requirement from a neighbour now belongs to the ONE FACE it arrives at
+## (`_face_req`), because a whole-square union necessarily reached the square's
+## FAR face -- which is what gate 24 measured as 167 disagreeing faces. Leaving
+## the dead path behind would have left the suite asserting a construction the
+## band no longer uses, which reads as coverage and is not.
 ##
 ## ⚠⚠ THE DOMAIN'S POSITIONS LEFT THIS FUNCTION, AND THAT IS THE WHOLE OF OPTION
 ## B. They used to be unioned in from `on_u`/`on_v` -- and because every
@@ -1591,21 +1575,11 @@ static func _chain_cut(n: int) -> int:
 ##
 ## ⚠ `wu / n` IS EXACT because `n` comes from `CUT_CHAIN` and every member
 ## divides `wu`; `_band` refuses the whole build if that ever stops holding.
-static func _steps(a0: int, wu: int, n: int, nb_ns: Array, out: Built) -> Array:
+static func _steps(a0: int, wu: int, n: int) -> Array:
     var own := {}
     var step := wu / n
     for i: int in range(n + 1):
         own[a0 + i * step] = true
-    for nb_raw in nb_ns:
-        var nb_n := int(nb_raw)
-        if nb_n <= 0:
-            continue
-        var s2 := wu / nb_n
-        for i: int in range(nb_n + 1):
-            var q := a0 + i * s2
-            if not own.has(q):
-                own[q] = true
-                out.n_breaks_from_neighbour += 1
     var outa: Array = own.keys()
     outa.sort()
     return outa
