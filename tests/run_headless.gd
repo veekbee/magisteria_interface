@@ -426,6 +426,7 @@ func _initialize() -> void:
     # vacuous. It asserts both stashes hold their full row counts rather than
     # trusting this order, which is the only reason moving it is safe.
     _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
+    _run(test_the_conjunction_guard_still_bites_a_held_pair_reading_true, "test_the_conjunction_guard_still_bites_a_held_pair_reading_true")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -23805,20 +23806,42 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
             if live.is_empty():
                 continue
             # the REGISTER path
+            # ⚠ EXACT here, unlike the maxima: `kerb_m_read` is the register's own
+            # one-decimal value, which survives the round-trip, and the texts
+            # require EQUALITY with the register rather than closeness to it.
             check(float(slot.get("kerb_m_read", -1.0)) == reg_kerb,
                     ("%s at %d: kerb_m_read publishes %s and the register reads %s. "
                             % [str(cn), cy, String.num(float(slot.get("kerb_m_read", -1.0)), 9),
                                String.num(reg_kerb, 9)])
                             + "Condition 2 holds only when they are EQUAL")
             # the LIVE and DECLARATION paths, exact doubles both
+            # ⚠⚠ A RELATIVE BOUND OF 1e-12, AND NOT EXACT EQUALITY. I staked
+            # "the exact double" and it is UNACHIEVABLE through Godot's JSON
+            # reader: the emitter writes the double, `JSON.stringify` emits a
+            # decimal, and `JSON.parse_string` reads it back -- and
+            # `tools/check_decimals.py`'s own header documents that Godot's
+            # decimal-to-double conversion is NOT correctly rounded, that the
+            # error is value-dependent, and that all three text-to-double paths
+            # fail identically. Gate 38 failed 24 of these with the two sides
+            # printing the same twelve digits.
+            #
+            # 1e-12 is derived, not chosen: one ulp at these magnitudes is
+            # 1.1e-16 relative, and a nine-place truncation -- the defect this
+            # comparison exists to catch, since 0.242423487 against
+            # 0.242423487421206 still looks right -- is 1.7e-09 relative. So the
+            # bound sits about 8,700x above a round-trip ulp and 1,700x below a
+            # truncation: four orders of separation either way.
             for fk: String in ["kerb_surface_max_m", "kerb_seam_max_m", "kerb_box_max_m"]:
-                check(float(slot.get(fk, -1.0)) == float(live.get(fk, -2.0)),
-                        ("%s at %d: %s publishes %s and the live derivation reads %s -- "
-                                % [str(cn), cy, fk,
-                                   String.num(float(slot.get(fk, -1.0)), 12),
-                                   String.num(float(live.get(fk, -2.0)), 12)])
-                                + "EXACT doubles, because a figure six digits short still "
-                                + "looks right")
+                var pv := float(slot.get(fk, -1.0))
+                var lv := float(live.get(fk, -2.0))
+                check(absf(pv - lv) <= 0.000000000001 * maxf(absf(lv), 0.000000001),
+                        ("%s at %d: %s publishes %s and the live derivation reads %s, a "
+                                % [str(cn), cy, fk, String.num(pv, 17), String.num(lv, 17)])
+                                + ("relative difference of %s against a bound of 1e-12 -- "
+                                        % String.num_scientific(absf(pv - lv)
+                                                / maxf(absf(lv), 1e-9)))
+                                + "wide enough for Godot's JSON round-trip and far too "
+                                + "tight for a figure six digits short")
             for nk: String in ["kerb_surface_n", "kerb_seam_n", "kerb_box_n"]:
                 check(int(slot.get(nk, -1)) == int(live.get(nk, -2)),
                         "%s at %d: %s publishes %d and the live derivation reads %d"
@@ -23838,11 +23861,13 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
                                 % [str(cn), cy, sk, int(pub_sm.get(sk, -1)),
                                    int(liv_sm.get(sk, -2))])
             for sk2: String in ["p10", "p50", "p90", "max_m"]:
-                check(float(pub_sm.get(sk2, -1.0)) == float(liv_sm.get(sk2, -2.0)),
-                        "%s at %d: seam_mismatch_m.%s publishes %s, derived %s"
-                                % [str(cn), cy, sk2,
-                                   String.num(float(pub_sm.get(sk2, -1.0)), 12),
-                                   String.num(float(liv_sm.get(sk2, -2.0)), 12)])
+                var pv2 := float(pub_sm.get(sk2, -1.0))
+                var lv2 := float(liv_sm.get(sk2, -2.0))
+                check(absf(pv2 - lv2) <= 0.000000000001 * maxf(absf(lv2), 0.000000001),
+                        ("%s at %d: seam_mismatch_m.%s publishes %s, derived %s -- relative "
+                                % [str(cn), cy, sk2, String.num(pv2, 17),
+                                   String.num(lv2, 17)])
+                                + "difference over the 1e-12 bound")
             # ⚠ `holds` IS RECOMPUTED HERE FROM THE PUBLISHED MAXIMA, not copied.
             # A published `holds: true` beside a maximum over the kerb is the one
             # thing this file must never carry.
@@ -23946,18 +23971,58 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
             check(bool(c1.get("holds")) == true,
                     "%s at %d: condition 1 does not hold in the published gate" % [name, y])
 
-            # ---- condition 2: HELD, and carrying NO value ----
+            # ---- condition 2: HELD OR MEASURED, and the rule is unchanged ----
+            # ⚠⚠ RE-POINTED, NOT WEAKENED. These guards asserted that EVERY slot
+            # is HELD and carries no value, which was right while §25 backlog 801
+            # was open. 801's register row is now STRUCK -- "RULED and closed @the
+            # issue-ga-condition2 merge" -- and the hold moved to §25 backlog 803,
+            # whose row reads "step D is completed by §25 backlog 810 ... and this
+            # row closes with 810". 810's acceptance is the eight fields on both
+            # ga-* dressings at 1890 and 2039, which are measured. So the guards
+            # were stale in their CITATION and in their STATE, and the rule they
+            # protect is untouched: NEVER a verdict where the slot is held, and
+            # never a published verdict that disagrees with its own figures.
+            #
+            # `status` present means HELD and its absence means measured, which is
+            # the file's own stated rule. Decision 2226 restated the field set.
             var c2: Dictionary = row.get("condition_2", {})
-            check(str(c2.get("status", "")) == "HELD",
-                    "%s at %d: condition 2's status reads %s and §25 backlog 801 is open"
-                            % [name, y, str(c2.get("status", ""))])
-            check(typeof(c2.get("holds")) == TYPE_NIL,
-                    "%s at %d: condition 2 publishes a verdict while it is HELD" % [name, y])
-            for f in ["kerb_max_outer_edge_m", "kerb_max_plinth_m", "kerb_m_read"]:
-                check(typeof(c2.get(f)) == TYPE_NIL,
-                        "%s at %d: condition 2 publishes `%s` while §25 backlog 801 is open "
-                                % [name, y, f] + "-- the slot is present and must carry no "
-                                + "value")
+            var c2_held := c2.has("status")
+            if c2_held:
+                check(str(c2.get("status", "")) == "HELD",
+                        ("%s at %d: condition 2 carries `status` %s -- the only value it "
+                                % [name, y, str(c2.get("status", ""))])
+                                + "may take is HELD, since its presence IS the hold")
+                check(typeof(c2.get("holds")) == TYPE_NIL,
+                        "%s at %d: condition 2 publishes a verdict while it is HELD"
+                                % [name, y])
+                # every declared field null, all eight of 2226's, not the two the
+                # pre-2226 shape had
+                for f in ["kerb_m_read", "kerb_surface_max_m", "kerb_surface_n",
+                        "kerb_seam_max_m", "kerb_seam_n", "kerb_box_max_m", "kerb_box_n",
+                        "seam_mismatch_m"]:
+                    check(typeof(c2.get(f)) == TYPE_NIL,
+                            ("%s at %d: condition 2 publishes `%s` while HELD on §25 "
+                                    % [name, y, f]) + "backlog 803 -- the slot is present "
+                                    + "and must carry no value")
+            else:
+                # MEASURED: the verdict must be the recomputation from its own
+                # three maxima against the kerb it publishes. Not the emitter's
+                # boolean taken on trust.
+                check(typeof(c2.get("holds")) == TYPE_BOOL,
+                        "%s at %d: condition 2 has no `status` and so is measured, but "
+                                % [name, y] + "publishes no `holds`")
+                var kr := float(c2.get("kerb_m_read", -1.0))
+                check(kr > 0.0,
+                        "%s at %d: condition 2 is measured and publishes no kerb_m_read"
+                                % [name, y])
+                var recomp := (float(c2.get("kerb_surface_max_m", 1e9)) <= kr
+                        and float(c2.get("kerb_seam_max_m", 1e9)) <= kr
+                        and float(c2.get("kerb_box_max_m", 1e9)) <= kr)
+                check(bool(c2.get("holds")) == recomp,
+                        ("%s at %d: condition 2 publishes holds=%s while its own three "
+                                % [name, y, str(c2.get("holds"))])
+                                + "maxima recompute to %s against its own kerb_m_read"
+                                        % str(recomp))
 
             # ---- condition 3, against the LIVE derivation and the reference ----
             var c3: Dictionary = row.get("condition_3", {})
@@ -23995,21 +24060,24 @@ func test_the_published_settlement_gate_matches_the_live_derivation() -> void:
 
             # ---- the conjunction ----
             var cj = row.get("conjunction")
-            check(cj != true,
-                    "%s at %d: THE PUBLISHED GATE READS `conjunction: true` WHILE CONDITION "
-                            % [name, y] + "2 IS HELD. That admits a walk on two conditions "
-                            + "out of three, and it is the most consequential thing this "
-                            + "file could get wrong")
-            if bool(c3.get("holds")) and bool(c1.get("holds")):
-                check(typeof(cj) == TYPE_NIL,
-                        "%s at %d: conditions 1 and 3 hold and 2 is HELD, so the conjunction "
-                                % [name, y] + "is NOT DETERMINABLE and must be null, not %s"
-                                % str(cj))
-            else:
-                check(cj == false,
-                        "%s at %d: a condition reads false, so the conjunction is "
-                                % [name, y] + "determinable as false whatever condition 2 "
-                                + "becomes, and reads %s" % str(cj))
+            # ⚠⚠ THE FULL FORCE OF THE OLD GUARD, ON EVERY HELD PAIR. A
+            # `conjunction: true` where condition 2 is HELD admits a walk on two
+            # conditions out of three, AND IT IS STILL THE MOST CONSEQUENTIAL THING
+            # THIS FILE COULD GET WRONG. The only thing that changed is that the
+            # hold is now per pair rather than universal: eight slots are held and
+            # this must never read true on any of them.
+            # ⚠⚠ ONE CHECK, THROUGH `_conjunction_violation`, SO ITS CONTROL
+            # EXERCISES THE GUARD'S OWN CODE and not a copy of its reasoning. A guard
+            # re-pointed without a control is a guard only argued to still bite; the
+            # control is test_the_conjunction_guard_still_bites_a_held_pair_reading_true.
+            var cv := _conjunction_violation(c2_held, cj, bool(c1.get("holds")),
+                    c2.get("holds"), bool(c3.get("holds")))
+            check(cv.is_empty(), "%s at %d: %s" % [name, y, cv])
+            # ⚠ THE FALSE ROWS KEEP THEIR OWN CHECKS. `_conjunction_violation`
+            # asserts that a false IS required here; these assert the published
+            # REASON carries its count and citations, which is a different claim and
+            # was nearly lost when the inline rule above was replaced by the call.
+            if not (bool(c3.get("holds")) and bool(c1.get("holds"))):
                 false_rows += 1
                 # ⚠ THE REASON MUST TRAVEL WITH THE FALSE. Without it a true
                 # negative on the record reads as this client's defect.
@@ -27629,6 +27697,93 @@ func _digest_drift(digests: Dictionary) -> PackedStringArray:
             drift.append("%s: declared %s, reads %s" % [p2, want,
                     got if not got.is_empty() else "(absent)"])
     return drift
+
+
+## THE CONTROL FOR THE RE-POINTED CONJUNCTION GUARD.
+##
+## ⚠⚠ A GUARD RE-POINTED WITHOUT A CONTROL IS A GUARD ONLY ARGUED TO STILL
+## BITE. The old guard asserted `conjunction != true` on EVERY pair, because every
+## condition-2 slot was held. The hold is now per pair -- eight held, four measured
+## -- so the guard had to be re-pointed, and the rule it protects is unchanged: a
+## true where condition 2 is HELD admits a walk on two conditions out of three.
+## This runs the guard's own function on the thing it must catch, rather than
+## trusting the re-pointing.
+##
+## ⚠ AND IT CHECKS THE CLEAN CASES TOO. A detector that refuses everything is no
+## better than one that refuses nothing, and the old guard's whole value was that
+## it fired on exactly one shape.
+func test_the_conjunction_guard_still_bites_a_held_pair_reading_true() -> void:
+    # ---- THE PLANTED CASE: held, and reading true ----
+    var bite := _conjunction_violation(true, true, true, null, true)
+    check(not bite.is_empty(),
+            "a HELD pair publishing `conjunction: true` was ADMITTED by the guard. That "
+                    + "is a walk on two conditions out of three, and the whole reason this "
+                    + "control exists")
+    check(bite.find("most consequential") >= 0,
+            ("the guard refused a held pair reading true but its reason reads \"%s\" -- it "
+                    % bite) + "must still say what is at stake, because the message is what "
+                    + "a reader of a red gate gets")
+    # ---- AND THE CLEAN CASES, so the guard is not simply refusing everything ----
+    check(_conjunction_violation(true, null, true, null, true).is_empty(),
+            "a HELD pair with conjunction null and conditions 1 and 3 holding was refused, "
+                    + "and that is the correct published state for eight of the twelve")
+    check(_conjunction_violation(false, true, true, true, true).is_empty(),
+            "a MEASURED pair with all three conditions holding and conjunction true was "
+                    + "refused, and that is exactly what the four filled pairs publish")
+    check(_conjunction_violation(true, false, false, null, true).is_empty(),
+            "a HELD pair reading false where condition 1 does not hold was refused -- false "
+                    + "conjoined with anything is false whatever condition 2 becomes")
+    # ---- AND THREE MORE SHAPES THAT MUST BE REFUSED ----
+    check(not _conjunction_violation(true, false, true, null, true).is_empty(),
+            "a HELD pair reading FALSE while conditions 1 and 3 both hold was admitted; "
+                    + "with condition 2 held the conjunction is not determinable and must "
+                    + "be null, not false")
+    check(not _conjunction_violation(false, true, true, false, true).is_empty(),
+            "a MEASURED pair publishing conjunction true while its own condition 2 does "
+                    + "NOT hold was admitted")
+    check(not _conjunction_violation(false, true, true, null, true).is_empty(),
+            "a pair with no `status` and no `holds` was admitted -- absence of `status` "
+                    + "means measured, and a measured slot must carry a verdict")
+
+
+## THE CONJUNCTION RULE, IN ONE PLACE. Returns "" when the published conjunction
+## is admissible, or the reason it is not.
+##
+## ⚠⚠ THE RULE IS UNCHANGED BY THE FLIP, AND THAT IS THE POINT. A
+## `conjunction: true` where condition 2 is HELD admits a walk on two conditions
+## out of three, AND IT IS STILL THE MOST CONSEQUENTIAL THING THIS FILE COULD GET
+## WRONG. What changed is only that the hold is now PER PAIR: eight slots held,
+## four measured, where before every slot was held on §25 backlog 801 -- whose
+## register row is now STRUCK ("RULED and closed @the issue-ga-condition2 merge"),
+## with the hold moved to 803, whose row reads "step D is completed by §25 backlog
+## 810 ... and this row closes with 810", and 810's acceptance is those four pairs.
+## I verified all three in the register rather than taking the citation.
+##
+## ⚠ IT LIVES HERE RATHER THAN INLINE so its CONTROL exercises this code and not
+## a second copy of the reasoning. Re-pointing a guard and then asserting it still
+## bites, without running it on the thing it must catch, is an argument and not a
+## check.
+func _conjunction_violation(c2_held: bool, cj, c1h: bool, c2h, c3h: bool) -> String:
+    if c2_held:
+        if cj == true:
+            return ("THE PUBLISHED GATE READS `conjunction: true` WHILE CONDITION 2 IS "
+                    + "HELD. That admits a walk on two conditions out of three, and it is "
+                    + "the most consequential thing this file could get wrong")
+        if c1h and c3h and typeof(cj) != TYPE_NIL:
+            return ("conditions 1 and 3 hold and 2 is HELD on §25 backlog 803, so the "
+                    + "conjunction is NOT DETERMINABLE and must be null, not %s" % str(cj))
+        if not (c1h and c3h) and cj != false:
+            return ("a condition reads false, so the conjunction is determinable as false "
+                    + "whatever condition 2 becomes, and reads %s" % str(cj))
+        return ""
+    if typeof(c2h) != TYPE_BOOL:
+        return "condition 2 has no `status`, so it is measured, but publishes no `holds`"
+    var want := (c1h and bool(c2h) and c3h)
+    if cj != want:
+        return ("the published conjunction is %s and the three conditions' own holds "
+                % str(cj)) + ("recompute to %s -- 1=%s 2=%s 3=%s"
+                        % [str(want), str(c1h), str(c2h), str(c3h)])
+    return ""
 
 
 ## sha256 of a file, prefixed as the declaration writes it. Empty when absent, so
