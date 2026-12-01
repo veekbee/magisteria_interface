@@ -26016,11 +26016,21 @@ func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
             var seed2 := int(man2.get("master_seed", 0))
             var starts2: Dictionary = man2.get("era_starts", {})
             if seed2 != 0 and not starts2.is_empty():
+                # ⚠ TWO NEW TERMS, TIMED SEPARATELY SO THE BUDGET SEES THEM rather
+                # than finding them inside this test's total. The massing build is
+                # new to THIS test (it already runs elsewhere in the suite) and
+                # `kerb_box` is new outright -- roughly 510,000 corner lookups at
+                # 2039, each a bucketed triangle scan, which was unmeasured before
+                # this run. Reported like the face witness and the narrowing check.
+                var t_mass := Time.get_ticks_usec()
                 var boxes := CityMassing.build(year, seed2, starts2, rows, frows, rrows,
                         centres, clip, cat2, contract, DemClip.Mode.BILINEAR,
                         surface, 0.0, 0.0)
+                var mass_s := float(Time.get_ticks_usec() - t_mass) / 1000000.0
                 if boxes.problems.is_empty():
+                    var t_kb := Time.get_ticks_usec()
                     var kb := CityMassing.kerb_box(boxes, cut)
+                    var kb_s := float(Time.get_ticks_usec() - t_kb) / 1000000.0
                     # EVERY base corner is in the domain by `build`'s own refusal,
                     # and the cut mesh COVERS the domain -- this test asserts that
                     # above -- so a corner the mesh misses is a finding about the
@@ -26053,6 +26063,8 @@ func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
                             + ("(%.1f%% of the cut maximum %.6f m); worst at %s"
                                     % [100.0 * float(kb["max_m"]) / maxf(cut.max_miss_m, 1e-12),
                                        cut.max_miss_m, str(kb["worst_at"])]))
+                    print("  2.7 %s %d: TIME massing build %.3f s, kerb_box %.3f s over %d corners"
+                            % [name, year, mass_s, kb_s, int(kb["n"])])
             print(("  item 2 %s %d: cut max %.6f m (kerb %.6f), CROSS-CHECKED against "
                     % [name, year, cut.max_miss_m, kerb_m])
                     + ("2.5's rule over %d triangles at %.6f m -- that count IS "
