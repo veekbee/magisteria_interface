@@ -2,9 +2,10 @@
   "_pyramid_field_111_will_stale_this": "`pyramid_field.gd` is in the closure ON PURPOSE. Its line 111 compares two narrowed absolute coordinates with `==` inside `height_at_world`, which is S0's entry, giving a flat spot of about an ulp around every pyramid node. Fixing it MUST stale this declaration, and whoever fixes it should expect the re-emit.",
   "_the_limit": "A digest asserts SELF-CONSISTENCY, never PROVENANCE. A file edited by hand to agree with itself would pass this gate. The defence is that the emitter refuses rather than defaults and that its wrapper refuses a dirty tree -- not that the gate can tell.",
   "_the_subject_is_the_built_cut_mesh": "The manager's construal, cited at 817 item (4) and recorded as theirs: heading 2's sentence opens with the triangles the client BUILDS, and the draws/collides clause elaborates which built sets are measured where both exist. Neither exists yet, and 813 draws the band from the arrays the gate measures -- so 813 inherits the obligation to draw exactly this mesh and collide with nothing else, or to re-measure.",
+  "_vertical_exaggeration_is": "1.0 because this band is measured from the DEM clip and the tile pyramid DIRECTLY, never through a view. `exaggeration` does not appear anywhere in src/dressing/, and the view's own factor applies to shading rather than to the space.",
   "_what": "§25 817: the band at ga-1503010406 2039, measured once and declared, because building it costs 362 s of the four years' 399 s.",
   "_worst_b_has_no_per_square_cut": "`band_worst_b` carries creased, obtuse, ang, kind and the lattice position, but `Built` exposes the cut only as histograms, so the worst reading's own cut is not here.",
-  "build_seconds": 502.594623,
+  "build_seconds": 506.551864,
   "city": "ga-1503010406",
   "contract": {
     "kerb_m": 0.3,
@@ -264,6 +265,7 @@
     "res://src/terrain/pyramid_field.gd": "sha256:1fe146c506f73b084ac607064c9e29f89abb7dccc4de1af347d777ae18a00c43",
     "res://src/terrain/tile_pyramid.gd": "sha256:38961c095f4298de2cfa7e21c1f39189d56452a8c1020f9f5ebfadb9c624b5c0"
   },
-  "measured_at_commit": "d75d2e5",
+  "measured_at_commit": "5b52f38",
+  "vertical_exaggeration": 1.0,
   "year": 2039
 }
