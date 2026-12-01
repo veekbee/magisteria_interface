@@ -416,6 +416,7 @@ func _initialize() -> void:
     _run(test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face, "test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face")
     _run(test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys, "test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys")
     _run(test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are, "test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are")
+    _run(test_g_at_a_point_is_the_built_meshs_height_and_not_h, "test_g_at_a_point_is_the_built_meshs_height_and_not_h")
     _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
@@ -25831,6 +25832,11 @@ func test_the_drawn_ground_misses_the_surface_by_the_two_triangle_miss() -> void
 ## prose has not landed. So the threshold is gone and the declaration's
 ## `kerb_surface_max_m` comes from 2.5's rule at every settlement-year.
 func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
+    # ⚠ THE CATALOGUE, so `kerb_box_max_m` can be measured on the SAME cut mesh
+    # this test already builds. 2.7's field is open air between a plinth's bottom
+    # and `G`, and `G` is this mesh -- so the boxes and the mesh have to be in one
+    # scope, and this is the only test that builds the cut mesh.
+    var cat2 := CatalogueContract.load_from()
     var cities := [
         ["ga-1503010406", "res://assets/dressing/ga-1503010406/", GROUND_RENDERS,
                 "res://assets/dressing_dem/city/",
@@ -25998,10 +26004,60 @@ func test_the_cut_ground_is_within_the_kerb_and_covers_the_domain() -> void:
                             + "number: the sub-quad miss IS the maximum on a sub-quad "
                             + "because `H` restricted to it is bilinear, and if that is "
                             + "wrong then every large year's figure is wrong too")
+            # ---- `kerb_box_max_m` / `kerb_box_n` BY 2.7's RULE, ON THIS MESH ----
+            # ⚠⚠ `G` IS THIS CUT MESH, NOT `H`. An implementation that read `H`
+            # would return EXACTLY 0, because the model puts the plinth's bottom
+            # at `H`; a mesh-based one returns the gap between them, bounded by
+            # the cut error. So the bound below is the stake, and the unit test
+            # `test_g_at_a_point_is_the_built_meshs_height_and_not_h` is what
+            # discriminates the two readings -- on a twisted quad where H - mesh
+            # is 7.5 m by two independent derivations.
+            var man2 := _doc_at(dress + "manifest.json")
+            var seed2 := int(man2.get("master_seed", 0))
+            var starts2: Dictionary = man2.get("era_starts", {})
+            if seed2 != 0 and not starts2.is_empty():
+                var boxes := CityMassing.build(year, seed2, starts2, rows, frows, rrows,
+                        centres, clip, cat2, contract, DemClip.Mode.BILINEAR,
+                        surface, 0.0, 0.0)
+                if boxes.problems.is_empty():
+                    var kb := CityMassing.kerb_box(boxes, cut)
+                    # EVERY base corner is in the domain by `build`'s own refusal,
+                    # and the cut mesh COVERS the domain -- this test asserts that
+                    # above -- so a corner the mesh misses is a finding about the
+                    # mesh, never a sound box.
+                    check(int(kb["refused"]) == 0,
+                            ("%s at %d: the cut mesh does not cover %d box corners that "
+                                    % [name, year, int(kb["refused"])])
+                                    + ("are inside the domain. First: %s"
+                                            % [str((kb["named"] as PackedStringArray)[0])
+                                               if (kb["named"] as PackedStringArray).size() > 0
+                                               else "(none named)"]))
+                    check(int(kb["n"]) == boxes.n_boxes() * 4,
+                            ("%s at %d: kerb_box_n is %d over %d boxes, and 2.7 counts "
+                                    % [name, year, int(kb["n"]), boxes.n_boxes()])
+                                    + "CORNERS -- four per box, so it must be %d"
+                                            % (boxes.n_boxes() * 4))
+                    check(float(kb["max_m"]) <= cut.max_miss_m + 0.000000001,
+                            ("%s at %d: kerb_box_max_m is %.9f m, ABOVE the cut maximum "
+                                    % [name, year, float(kb["max_m"])])
+                                    + ("%.9f m. The open air under a plinth is the gap "
+                                            % cut.max_miss_m)
+                                    + "between `H` at the corner and this mesh there, so it "
+                                    + "cannot exceed the mesh's own worst miss. Above it "
+                                    + "means the corner was located in the wrong triangle")
+                    check(float(kb["max_m"]) <= kerb_m,
+                            "%s at %d: kerb_box_max_m %.9f m is over ground.kerb_m %.6f m"
+                                    % [name, year, float(kb["max_m"]), kerb_m])
+                    print(("  2.7 %s %d: kerb_box_max_m %.9f m over kerb_box_n %d corners "
+                            % [name, year, float(kb["max_m"]), int(kb["n"])])
+                            + ("(%.1f%% of the cut maximum %.6f m); worst at %s"
+                                    % [100.0 * float(kb["max_m"]) / maxf(cut.max_miss_m, 1e-12),
+                                       cut.max_miss_m, str(kb["worst_at"])]))
             print(("  item 2 %s %d: cut max %.6f m (kerb %.6f), CROSS-CHECKED against "
                     % [name, year, cut.max_miss_m, kerb_m])
-                    + ("2.5's rule over %d triangles at %.6f m"
-                            % [n_tris, float(r["max_m"])]))
+                    + ("2.5's rule over %d triangles at %.6f m -- that count IS "
+                            % [n_tris, float(r["max_m"])])
+                    + "`kerb_surface_n`, the pieces examined")
             print(("     coverage: %d of %d cells, 2A %d == %d, and the cut matches the "
                     % [cut.n_cells_meshed, cut.n_cells_meeting_domain, cut.area2_sum,
                        cut.area2_expected])
@@ -26738,6 +26794,11 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                 % [wall, b.band_collar_s, b.band_delta_s, b.band_emit_s, b.band_measure_s])
         print("     817 band        + witness %.3f + guard %.3f   (both run in the gate too)"
                 % [b.band_faces_s, b.band_guard_s])
+        # ⚠ `kerb_seam_n` IS THE POINTS EXAMINED -- every point (a) and (b) read,
+        # not the vertices alone -- and `kerb_seam_max_m` is the larger of (a),
+        # (b) and the mesh-to-mesh gap. Named here because the field had no name
+        # anywhere in the tree and a count of 0 is a refusal under decision 1040.
+        print("     817 band   kerb_seam_n %d points examined" % b.n_band_points)
         print("     817 band   (a) vertex %.9f m over %d; (b) midpoint %.6f m, centroid %.6f m"
                 % [b.band_max_vertex, int(b.n_band_points["vertex"]), b.band_max_midpoint,
                    b.band_max_centroid])
@@ -27211,6 +27272,112 @@ func _fan_degenerate(ring: Array, apex: int) -> int:
         if (q2.x - q0.x) * (q1.y - q0.y) - (q1.x - q0.x) * (q2.y - q0.y) == 0:
             zero += 1
     return zero
+
+
+## `G` AT A POINT IS THE BUILT MESH'S HEIGHT, AND IT IS NOT `H`.
+##
+## ⚠⚠ THIS IS THE DISTINCTION `kerb_box_max_m` RESTS ON, and I construed it
+## wrongly twice before the text settled it: heading 2 defines the ground geometry
+## as the triangles the client builds and says `G` is the height of THAT geometry
+## at a point. So `G` is the mesh, interpolated; `H` is the analytic surface the
+## mesh approximates; and they differ by up to the cut error.
+##
+## The case is chosen so the difference is a figure this repo already derives by
+## another route. On a quad cut 1 x 1, the two-triangle miss is
+## `|z00 + z11 - z10 - z01| / 4`. With corner heights 0, 10, 20, 0 the twist is
+## -30, so that miss is 7.5 m -- and at the cell's centre `H` reads the mean of
+## the four corners, 7.5, while the mesh's main diagonal runs between the two
+## ZERO corners and reads 0. **H - mesh = 7.5 m exactly, by two independent
+## derivations.** Nothing here touches a city.
+func test_g_at_a_point_is_the_built_meshs_height_and_not_h() -> void:
+    var S := CityGround.SUB
+    var g := CityGround.Built.new()
+    # one cell's quad: (0,0) (1,0) (1,1) (0,1) in lat, heights 0, 10, 20, 0
+    g.lat_u = PackedInt64Array([0, S, S, 0])
+    g.lat_v = PackedInt64Array([0, 0, S, S])
+    g.heights = PackedFloat64Array([0.0, 10.0, 0.0, 20.0])
+    # the MAIN diagonal, so the shared edge runs between the two zero corners
+    g.indices = PackedInt32Array([0, 1, 2, 0, 2, 3])
+    g.band_index_start = 6
+    var by_cell := CityGround.domain_tris_by_cell(g)
+    check(by_cell.size() >= 1,
+            "the domain triangles bucketed to no cell, so every lookup below would read NAN")
+    # ---- the corners come back EXACTLY, which is what a barycentric read must do
+    var corners := [[0, 0, 0.0], [S, 0, 10.0], [S, S, 0.0], [0, S, 20.0]]
+    for c: Array in corners:
+        var got := CityGround.mesh_height_at_lat(g, by_cell,
+                int(c[0]) * CityGround.MUL, int(c[1]) * CityGround.MUL)
+        check(absf(got - float(c[2])) < 0.000000001,
+                "the mesh height at the corner (%d, %d) read %s, not %s"
+                        % [int(c[0]), int(c[1]), String.num(got, 9), String.num(float(c[2]), 9)])
+    # ---- THE CENTRE: the mesh reads 0 and H reads 7.5 ----
+    var mesh_mid := CityGround.mesh_height_at_lat(g, by_cell,
+            (S / 2) * CityGround.MUL, (S / 2) * CityGround.MUL)
+    check(absf(mesh_mid - 0.0) < 0.000000001,
+            ("the mesh at the cell centre read %s, not 0. The main diagonal runs between "
+                    % String.num(mesh_mid, 9)) + "the two zero corners, so 0 is the only "
+                    + "answer the BUILT geometry can give")
+    var h_mid := (0.0 + 10.0 + 0.0 + 20.0) / 4.0
+    var miss := absf(0.0 + 0.0 - 10.0 - 20.0) / 4.0
+    check(absf((h_mid - mesh_mid) - miss) < 0.000000001,
+            ("H - mesh at the centre is %s, against the two-triangle miss %s derived the "
+                    % [String.num(h_mid - mesh_mid, 9), String.num(miss, 9)])
+                    + "other way. These must agree: if they do not, one of the two "
+                    + "derivations is wrong and `kerb_box_max_m` rests on both")
+    check(absf(h_mid - mesh_mid - 7.5) < 0.000000001,
+            "H - mesh at the centre is not 7.5 m but %s" % String.num(h_mid - mesh_mid, 9))
+    # ---- OUTSIDE the mesh is NAN, which a caller must refuse and not read as 0
+    check(is_nan(CityGround.mesh_height_at_lat(g, by_cell, -1, -1)),
+            ("a point outside every triangle must read NAN, so a caller refuses the "
+                    + "corner by name. A 0 there would be a floating building reported as "
+                    + "a sound one"))
+    # ---- THE TWO CONTROLS FOR `kerb_box_max_m`, ON THIS SAME SYNTHETIC QUAD ----
+    # ⚠⚠ CONTROL 1: THE READING COMES FROM THE MESH, NOT FROM `H`. A box corner is
+    # placed at the cell midpoint, where the model puts the plinth's bottom at
+    # `H` = 7.5 m and the mesh reads 0. An implementation that read `H` on both
+    # sides would return EXACTLY 0 here; this one must return 7.5 to the digit.
+    # That is the discriminator the production stake cannot provide, because
+    # there the two readings differ only by the cut error.
+    var mid := CityMassing.Built.new()
+    mid.base_h = PackedFloat64Array([7.5])
+    mid.keys = PackedStringArray(["synthetic"])
+    # all four corners at the midpoint, so the maximum is unambiguous
+    mid.corner_h = PackedFloat64Array([7.5, 7.5, 7.5, 7.5])
+    var m5 := (S / 2) * CityGround.MUL
+    mid.corner_lu5 = PackedInt64Array([m5, m5, m5, m5])
+    mid.corner_lv5 = PackedInt64Array([m5, m5, m5, m5])
+    var kb_mid := CityMassing.kerb_box(mid, g)
+    check(int(kb_mid["refused"]) == 0,
+            "the midpoint corner was refused, so the control measured nothing")
+    check(absf(float(kb_mid["max_m"]) - 7.5) < 0.000000001,
+            ("kerb_box read %s at the cell midpoint, not 7.5 m. A reading of 0 means it "
+                    % String.num(float(kb_mid["max_m"]), 9))
+                    + "took `G` to be `H` -- which is the construal I got wrong twice and "
+                    + "which this control exists to catch")
+    check(int(kb_mid["n"]) == 4,
+            "kerb_box_n read %d for ONE box, and 2.7 counts corners: four"
+                    % int(kb_mid["n"]))
+    # ⚠ CONTROL 2: A PLANTED FLOATING BOX. Its corners sit on the quad's own
+    # corners, where the mesh IS `H`, so a sound box reads 0 -- and lifting one
+    # corner's plinth bottom by 2 m must surface as exactly 2 m.
+    var fl := CityMassing.Built.new()
+    fl.base_h = PackedFloat64Array([0.0])
+    fl.keys = PackedStringArray(["planted"])
+    fl.corner_h = PackedFloat64Array([0.0, 10.0, 0.0, 20.0])
+    fl.corner_lu5 = PackedInt64Array([0, S * CityGround.MUL, S * CityGround.MUL, 0])
+    fl.corner_lv5 = PackedInt64Array([0, 0, S * CityGround.MUL, S * CityGround.MUL])
+    var kb_sound := CityMassing.kerb_box(fl, g)
+    check(absf(float(kb_sound["max_m"])) < 0.000000001,
+            ("a box whose corners sit ON the mesh's own vertices must read 0, not %s. "
+                    % String.num(float(kb_sound["max_m"]), 9))
+                    + "Without this the planted case below proves nothing")
+    fl.corner_h = PackedFloat64Array([0.0, 12.0, 0.0, 20.0])   # the +u corner lifted 2 m
+    var kb_float := CityMassing.kerb_box(fl, g)
+    check(absf(float(kb_float["max_m"]) - 2.0) < 0.000000001,
+            ("a planted FLOATING box, its plinth stopping 2 m short at one corner, read "
+                    + "%s instead of 2 m. 2.7's failure mode is a floating building, and a "
+                            % String.num(float(kb_float["max_m"]), 9))
+                    + "detector that cannot see one is not a detector")
 
 
 ## `_crease_crossing`: THE CROSSING'S OWN `s`, NOT THE ENDPOINTS'.

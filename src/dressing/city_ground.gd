@@ -2195,6 +2195,107 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int,
 
 
 ## A collar square's membership: outside the domain, and within the taper.
+## `G` AT A POINT: THE HEIGHT OF THE GEOMETRY THE CLIENT BUILDS.
+##
+## ⚠⚠ NOT `H`, AND THE DIFFERENCE IS THE WHOLE OF `kerb_box_max_m`. Heading 2's
+## own definition is that the ground geometry is the triangles the client builds,
+## and "`G` is the height of that geometry at a point" -- so `G` at a box's base
+## corner is THIS MESH's height there, interpolated in the triangle containing it,
+## and not the analytic `H` the mesh approximates. The two differ by up to the cut
+## error. 2.7's clause about `G* = H` inside the domain says which SPECIFIED
+## ground governs, so no `S` is needed; it does not replace the built geometry's
+## height with `H`. I construed it the other way twice and was wrong both times.
+##
+## EXACT POINT LOCATION, float64 INTERPOLATION. The triangle is found with integer
+## predicates on `lat_u`/`lat_v`, so containment is decided and never estimated,
+## and the height comes from `heights`, which is float64 before any narrowing.
+## `vertices` is a `PackedVector3Array` -- 32-bit components -- and is NOT read
+## here; gate 30 is why.
+##
+## ⚠⚠ THE QUERY POINT IS IN FIFTHS OF A SUB UNIT, and that is not fussiness.
+## `SUB / tile_m` is 50.4, so a box corner at an integer metre offset lands at a
+## FRACTIONAL lat -- `gi * SUB + metres * 50.4 - SUB / 2` -- and an integer
+## predicate on `lat` could not take it. One metre is exactly 252 fifths, so this
+## scale makes every box corner integral while the mesh's own vertices, already
+## integers, stay integral at `5 * lat`. The alternative was float predicates,
+## which would have been the one place in this file that estimates containment
+## instead of deciding it.
+##
+## Differences stay inside one cell, so `area2` products are at most about
+## 6.4e8 and nothing overflows.
+##
+## Returns NAN when no triangle contains the point, which a caller must treat as
+## a refusal naming the corner rather than as a zero.
+const MUL := 5                    ## fifths of a sub unit; see above
+static func mesh_height_at_lat(out: Built, by_cell: Dictionary, lu5: int, lv5: int) -> float:
+    var key := Vector2i(SeamBlend._floor_div(lu5, SUB * MUL),
+            SeamBlend._floor_div(lv5, SUB * MUL))
+    if not by_cell.has(key):
+        return NAN
+    var tris: PackedInt32Array = by_cell[key]
+    for t: int in tris:
+        var ia := int(out.indices[t])
+        var ib := int(out.indices[t + 1])
+        var ic := int(out.indices[t + 2])
+        var au := int(out.lat_u[ia]) * MUL
+        var av := int(out.lat_v[ia]) * MUL
+        var bu := int(out.lat_u[ib]) * MUL
+        var bv := int(out.lat_v[ib]) * MUL
+        var cu := int(out.lat_u[ic]) * MUL
+        var cv := int(out.lat_v[ic]) * MUL
+        var tot := _area2_signed(au, av, bu, bv, cu, cv)
+        if tot == 0:
+            continue
+        var wa := _area2_signed(lu5, lv5, bu, bv, cu, cv)
+        var wb := _area2_signed(au, av, lu5, lv5, cu, cv)
+        var wc := _area2_signed(au, av, bu, bv, lu5, lv5)
+        # same sign as the whole, or on an edge. A point on a shared edge is found
+        # in whichever triangle is scanned first, and both give the same height
+        # because the edge's endpoints are shared -- the T-junction work is what
+        # makes that true.
+        if tot > 0:
+            if wa < 0 or wb < 0 or wc < 0:
+                continue
+        else:
+            if wa > 0 or wb > 0 or wc > 0:
+                continue
+        return (float(wa) * float(out.heights[ia]) + float(wb) * float(out.heights[ib])
+                + float(wc) * float(out.heights[ic])) / float(tot)
+    return NAN
+
+
+## The DOMAIN's triangles bucketed by cell, built once so `mesh_height_at_lat` is
+## not a scan of the whole mesh per point.
+##
+## ⚠ THE DOMAIN ONLY, deliberately: `band_index_start` is where the band begins,
+## and a box's base corner is inside the domain by `CityMassing`'s own refusal, so
+## a band triangle can never be the one containing it. Including them would let a
+## corner on the domain's edge find a band triangle and read the blend instead of
+## the ground.
+##
+## A triangle is filed under every cell its three vertices touch, which is one
+## cell for an interior triangle and at most a few on a boundary.
+static func domain_tris_by_cell(out: Built) -> Dictionary:
+    var by_cell := {}
+    var t := 0
+    while t + 2 < out.band_index_start:
+        var seen := {}
+        for k: int in 3:
+            var vi := int(out.indices[t + k])
+            var key := Vector2i(SeamBlend._floor_div(int(out.lat_u[vi]), SUB),
+                    SeamBlend._floor_div(int(out.lat_v[vi]), SUB))
+            if seen.has(key):
+                continue
+            seen[key] = true
+            if not by_cell.has(key):
+                by_cell[key] = PackedInt32Array()
+            var arr: PackedInt32Array = by_cell[key]
+            arr.append(t)
+            by_cell[key] = arr
+        t += 3
+    return by_cell
+
+
 ## The tile a collar square lies in. A square never straddles a tile boundary,
 ## because `wu` divides the cell and the boundaries are at half-integers.
 static func _square_tile(sq: Vector2i, wu: int) -> Vector2i:

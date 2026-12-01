@@ -83,6 +83,18 @@ class Built extends RefCounted:
     var top_h: PackedFloat64Array = PackedFloat64Array()       ## base + the box's own height
     var spread: PackedFloat64Array = PackedFloat64Array()      ## max - min of the four corners
     var min_plinth: PackedFloat64Array = PackedFloat64Array()  ## the smallest of the four
+    ## ⚠⚠ THE FOUR BASE CORNERS, KEPT SO `kerb_box_max_m` CAN BE MEASURED.
+    ## The build samples `H` at each corner and used to keep only the min and the
+    ## max, which is enough for the base and the spread and NOT enough for 2.7:
+    ## that field is the open air between the plinth's bottom at a corner and `G`
+    ## there, and `G` is the BUILT MESH's height, not `H`. So the per-corner `H`
+    ## the model puts the plinth's bottom at is kept, with the corner's lattice
+    ## position in FIFTHS of a sub unit -- `SUB / tile_m` is 50.4, so an integer
+    ## metre offset is not an integer lat, and one metre is exactly 252 fifths.
+    ## Four entries per box, in the build's own corner order.
+    var corner_h: PackedFloat64Array = PackedFloat64Array()
+    var corner_lu5: PackedInt64Array = PackedInt64Array()
+    var corner_lv5: PackedInt64Array = PackedInt64Array()
     var box_xz: PackedFloat64Array = PackedFloat64Array()      ## x0,z0,x1,z1 LOCAL, four per box
     var keys: PackedStringArray = PackedStringArray()          ## the tile each box sits on
     var n_refused_nan := 0        ## a corner with no surface height
@@ -163,6 +175,15 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
     # TWO PASSES, as `plinth_spreads` and `derive()` both do: a tile's lots
     # depend on its neighbours, so lots built with no neighbours are a DIFFERENT
     # SET OF BOXES rather than a rougher one.
+    # ⚠ `SUB * MUL / tile_m` MUST BE EXACT, or a corner's lattice position would
+    # be rounded and `kerb_box_max_m` would measure a point the box is not at.
+    # 25200 / 100 = 252 at this contract. CHECKED, because the alternative is a
+    # silent shift of every corner by up to half a fifth.
+    if (CityGround.SUB * CityGround.MUL) % tile_m != 0:
+        push_error(("the sub lattice %d at x%d does not divide the tile %d m, so a box "
+                % [CityGround.SUB, CityGround.MUL, tile_m])
+                + "corner has no exact lattice position and kerb_box_max_m is refused")
+        return out
     var states := {}
     var order: Array = []
     for k in folded:
@@ -216,6 +237,11 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
             var hi := -INF
             var nan_corner := false
             var off_domain := false
+            # per-box, so a refused box contributes nothing: the arrays are
+            # appended only once the box is accepted, below.
+            var c_h := PackedFloat64Array()
+            var c_lu5 := PackedInt64Array()
+            var c_lv5 := PackedInt64Array()
             for corner in [[0, 1], [2, 1], [0, 3], [2, 3]]:
                 var ca: Array = corner
                 var cx := ox + float(int(box[int(ca[0])]))
@@ -252,6 +278,13 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
                     break
                 lo = minf(lo, zz)
                 hi = maxf(hi, zz)
+                c_h.append(zz)
+                c_lu5.append(gi.x * CityGround.SUB * CityGround.MUL
+                        + int(box[int(ca[0])]) * (CityGround.SUB * CityGround.MUL / tile_m)
+                        - CityGround.SUB * CityGround.MUL / 2)
+                c_lv5.append(gi.y * CityGround.SUB * CityGround.MUL
+                        + int(box[int(ca[1])]) * (CityGround.SUB * CityGround.MUL / tile_m)
+                        - CityGround.SUB * CityGround.MUL / 2)
             if off_domain:
                 # ⚠⚠ NOT DRAWN, AND SPECIFICALLY NOT DRAWN AGAINST `H` EITHER.
                 # Where a corner is outside the domain the ground is `G*`, and
@@ -274,6 +307,9 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
             out.top_h.append(base + h)
             out.spread.append(hi - lo)
             out.min_plinth.append(base - hi)   # zero at the highest corner, by construction
+            out.corner_h.append_array(c_h)
+            out.corner_lu5.append_array(c_lu5)
+            out.corner_lv5.append_array(c_lv5)
             out.box_xz.append_array([
                 ox + float(int(box[0])) - origin_x, oy + float(int(box[1])) - origin_y,
                 ox + float(int(box[2])) - origin_x, oy + float(int(box[3])) - origin_y])
@@ -282,6 +318,61 @@ static func build(year: int, seed: int, era_starts: Dictionary, rows: Array,
             if not on_fabric:
                 out.n_boxes_on_feature_only_tiles += 1
     return out
+
+
+## `kerb_box_max_m` AND `kerb_box_n` BY HEADING 2.7's RULE.
+##
+## Over the four base corners of every standing or roofless box, the largest
+## `max(0, plinth's lowest point at the corner - G at the corner)`, with
+## `kerb_box_n` THE NUMBER OF CORNERS -- four per box, not the box count.
+##
+## ⚠⚠ `G` IS THE BUILT MESH, NOT `H`, AND I HAD THIS WRONG TWICE. Heading 2
+## defines the ground geometry as the triangles the client builds and says `G` is
+## the height of THAT geometry at a point; 2.7's clause about `G* = H` inside the
+## domain says which SPECIFIED ground governs, so no `S` is needed, and does not
+## replace the built geometry's height with `H`. The plinth's bottom is where this
+## client's model puts it, which is `H` at the corner. So the reading is
+## `max(0, H(corner) - mesh(corner))`, bounded by the cut error and therefore
+## expected UNDER the kerb rather than at zero -- design's table predicts 0 and
+## will read wrong by up to that error, which goes to design as information.
+##
+## ⚠ WHAT THIS MEASURES AND WHAT 813 OWES. The declaration is of the model as
+## BUILT today. If 813 draws each plinth's bottom down to the mesh, or below it,
+## at every corner, the drawn open air is 0 -- but that is 813's to do or to
+## re-measure, exactly as the ground is. What is declared is what is built.
+##
+## A corner the mesh does not cover is REFUSED AND NAMED, never read as zero: the
+## cut mesh covers the domain and every base corner is in the domain, so a miss
+## is a finding about the mesh and not a sound box.
+static func kerb_box(built: Built, ground: CityGround.Built) -> Dictionary:
+    var by_cell := CityGround.domain_tris_by_cell(ground)
+    var worst := 0.0
+    var n := 0
+    var refused := 0
+    var named := PackedStringArray()
+    var worst_at := ""
+    for i: int in built.n_boxes():
+        for c: int in 4:
+            var k := i * 4 + c
+            if k >= built.corner_h.size():
+                break
+            var g := CityGround.mesh_height_at_lat(ground, by_cell,
+                    int(built.corner_lu5[k]), int(built.corner_lv5[k]))
+            if is_nan(g):
+                refused += 1
+                if named.size() < 20:
+                    named.append("box %d corner %d at lat5 (%d, %d) on tile %s"
+                            % [i, c, int(built.corner_lu5[k]), int(built.corner_lv5[k]),
+                               built.keys[i] if i < built.keys.size() else "?"])
+                continue
+            n += 1
+            var air := maxf(0.0, float(built.corner_h[k]) - g)
+            if air > worst:
+                worst = air
+                worst_at = "box %d corner %d on tile %s" % [i, c,
+                        built.keys[i] if i < built.keys.size() else "?"]
+    return {"max_m": worst, "n": n, "refused": refused, "named": named,
+            "worst_at": worst_at}
 
 
 ## The predicted frame cost from the committed fit, REPORTED and never asserted
