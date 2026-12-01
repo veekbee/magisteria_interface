@@ -26704,9 +26704,12 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     # never built until now. ⚠ Reported, NOT asserted: §5 says a measured zero
     # over a real population is the legal shape and an asserted one is not -- so
     # cell-line-crossed is counted even though the argument says it must be 0.
-    print("     817 band   §5: crease-crossed AT LEAST %d, obtuse %d, cell-line %d of %d tri"
+    print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
             % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
                (b.indices.size() - b.band_index_start) / 3])
+    print("     817 band   tile-seam %d -- a SUPERSET and NOT creases: the nearest tile"
+            % b.n_tri_tile_seam)
+    print("     817 band     changes along a straight run too, where `s` is smooth")
     if b.n_face_mismatch > 0:
         print("     817 band   first face mismatch: %s" % str(b.face_mismatch_named[0]))
     # ---- CHECK 2 ON REAL DATA: no hanging vertex on any shared face ----

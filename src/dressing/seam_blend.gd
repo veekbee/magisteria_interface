@@ -225,7 +225,7 @@ static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
             elif absf(d - best) <= tie_eps and key < best_tile:
                 best_tile = key
     if not found:
-        return {"d": INF, "tile": Vector2i(0, 0), "ties": 0}
+        return {"d": INF, "tile": Vector2i(0, 0), "ties": 0, "np": Vector2.ZERO}
     var ties := 0
     for gx in range(cx - reach, cx + reach + 1):
         for gy in range(cy - reach, cy + reach + 1):
@@ -238,7 +238,14 @@ static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
             var ey := maxf(maxf(y1 - py, 0.0), py - (y1 + t))
             if absf(sqrt(ex * ex + ey * ey) - best) <= tie_eps:
                 ties += 1
-    return {"d": best, "tile": best_tile, "ties": ties}
+    # THE NEAREST POINT on the best tile: the query point clamped to that tile's
+    # box. Needed because the DIRECTION to it is what says whether `s` is creased,
+    # and the tile's identity does not. See `_band_measure`'s crease test.
+    var bx := origin_x + float(best_tile.x) * t
+    var by := origin_y + float(best_tile.y) * t
+    var npx := clampf(px, bx, bx + t)
+    var npy := clampf(py, by, by + t)
+    return {"d": best, "tile": best_tile, "ties": ties, "np": Vector2(npx, npy)}
 
 
 ## THE SEAM'S ON-EDGE SAMPLE POINTS. The outward half is retired: see the class

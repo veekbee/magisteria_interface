@@ -206,14 +206,37 @@ class Built extends RefCounted:
     ## Every triangle a crease crosses or that has an obtuse angle is evaluated at
     ## (b) directly rather than covered by decision 2241's bound.
     ##
-    ## ⚠ CREASE-CROSSED IS A LOWER BOUND, AND IS LABELLED ONE. `s` is the distance
-    ## to the nearest tile, so `G*₀` is creased exactly where THE NEAREST TILE
-    ## CHANGES -- no bisector geometry is reconstructed. The test is that the three
-    ## vertices do not share one nearest tile. A crease that dips into a triangle
-    ## without separating its vertices is NOT counted, so the true population is
-    ## at least this. Saying "at least" is the honest form; calling it the count
-    ## would be a figure that cannot be wrong.
-    var n_tri_crease_crossed := 0     ## AT LEAST this many: vertices disagree on the nearest tile
+    ## ⚠⚠ "THE NEAREST TILE CHANGES" IS NOT "`G*₀` IS CREASED", AND I HAD IT WRONG.
+    ## ALONG A STRAIGHT RUN two adjacent edge tiles TIE on the perpendicular line
+    ## between them, and the nearest tile changes across it -- while `s` has ONE
+    ## gradient, the edge normal, on both sides. Checked: at tiles (0,0) and (1,0)
+    ## with the band below, points at x = 95, 100 and 105 all give a gradient
+    ## direction of (0, -1) while the nearest tile goes A, tie, B. SMOOTH, NO
+    ## CREASE. A tile-change test flags every triangle straddling a tile seam on a
+    ## straight run, which is most of the band's length, and would discriminate
+    ## nothing. That count is kept as `n_tri_tile_seam` and labelled what it is.
+    ##
+    ## THE CREASE IS WHERE THE NEAREST BOUNDARY FEATURE SWITCHES BETWEEN TWO
+    ## NON-PARALLEL EDGES -- a concave corner's bisector. So the test is on the
+    ## DIRECTION of `∇s`, the unit vector from each vertex's NEAREST POINT: equal
+    ## along a straight run, turned by the corner's 90 degrees across a concave
+    ## bisector.
+    ##
+    ## ⚠ AND THE DIRECTION TEST ALONE IS NOT ENOUGH EITHER. Outside a CONVEX
+    ## corner every nearby point's nearest point is THE SAME CORNER, so the field
+    ## is the distance to a POINT -- smooth, C¹, not creased -- yet the directions
+    ## are radial and differ. Checked: at (-5,-5) and (-5,-8) outside one tile,
+    ## both nearest points are (0,0) while the directions differ by 20 degrees. So
+    ## a crease also requires THE NEAREST POINTS THEMSELVES TO DIFFER. Two
+    ## conditions: the directions disagree beyond a threshold AND the nearest
+    ## points are not the same point.
+    ##
+    ## ⚠ STILL A LOWER BOUND, for the one case that remains: a crease dipping into
+    ## a triangle without separating its vertices is not counted. "At least" is
+    ## the honest form; calling it the count would be a figure that cannot be
+    ## wrong.
+    var n_tri_crease_crossed := 0     ## AT LEAST this many, by the gradient-direction test
+    var n_tri_tile_seam := 0          ## a SUPERSET: the nearest TILE changes. Not creases.
     var n_tri_obtuse := 0             ## an angle above 90 degrees, from the integer lattice
     var n_tri_cell_line_crossed := 0  ## straddles an integer cell line: §5 argues ZERO
 
@@ -1340,7 +1363,7 @@ static func _cell_of(lat: int) -> int:
 ## is asserted on this, and it exists to LOCATE a kerb failure rather than to
 ## detect one.
 static func _note_b(out: Built, d: float, kind: String, at: int, lu: int, lv: int,
-        creased: bool, obtuse: bool) -> void:
+        creased: bool, obtuse: bool, ang: float) -> void:
     if out.band_worst_b.size() >= 20:
         var smallest := 0
         for i: int in out.band_worst_b.size():
@@ -1351,7 +1374,7 @@ static func _note_b(out: Built, d: float, kind: String, at: int, lu: int, lv: in
             return
         out.band_worst_b.remove_at(smallest)
     out.band_worst_b.append({"d": d, "kind": kind, "at": at, "lu": lu, "lv": lv,
-            "creased": creased, "obtuse": obtuse})
+            "creased": creased, "obtuse": obtuse, "ang": ang})
 
 
 ## One world position from an exact integer lattice coordinate. The band's own
@@ -1416,6 +1439,8 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
     # crease test then costs three dictionary lookups a triangle instead of three
     # scans. Vertices are shared, so this is the cheapest place to pay for it.
     var near_t := {}
+    var near_dir := {}
+    var near_pt := {}
     var seen_v := {}
     for i: int in range(out.band_index_start, out.indices.size()):
         var vi := int(out.indices[i])
@@ -1425,6 +1450,12 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         var vw := _lattice_world(int(out.lat_u[vi]), int(out.lat_v[vi]), ox, oy, tile_m)
         var nr := SeamBlend.nearest_of(vw.x, vw.y, ox, oy, tile_m, idx, 2)
         near_t[vi] = nr["tile"]
+        var npv: Vector2 = nr["np"]
+        near_pt[vi] = npv
+        var off := vw - npv
+        # at `s = 0` the vertex IS its nearest point and the direction is
+        # undefined; ZERO marks that and the test skips such a vertex.
+        near_dir[vi] = off.normalized() if off.length() > 1e-9 else Vector2.ZERO
         var da := absf(float(out.vertices[vi].y) - float(out.heights[vi]))
         n_v += 1
         if da > out.band_max_vertex:
@@ -1449,10 +1480,33 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         var lus := [int(out.lat_u[ia]), int(out.lat_u[ib]), int(out.lat_u[ic])]
         var lvs := [int(out.lat_v[ia]), int(out.lat_v[ib]), int(out.lat_v[ic])]
         # 1. crease-crossed: the nearest tile is not the same at all three vertices
-        var creased := false
+        # the SUPERSET first, kept apart and labelled: the nearest tile changing
         if near_t.has(ia) and near_t.has(ib) and near_t.has(ic):
             var ta: Vector2i = near_t[ia]
-            creased = (near_t[ib] as Vector2i) != ta or (near_t[ic] as Vector2i) != ta
+            if (near_t[ib] as Vector2i) != ta or (near_t[ic] as Vector2i) != ta:
+                out.n_tri_tile_seam += 1
+        # and the CREASE: directions disagreeing beyond 30 degrees AND the nearest
+        # points differing. A concave corner turns the direction by 90; a straight
+        # run turns it by 0; a convex corner turns it without moving the point.
+        var creased := false
+        var worst_ang := 0.0
+        var tri_i := [ia, ib, ic]
+        for k: int in 3:
+            for k2: int in range(k + 1, 3):
+                var va := int(tri_i[k])
+                var vb2 := int(tri_i[k2])
+                if not near_dir.has(va) or not near_dir.has(vb2):
+                    continue
+                var da: Vector2 = near_dir[va]
+                var db2: Vector2 = near_dir[vb2]
+                if da == Vector2.ZERO or db2 == Vector2.ZERO:
+                    continue
+                var ang := rad_to_deg(absf(da.angle_to(db2)))
+                if ang > worst_ang:
+                    worst_ang = ang
+                if ang > 30.0 and (near_pt[va] as Vector2).distance_to(
+                        near_pt[vb2] as Vector2) > 1e-6:
+                    creased = true
         if creased:
             out.n_tri_crease_crossed += 1
         # 2. obtuse: at each vertex, the dot of the two edge vectors. Negative is
@@ -1492,7 +1546,7 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                 continue
             var d := absf((float(hs[e]) + float(hs[j])) * 0.5 - g)
             n_m += 1
-            _note_b(out, d, "midpoint %d" % e, at, lus[0], lvs[0], creased, obt)
+            _note_b(out, d, "midpoint %d" % e, at, lus[0], lvs[0], creased, obt, worst_ang)
             if d > out.band_max_midpoint:
                 out.band_max_midpoint = d
             if d > worst:
@@ -1506,7 +1560,7 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         else:
             var dc := absf((float(hs[0]) + float(hs[1]) + float(hs[2])) / 3.0 - gc)
             n_c += 1
-            _note_b(out, dc, "centroid", at, lus[0], lvs[0], creased, obt)
+            _note_b(out, dc, "centroid", at, lus[0], lvs[0], creased, obt, worst_ang)
             if dc > out.band_max_centroid:
                 out.band_max_centroid = dc
             if dc > worst:
