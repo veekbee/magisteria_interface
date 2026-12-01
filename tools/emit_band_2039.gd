@@ -275,8 +275,20 @@ func _init() -> void:
     print("  (a) %.9f  (b) mid %.9f  cen %.9f   against kerb %.6f"
             % [b.band_max_vertex, b.band_max_midpoint, b.band_max_centroid, kerb_m])
     print("  worst at: %s" % b.band_max_at)
+    # ⚠⚠ SORTED BEFORE SHOWING, because `band_worst_b` holds the twenty
+    # largest IN ARBITRARY ORDER -- `_note_b` evicts the smallest and writes into
+    # its slot, so the array is a SET of the top twenty and not a ranking. The
+    # first emit printed the first five of it under the label "the top five worst
+    # readings", and the declared maximum was not among them. The DATA was right
+    # -- `worst_b`'s largest matched `band_max_at` exactly -- and only the label
+    # was false, which is the same defect as item 1 printing a withdrawn geometry
+    # under a live field's name. A label that outruns its data misleads exactly as
+    # much as a wrong number.
+    var ranked := b.band_worst_b.duplicate()
+    ranked.sort_custom(func(x, y): return float((x as Dictionary)["d"])
+            > float((y as Dictionary)["d"]))
     var shown := 0
-    for w in b.band_worst_b:
+    for w in ranked:
         if shown >= 5:
             break
         shown += 1
