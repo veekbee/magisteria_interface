@@ -413,6 +413,8 @@ func _initialize() -> void:
     _run(test_the_detail_vanishes_on_every_finest_level_node_in_the_city, "test_the_detail_vanishes_on_every_finest_level_node_in_the_city")
     _run(test_the_seam_mismatch_is_H_against_S_at_every_edge_point, "test_the_seam_mismatch_is_H_against_S_at_every_edge_point")
     _run(test_the_seam_collar_is_a_set_that_closes_round_every_corner, "test_the_seam_collar_is_a_set_that_closes_round_every_corner")
+    _run(test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face, "test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face")
+    _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -26527,6 +26529,404 @@ func test_the_seam_mismatch_is_H_against_S_at_every_edge_point() -> void:
 ## into one set: the union's size is strictly LESS than the sum of the two
 ## separate collars. That is falsifiable, and it fails if the collar ever
 ## double-counts a shared square.
+func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
+    """§25 817: THE FIRST TIME `_band` HAS EVER RUN INSIDE THIS GATE.
+
+    ⚠⚠ NO CALL SITE IN THIS SUITE PASSED `taper_m` OR `s_at` BEFORE THIS TEST, so
+    `_band` was never reached and NOT ONE band field was read by any check. The
+    figures quoted for the band -- the area identity included -- all came from
+    instruments. That is why `band_area2 == collar_area2` is being asserted here
+    for the first time rather than "already in use" as my own plan called it.
+
+    THE SMALLEST CITY-YEAR ONLY, deliberately. `ga-1504000507` at 1890 walked
+    3,656 collar squares in run (i); `ga-1503010406` at 2039 walked 154,005. The
+    other three city-years are run (iv)'s, after this one has given a measured
+    build time to cost them with.
+    """
+    var tp := TilePyramid.load_from()
+    var hf := heightfield()
+    var contract := _doc_at(MASSING_CONTRACT)
+    var consts: Dictionary = contract.get("constants", {})
+    var tile_m := int(consts.get("dressing.tile_m", 0))
+    var kerb_m := float(consts.get("ground.kerb_m", 0.0))
+    var taper_m := float(consts.get("ground.taper_m", 0.0))
+    if not tp.is_loaded() or hf == null or tile_m <= 0 or kerb_m <= 0.0 or taper_m <= 0.0:
+        print("817 band: SKIPPED -- pyramid %s, heightfield %s, tile_m %d, kerb %.6f, taper %.6f"
+                % [tp.is_loaded(), hf != null, tile_m, kerb_m, taper_m])
+        return
+    var pf := PyramidField.over(tp, 0)
+    var base := DetailField.load_from(hf, DetailField.ROWS_PATH, 0.0, null)
+    if not pf.is_loaded() or base == null or not base.is_loaded():
+        print("817 band: SKIPPED -- field %s, detail %s"
+                % [pf.is_loaded(), base != null and base.is_loaded()])
+        return
+    var df := base.for_parent(pf.pixel_size_m)
+    # ⚠⚠ `S0` IS THE PYRAMID'S FINEST LATTICE AND NOTHING ELSE. `DetailField.
+    # height_at` and `GroundSurface.function_at` are NOT this: their base is a
+    # `Heightfield`, which is the 1,000 m OVERVIEW in this clone, and near a city
+    # that differs from the 100 m lattice by many metres. Heading 2.4 says finest
+    # level, so the pyramid is the only right base, and the check below makes the
+    # difference between the two a MEASURED non-zero rather than a note.
+    var s0 := func(p: Vector2) -> float:
+        return pf.height_at_world(p.x, p.y)
+    var dress := "res://assets/dressing/ga-1504000507/"
+    var centres := _city_centres(dress, "res://assets/dressing_renders/ga-1504000507/")
+    var clip := DemClip.load_from("res://assets/dressing_dem/ga-1504000507/")
+    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+    if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+        print("817 band: SKIPPED -- an artefact of the small city is absent")
+        return
+    if centres.origin_m.size() < 2:
+        print("817 band: SKIPPED -- the centres carry no origin")
+        return
+    var oxx := float(centres.origin_m[0])
+    var oyy := float(centres.origin_m[1])
+    var frows := DressingFold.read_rows(dress + "features.jsonl")
+    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+    var surface := MassingCity.surface_tiles(1890, rows, frows, rrows)
+    check(not surface.is_empty(),
+            "the small city has no surface tiles at 1890, so the band would be measured over "
+                    + "nothing and every maximum below would be a maximum over nothing")
+    if surface.is_empty():
+        return
+    var t0 := Time.get_ticks_usec()
+    var b := CityGround.build(surface, centres, clip, tile_m, DemClip.Mode.BILINEAR,
+            oxx, oyy, kerb_m, taper_m, s0)
+    var wall := float(Time.get_ticks_usec() - t0) / 1000000.0
+    check(b.problems.is_empty(),
+            "the band build refused: %s" % ", ".join(PackedStringArray(b.problems)))
+    if not b.problems.is_empty():
+        return
+    # ---- THE FIGURES, REPORTED DIRECTLY. Sub-quads are COUNTED at emission, not
+    # ---- derived from the cut histogram, which is a floor.
+    print("     817 band ga-1504000507 1890: %d collar squares, ring %d, closure out %d"
+            % [b.n_collar_squares, b.band_ring_depth, b.n_collar_open])
+    print("     817 band   cut histogram: %s   swing %.6f m" % [str(b.band_cut_hist),
+            b.band_swing_m])
+    print("     817 band   sub-quads EMITTED %d against Sn^2 over the chosen cuts %d"
+            % [b.n_band_quads, b.band_subquads_from_cuts])
+    print("     817 band   breakpoints: domain %d, neighbour %d, both %d"
+            % [b.n_breaks_from_domain, b.n_breaks_from_neighbour, b.n_breaks_from_both])
+    print("     817 band   vertex reuses %d; band triangles %d"
+            % [b.n_vertex_reuses, (b.indices.size() - b.band_index_start) / 3])
+    print("     817 band   TIME wall %.3f s = collar %.3f + delta %.3f + emit %.3f + measure %.3f"
+            % [wall, b.band_collar_s, b.band_delta_s, b.band_emit_s, b.band_measure_s])
+    print("     817 band   (a) vertex %.9f m over %d; (b) midpoint %.6f m, centroid %.6f m"
+            % [b.band_max_vertex, int(b.n_band_points["vertex"]), b.band_max_midpoint,
+               b.band_max_centroid])
+    print("     817 band   worst at: %s; (b) points refused %d"
+            % [b.band_max_at, b.n_band_measure_refused])
+    print("     817 band   shared faces: %d pairs examined, %d DISAGREE"
+            % [b.n_face_pairs, b.n_face_mismatch])
+    if b.n_face_mismatch > 0:
+        print("     817 band   first face mismatch: %s" % str(b.face_mismatch_named[0]))
+    # ---- CHECK 2 ON REAL DATA: no hanging vertex on any shared face ----
+    # ⚠⚠ I EXPECT THIS TO GO RED, and the prediction is on the record before the
+    # run. `on_v` carries an entry only for v-lines on a TILE BOUNDARY
+    # (`posmod(lv + SUB/2, SUB) == 0`, i.e. sq.y = 5 mod 10). A depth-1 collar
+    # square has such a line as one of its v-faces and unions the domain's
+    # u-positions from it into its `us`. Its depth-2 neighbour one further out
+    # does NOT see that face, so its `us` lacks those positions -- and the face
+    # the two of them SHARE is not a tile boundary either. So the depth-1 square
+    # carries vertices along the shared face that the depth-2 square's edge runs
+    # straight past.
+    #
+    # This is PRE-EXISTING: the old single-cut band had the same structure, since
+    # the mismatch comes from the domain term and not from the cut. And the area
+    # identity holds right through it, which is why it has never been seen.
+    #
+    # WHAT WOULD MAKE ME WRONG: if the domain's boundary u-positions happen to lie
+    # on the collar's own step lattice, the union adds nothing and both sides
+    # agree. The band header argues the opposite -- the domain's along-steps are
+    # SUB/2n for n in 1..9, whose gcd is 1 -- which is the very reason the union
+    # exists. If this check comes back 0 over a positive pair count, that argument
+    # is wrong somewhere and I would rather find out here.
+    check(b.n_face_pairs > 0,
+            "no adjacent pair of collar squares was examined over %d squares, so the "
+                    % b.n_collar_squares
+                    + "no-hanging-vertex check ran over nothing and its zero means nothing")
+    check(b.n_face_mismatch == 0,
+            ("%d of %d adjacent collar-square pairs disagree about the breakpoints along "
+                    % [b.n_face_mismatch, b.n_face_pairs])
+                    + ("their shared face. First: %s"
+                            % str(b.face_mismatch_named.slice(0, 2))))
+    # ---- CHECK 1: the band's own area identity. RULED a condition of acceptance.
+    check(b.band_area2 == b.collar_area2,
+            ("the band's emitted sub-quads cover 2A %d against the collar set's exact 2A %d. "
+                    % [b.band_area2, b.collar_area2])
+                    + "Overlap overshoots and a gap undershoots, so this one identity catches "
+                    + "both, and it is EXACT -- areas are integers on the sub-lattice, so "
+                    + "there is no tolerance to loosen. A non-uniform cut is where a "
+                    + "double-counted sliver would first appear")
+    # ---- CHECK 3: something beyond the cut's own n^2 was emitted ----
+    # ⚠ THIS IS NOT A WITNESS FOR THE NEIGHBOUR UNION. The domain's own vertex
+    # lines add sub-quads by themselves, so this holds with the union inert.
+    # Check 4 is the union's witness.
+    check(b.n_band_quads > b.band_subquads_from_cuts,
+            ("%d sub-quads were emitted against Sn^2 = %d over the cuts chosen. It must "
+                    % [b.n_band_quads, b.band_subquads_from_cuts])
+                    + "EXCEED it: every breakpoint beyond a square's own steps splits a "
+                    + "sub-quad. Equality means neither the domain's vertex lines nor a "
+                    + "neighbour's steps reached the break sets at all")
+    # ---- CHECK 4: BOTH sources of the union are live ----
+    check(b.n_breaks_from_neighbour > 0,
+            ("no breakpoint was credited to a differing NEIGHBOUR over %d collar squares. "
+                    % b.n_collar_squares)
+                    + ("The cut histogram is %s -- if it holds more than one cut, squares of "
+                            % str(b.band_cut_hist))
+                    + "different cuts are adjacent somewhere and the union must have fired. "
+                    + "A zero here is the per-square cut behaving like the old uniform one")
+    check(b.n_breaks_from_domain > 0,
+            "no breakpoint was credited to the DOMAIN's own vertex lines, though the domain "
+                    + "emits vertices along every shared face. At a uniform cut 8 these "
+                    + "supplied the whole excess by themselves")
+    # ---- CHECK 7: decision 1040's counts, on the five once-unwritten fields ----
+    var np: Dictionary = b.n_band_points
+    check(int(np.get("vertex", 0)) > 0 and int(np.get("midpoint", 0)) > 0
+                    and int(np.get("centroid", 0)) > 0,
+            ("the band measured %s points. 1040 refuses a ZERO COUNT, never a zero maximum: "
+                    % str(np))
+                    + "these five fields were DECLARED AND NEVER WRITTEN before this landing, "
+                    + "so each maximum read 0.000000 and would have passed the kerb trivially. "
+                    + "A zero count is what distinguishes that from a measured zero")
+    # ---- CHECK 8: (a) is a measurement and not a tautology ----
+    check(b.band_max_vertex > 0.0,
+            "(a) came back EXACTLY 0.0 over %d band vertices. `vertices` is a "
+                    % int(np.get("vertex", 0))
+                    + "PackedVector3Array (float32) and `heights` is PackedFloat64Array, so "
+                    + "the two are not the same number and a true zero means the comparison "
+                    + "is reading one array twice. That is the vacuous case the ruling "
+                    + "against declaring (a) 'by construction' exists to catch")
+    # ⚠⚠ THE SCALE HERE IS AN ABSOLUTE ELEVATION, NOT A LOCAL OFFSET, and the
+    # two differ by orders of magnitude in float32. `vertices` holds
+    # `Vector3(loc.x, g, loc.y)`: `loc` comes from `DressingCentres.
+    # local_at_cell`, which narrows AFTER subtracting the origin -- its own
+    # header insists the narrowing "never" touches an absolute coordinate -- but
+    # `g` BYPASSES that site entirely and is narrowed as an absolute elevation in
+    # metres. So the one-site narrowing discipline covers x and z and NOT y.
+    # At 1,000 m an ulp is 6.1e-5 m and the worst rounding 3.1e-5 m; at 4,300 m
+    # they are 4.9e-4 and 2.4e-4. Expect (a) in 3e-5 .. 2.4e-4 m, NOT the 1e-6 ..
+    # 1e-5 a local offset would give. 1e-3 leaves about 4x headroom over the
+    # worst basin elevation, and the kerb is 0.300000 m, so the narrowing is
+    # three orders under the thing being gated -- harmless, but it is what (a)
+    # reads, and quoting a local-offset figure for it would make a correct
+    # reading look like a finding.
+    check(b.band_max_vertex < 0.001,
+            ("(a) came back %.9f m, at or above 1e-3. The worst float32 rounding of an "
+                    % b.band_max_vertex)
+                    + "absolute basin elevation is about 2.4e-4 m, so a reading this large "
+                    + "means a TRANSFORM sits between evaluation and emission -- which is "
+                    + "exactly what measuring (a) rather than declaring it was meant to find")
+    # ---- CHECK 6: `S0` is demonstrably NOT the 1,000 m overview ----
+    var centre := Vector2(oxx + 0.5 * float(tile_m), oyy + 0.5 * float(tile_m))
+    var s0_here: float = s0.call(centre)
+    var ov := df.height_at(centre) - df.detail_at(centre)
+    check(not is_nan(s0_here) and not is_nan(ov) and absf(s0_here - ov) > 0.0,
+            ("`S0` and the base under `DetailField.height_at` read %.6f and %.6f at the "
+                    % [s0_here, ov])
+                    + "city's own corner. They must DIFFER: the first is the 100 m pyramid "
+                    + "lattice and the second the 1,000 m overview. Equality means a future "
+                    + "edit has silently swapped the band's base for the overview, which "
+                    + "near a city is wrong by many metres and reads perfectly plausibly")
+    # ---- the collar and the cut, on real data rather than a synthetic corner ----
+    check(b.n_collar_open == 0,
+            "the collar leaves %d squares within the taper outside it: %s"
+                    % [b.n_collar_open, str(b.collar_open_named.slice(0, 3))])
+    check(b.n_band_across_capped == 0,
+            "%d collar squares needed a cut above the chain's top and the band was REFUSED: "
+                    % b.n_band_across_capped
+                    + "%s" % str(b.band_across_refused_named.slice(0, 3)))
+    var off_chain: Array = []
+    for ck in b.band_n_across:
+        var cv := int(b.band_n_across[ck])
+        if not CityGround.CUT_CHAIN.has(cv):
+            off_chain.append("%s took %d" % [str(ck), cv])
+            if off_chain.size() >= 5:
+                break
+    check(off_chain.is_empty(),
+            ("%d collar squares took a cut outside the chain: %s. The union of two members "
+                    % [off_chain.size(), str(off_chain)])
+                    + "is the finer one ONLY within the chain; outside it two divisors that "
+                    + "do not divide one another make an obtuse sliver, and an obtuse "
+                    + "triangle is always evaluated rather than covered by 2241's bound")
+
+
+func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face() -> void:
+    """§25 817: THE PER-SQUARE CUT, AND EVERY CLAIM IT RESTS ON, WITH A PLANTED
+    CASE FOR EACH SO THE FAILURE CONDITION IS SHOWN TO FIRE RATHER THAN ARGUED.
+
+    ⚠ NOTHING HERE TOUCHES A CITY. `_chain_cut`, `_breaks`, `_square_point` and
+    `collar_of` are all reachable with hand-built arguments, which is why the
+    construction can be checked without a clip, a centres file or `S`.
+    """
+    var tile_m := 100
+    var taper := 10.0
+    var wu := int(round(float(CityGround.SUB) * taper / float(tile_m)))
+    # ---- THE CHAIN IS A DIVISIBILITY CHAIN, AND IT DIVIDES THE COLLAR ----
+    # A GUARD: both are fixed constants at this contract, so it cannot fail
+    # here. It fires on a contract change, which is its whole purpose.
+    var chain := CityGround.CUT_CHAIN
+    var bad_div: Array = []
+    for i: int in chain.size():
+        var c := int(chain[i])
+        if wu % c != 0:
+            bad_div.append("%d does not divide %d" % [c, wu])
+        if i + 1 < chain.size() and int(chain[i + 1]) % c != 0:
+            bad_div.append("%d does not divide the next member %d" % [c, int(chain[i + 1])])
+    check(bad_div.is_empty(),
+            ("the cut ladder is not a divisibility chain dividing the collar width %d: %s. "
+                    % [wu, str(bad_div)])
+                    + "The union of two members is the finer one ONLY while each divides the "
+                    + "next, and that is the whole reason no sliver can appear")
+    # ---- WHY THE CHAIN, COMPUTED FROM THE COUNTEREXAMPLE AND NOT ASSERTED ----
+    # 7 and 8 both divide 504 and neither divides the other. Their union has a
+    # 9-unit gap. This is the planted case for the sliver argument: if the gap
+    # came back equal to the finer step, the chain restriction would be pointless
+    # and §4's reasoning would be wrong.
+    var gap_min := wu
+    var u78 := {}
+    for i: int in 8:
+        u78[i * (wu / 7)] = true
+    for i: int in 9:
+        u78[i * (wu / 8)] = true
+    var ks78: Array = u78.keys()
+    ks78.sort()
+    for i: int in range(ks78.size() - 1):
+        gap_min = mini(gap_min, int(ks78[i + 1]) - int(ks78[i]))
+    check(gap_min < wu / 8,
+            ("cuts 7 and 8 on a %d-unit collar give steps %d and %d, and their union's "
+                    % [wu, wu / 7, wu / 8])
+                    + ("smallest gap came back %d. It must be STRICTLY FINER than the finer "
+                            % gap_min)
+                    + "step, or two divisors that do not divide one another would be safe to "
+                    + "mix and the chain restriction would have no reason to exist")
+    # ---- `_chain_cut` RETURNS THE FINEST MEMBER AT LEAST `n`, AND REFUSES ----
+    var cut_bad: Array = []
+    for n: int in range(1, 505):
+        var c := CityGround._chain_cut(n)
+        if c < n or not chain.has(c):
+            cut_bad.append("n %d gave %d" % [n, c])
+            continue
+        for j: int in chain.size():
+            var m := int(chain[j])
+            if m >= n and m < c:
+                cut_bad.append("n %d gave %d when %d would do" % [n, c, m])
+                break
+    check(cut_bad.is_empty(),
+            "_chain_cut did not return the finest chain member at least n: %s" % str(cut_bad))
+    # THE PLANTED REFUSAL. Above the chain's top it must return -1 so the caller
+    # refuses the band. A clamp to 504 would leave the kerb unmet at exactly the
+    # hardest square while every count still read as success.
+    var top := int(chain[chain.size() - 1])
+    check(CityGround._chain_cut(top + 1) == -1,
+            ("a cut of %d, one above the chain's top %d, must be REFUSED with -1 and was "
+                    % [top + 1, top])
+                    + ("given %d instead. Clamping is the defect: it under-cuts silently"
+                            % CityGround._chain_cut(top + 1)))
+    # ---- `_square_point` TAKES ITS TWO FRACTIONS INDEPENDENTLY ----
+    # The geometry, not the function, says what the four corners are. This is the
+    # check that fails if either fraction is ignored or either axis is stepped the
+    # wrong way -- the shape of the defect 02dc883 fixed.
+    var sqt := Vector2i(3, 7)
+    var w00 := CityGround._square_point(sqt, wu, tile_m, 0.0, 0.0, 0.0, 0.0)
+    var w10 := CityGround._square_point(sqt, wu, tile_m, 0.0, 0.0, 1.0, 0.0)
+    var w01 := CityGround._square_point(sqt, wu, tile_m, 0.0, 0.0, 0.0, 1.0)
+    var w11 := CityGround._square_point(sqt, wu, tile_m, 0.0, 0.0, 1.0, 1.0)
+    var side := float(wu) / float(CityGround.SUB) * float(tile_m)
+    check(absf(w10.x - w00.x - side) < 1e-9 and absf(w10.y - w00.y) < 1e-9,
+            ("the +u corner is not one square width along x and level in y: %.9f, %.9f "
+                    % [w10.x - w00.x, w10.y - w00.y])
+                    + "against a width of %.9f" % side)
+    check(absf(w01.y - w00.y - side) < 1e-9 and absf(w01.x - w00.x) < 1e-9,
+            ("the +v corner is not one square width along y and level in x: %.9f, %.9f "
+                    % [w01.y - w00.y, w01.x - w00.x])
+                    + ("against a width of %.9f. A MINUS HERE is the sign defect: it put two "
+                            % side)
+                    + "of the four samples a full square outside the square, over-reported s "
+                    + "in the quiet direction and left taper undrawn")
+    check(absf(w11.x - w10.x) < 1e-9 and absf(w11.y - w01.y) < 1e-9,
+            "the far corner does not share x with the +u corner and y with the +v corner")
+    # AND THE ONE-FRACTION FORM REACHES ONLY THE DIAGONAL, which is why a caller
+    # that wants a corner must not use it.
+    var wdiag := CityGround._square_world(sqt, wu, tile_m, 0.0, 0.0, 1.0)
+    check(absf(wdiag.x - w11.x) < 1e-9 and absf(wdiag.y - w11.y) < 1e-9,
+            "_square_world(1.0) is not the far diagonal corner, so _square_world and "
+                    + "_square_point disagree about the same point")
+    check(absf(wdiag.y - w10.y) > side * 0.5,
+            ("_square_world's reachable points are the DIAGONAL only: f = 1 must NOT land "
+                    + "on the +u corner, yet it came within %.9f of its y" % absf(wdiag.y - w10.y))
+                    + ". If it did, two of the four corners would be unreachable and a caller "
+                    + "would have to step for them, which is where the sign defect lived")
+    # ---- THE DERIVED CANDIDATE RING RESPONDS TO THE CONTRACT ----
+    # A GUARD on the wu-taper relation, NOT verification of the ring depth: `wu`
+    # is derived from `taper_m` and refused unless exact, so sq_w == taper_m
+    # identically and the ring is 2 for every contract the band accepts. The
+    # SECOND call is the planted case that shows the formula is live arithmetic
+    # and not a constant: a public caller passing a taper three square-widths
+    # wide must get a ring of 4.
+    var cr := CityGround.collar_of({Vector2i(0, 0): true}, wu, tile_m, 0.0, 0.0, taper)
+    check(int(cr["ring"]) == 2,
+            ("the derived candidate ring is %d, not 2, at the contract's own taper. `wu` is "
+                    % int(cr["ring"]))
+                    + "derived from taper_m and refused unless exact, so sq_w == taper_m and "
+                    + "floor(taper/sq_w) + 1 is 2")
+    var cr3 := CityGround.collar_of({Vector2i(0, 0): true}, wu, tile_m, 0.0, 0.0, taper * 3.0)
+    check(int(cr3["ring"]) == 4,
+            ("a taper of %.6f m over a %.6f m square must derive a ring of 4 and derived %d. "
+                    % [taper * 3.0, side, int(cr3["ring"])])
+                    + "Equality with the first reading would mean the ring is a constant "
+                    + "wearing a formula's name, which is the defect this replaced")
+    # ---- THE BREAK UNION CLOSES A FACE BETWEEN SQUARES OF DIFFERENT CUTS ----
+    # The direct statement of "no hanging vertex", on `_breaks` itself.
+    var bz := CityGround.Built.new()
+    var empty := {}
+    var fine := 8
+    var coarse := 2
+    var own_only := CityGround._breaks(0, wu, coarse, [], empty, 0, wu, bz)
+    var with_nb := CityGround._breaks(0, wu, coarse, [fine], empty, 0, wu, bz)
+    var fine_side := CityGround._breaks(0, wu, fine, [coarse], empty, 0, wu, bz)
+    check(with_nb.size() == fine_side.size(),
+            ("a coarse square beside a fine one gives %d breakpoints and the fine side gives "
+                    % with_nb.size())
+                    + ("%d. They must be EQUAL AS SETS or the shared face carries a hanging "
+                            % fine_side.size())
+                    + "vertex, which is the T-junction the union exists to make impossible")
+    var mismatched: Array = []
+    for i: int in with_nb.size():
+        if i >= fine_side.size() or int(with_nb[i]) != int(fine_side[i]):
+            mismatched.append(str(with_nb[i]))
+    check(mismatched.is_empty(),
+            "the two sides of a shared face disagree at %s" % str(mismatched))
+    # THE PLANTED CASE: without the neighbour, the two sides DIFFER. If this came
+    # back equal, the union would be doing nothing and the check above would pass
+    # for the wrong reason.
+    check(own_only.size() != fine_side.size(),
+            ("a coarse square that IGNORES its fine neighbour gave %d breakpoints, the same "
+                    % own_only.size())
+                    + "as the fine side. Then the union is inert and the equality above is "
+                    + "not evidence of anything")
+    # ---- AND THE UNION'S SOURCES ARE TALLIED SEPARATELY ----
+    # Two sources, and naming one would mis-attribute the other. Here `on_line`
+    # is empty, so EVERY extra breakpoint is the neighbour's and the domain's
+    # tally must stay 0.
+    var bs := CityGround.Built.new()
+    var _d1 := CityGround._breaks(0, wu, coarse, [fine], empty, 0, wu, bs)
+    check(bs.n_breaks_from_neighbour == fine - coarse and bs.n_breaks_from_domain == 0,
+            ("cut %d beside cut %d must credit %d breakpoints to the NEIGHBOUR and 0 to the "
+                    % [coarse, fine, fine - coarse])
+                    + ("domain when no domain line is present, and credited %d and %d. "
+                            % [bs.n_breaks_from_neighbour, bs.n_breaks_from_domain])
+                    + "At a uniform cut the domain's own vertex lines supplied the whole "
+                    + "excess, so a single figure cannot tell the two apart")
+    var bd := CityGround.Built.new()
+    var on_line := {0: {wu / 3: true}}
+    var _d2 := CityGround._breaks(0, wu, coarse, [], on_line, 0, wu, bd)
+    check(bd.n_breaks_from_domain == 1 and bd.n_breaks_from_neighbour == 0,
+            ("one domain vertex line inside the square must credit 1 to the domain and 0 to "
+                    + "a neighbour, and credited %d and %d"
+                            % [bd.n_breaks_from_domain, bd.n_breaks_from_neighbour]))
+
+
 func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
     var tile_m := 100
     var taper := 10.0

@@ -66,6 +66,28 @@ const SUB := 5040
 ## result.
 const MAX_N := 9
 
+## THE BAND'S CUT LADDER, AND IT IS A DIVISIBILITY CHAIN ON PURPOSE.
+##
+## Each member divides the next, and every member divides the collar width
+## `wu = 504 = 2^3 * 3^2 * 7`. That is the whole point: **the union of two
+## members' step sets is the finer member's step set**, so a coarse square beside
+## a fine one simply adopts the fine step on the shared axis and NO SLIVER CAN
+## APPEAR.
+##
+## ⚠ WHY NOT "ANY DIVISOR OF `wu`", WHICH IS WHAT THIS CODE USED TO DO. 504 has
+## 24 divisors, and a plain union of two that do not divide one another makes a
+## sliver: cuts 7 and 8 give steps 72 and 63, whose union has a **9-unit gap**. A
+## sliver is obtuse, and an obtuse triangle is always evaluated rather than
+## covered by decision 2241's bound -- so slivers would quietly enlarge the
+## evaluated population and undo the bound. Under the old single whole-band cut
+## every square took the same `n` and the distinction could not bite; the moment
+## the cut is per square, it can.
+##
+## ⚠ A SQUARE NEEDING MORE THAN THE TOP IS REFUSED, NOT CLAMPED. See
+## `_chain_cut`: clamping to 504 would leave the kerb silently unmet at exactly
+## the place the geometry was hardest, and would read as success.
+const CUT_CHAIN: Array[int] = [1, 2, 4, 8, 24, 72, 504]
+
 
 ## The build's result. Separate arrays rather than a mesh, so the whole thing is
 ## reachable from the suite with no window, no scene tree and no renderer --
@@ -118,9 +140,58 @@ class Built extends RefCounted:
     ## edge vertex is one vertex with one index, not two that agree.
     var n_edge_sides := 0             ## sides of the domain boundary
     var n_band_quads := 0             ## sub-quads emitted in the band
-    var band_n_across := {}           ## Vector2i(side key) -> the across cut used
+    ## ⚠ KEYED BY THE COLLAR SQUARE, `Vector2i(sq.x, sq.y)`, one entry per square
+    ## in the set -- NOT by a side. It carried `## Vector2i(side key)` while the
+    ## band had one cut for the whole thing and a single `Vector2i(0, 0)` entry,
+    ## and a reader taking that comment at its word would mis-key every lookup.
+    var band_n_across := {}           ## Vector2i(collar square) -> that square's cut
     var n_band_no_s := 0              ## band vertices where `S` refused
-    var n_band_across_capped := 0     ## a cut finer than the lattice carries
+    ## A square whose cut exceeds the chain's top. ⚠ REFUSED AND NAMED, NEVER
+    ## CLAMPED -- a clamp to 504 would under-cut the hardest square silently.
+    var n_band_across_capped := 0
+    var band_across_refused_named: Array = []
+
+    ## ---- what the cut actually came to, reported rather than derived ----
+    ## Σn² over the cuts the build CHOSE: the sub-quads a cut-only count predicts,
+    ## with no breakpoint union at all. `n_band_quads` minus this is the union's
+    ## whole contribution.
+    ##
+    ## ⚠ MEASURED HERE AND NOT TAKEN FROM AN EARLIER RUN. Run (i)'s Σn² was
+    ## sampled at the square CENTRE only; this build reads `Δ` at four corners and
+    ## the centre, which can only raise a cut. Comparing against the old figure
+    ## would be a comparison across two different conditions, and `n_band_quads`
+    ## would exceed it whether the union worked or not -- a check that cannot fail.
+    var band_subquads_from_cuts := 0
+    var band_cut_hist := {}           ## cut -> how many squares took it
+
+    ## The union's contribution, SPLIT BY SOURCE, because it has two and naming
+    ## only one would mis-attribute it. At a uniform cut 8 the excess was 59,200
+    ## sub-quads with no neighbour union in play at all -- that was the domain's
+    ## own emitted vertex lines, not a neighbour's steps.
+    var n_breaks_from_domain := 0     ## only `on_u`/`on_v` put it there
+    var n_breaks_from_neighbour := 0  ## only a differing neighbour's steps did
+    var n_breaks_from_both := 0       ## both did; reported, never assigned to one
+
+    ## Wall time, split so a non-linearity has somewhere to show rather than
+    ## hiding inside one total.
+    ## NO HANGING VERTEX, CHECKED RATHER THAN ARGUED. For every pair of
+    ## edge-adjacent collar squares, the breakpoints along their SHARED FACE must
+    ## be equal as sets, or one side carries a vertex the other's edge runs past.
+    ##
+    ## ⚠⚠ THE AREA IDENTITY CANNOT SEE THIS. A T-junction is a crack in the
+    ## topology, not a gap in coverage: both squares still tile their own area
+    ## exactly, so `band_area2 == collar_area2` holds right through it. That is
+    ## precisely why this check exists separately.
+    var n_face_pairs := 0             ## adjacent pairs examined
+    var n_face_mismatch := 0          ## pairs whose shared face disagrees
+    var face_mismatch_named: Array = []
+
+    var band_collar_s := 0.0          ## building the collar set and its closure
+    var band_delta_s := 0.0           ## the per-square `Δ` pass
+    var band_emit_s := 0.0            ## emission
+    var band_measure_s := 0.0         ## (a) and (b) over the emitted band
+    var band_ring_depth := 0          ## the candidate ring the collar derived
+    var n_band_measure_refused := 0   ## (b) points where H or S refused
     var band_index_start := -1        ## where the band's triangles begin in `indices`
     var n_collar_squares := 0         ## the set's size
     var n_collar_open := 0            ## squares within the taper left OUT of the set
@@ -133,15 +204,27 @@ class Built extends RefCounted:
     ## 2.6's second clause, measured BOTH WAYS. A band edge vertex with no
     ## domain counterpart is the T-junction the ruling's wording would have let
     ## through, so it is counted and named with its side and position.
-    var n_edge_shared := 0            ## edge positions carrying ONE shared vertex
+    ## ⚠ RENAMED FROM `n_edge_shared`, which named the wrong thing: this counts
+    ## how many times a position ALREADY IN `seen` was returned -- vertex REUSES,
+    ## not edge positions. A position reused twelve times contributes twelve.
+    var n_vertex_reuses := 0          ## times a position already in `seen` was returned
     ## ⚠ `n_band_only`/`n_domain_only` ARE GONE WITH THE STRIPS. The union of
     ## breakpoints makes a T-junction impossible rather than detectable, which is
     ## the stronger arrangement -- and the suite asserts the construction instead:
     ## every breakpoint line crosses a whole collar square, so no vertex can sit
     ## part-way along a neighbour's edge.
-    ## The largest `|drawn - G*|` in the band, by point kind. ⚠ THE VERTEX KIND IS
-    ## ZERO BY CONSTRUCTION and is declared as such, never as a measurement: a
-    ## vertex carries the `G*` the triangulation is being compared against.
+    ## The largest `|drawn - G*|` in the band, by point kind.
+    ##
+    ## ⚠⚠ THE VERTEX KIND IS A MEASUREMENT AND NOT A DECLARATION. This comment
+    ## used to say it was "zero by construction and is declared as such, never as
+    ## a measurement", and that was refused: a zero produced by nothing, wearing a
+    ## measurement's name. The vertex comparison is the height **as stored in the
+    ## arrays 813 draws** -- `vertices` is a `PackedVector3Array` (float32) while
+    ## `heights` is `PackedFloat64Array` -- against `G*` in double at that vertex.
+    ## The two are not the same number, so only a comparison can say by how much,
+    ## and it catches the narrowing and any transform between evaluation and
+    ## emission. 0.0 EXACTLY at every vertex would mean the stored number is being
+    ## compared with itself and the check is vacuous.
     var band_max_vertex := 0.0
     var band_max_midpoint := 0.0
     var band_max_centroid := 0.0
@@ -619,14 +702,23 @@ static func _sub_vertex(out: Built, seen: Dictionary, lu: int, lv: int, i: int, 
 ## any point with `s <= taper_m` lies in some square whose least `s` is at most
 ## its own, so that square is in the set.
 ##
-## THE CUT. One `n_across` for the whole band, from the band's own largest
-## `|S - H|` and the blend's curvature: linear interpolation of `w` errs by about
-## `|w''|/8 · dt² · |S - H|` with `|w''| = |6 - 12t| <= 6`, so
-## `n_across = ceil(sqrt(0.75 · |S - H| / kerb))`, rounded UP to a divisor of the
-## collar's width in lattice units.
+## THE CUT, **PER COLLAR SQUARE** from that square's own `|S0 - H|`, and the
+## blend's curvature: linear interpolation of `w` errs by about
+## `|w''|/8 · dt² · |S0 - H|` with `|w''| = |6 - 12t| <= 6`, so
+## `n = ceil(sqrt(0.75 · |S0 - H| / kerb))`, rounded UP to a member of
+## `CUT_CHAIN` -- and REFUSED, never clamped, above the chain's top.
 ##
-## ⚠⚠ ONE `n_across` AND NOT ONE PER SIDE, FOR AN ARITHMETIC REASON I DID NOT
-## FORESEE. A uniform sub-grid cannot share the domain's edge vertices: the
+## ⚠ `|S0 - H|` AND NOT `|S - H|`: the detail does not belong in a cut that only
+## has to carry the smooth blend. `Δ` is read at the square's four corners AND
+## its centre; the centre alone under-reads wherever the surface turns inside the
+## square, which is why run (i)'s counts are floors.
+##
+## ⚠⚠ THIS WAS ONE `n_across` FOR THE WHOLE BAND, sized by the single worst
+## square in the city -- which is the mistake the per-square ruling exists to
+## correct, and the reason a uniform cut 8 wanted 19.8 M triangles where the
+## per-square cut wants about an eighth of that. What survives from the uniform
+## era is the UNION, and it survives for an arithmetic reason that has not
+## changed: a uniform sub-grid cannot share the domain's edge vertices, since the
 ## domain's along-steps are `SUB / 2n` for `n` in 1..9 -- 2520, 1260, 840, 630,
 ## 504, 420, 360, 315, 280 -- whose **gcd is 1**, and of those only 2520 and 504
 ## are commensurate with the 504-unit collar at all. So the band's sub-quads take
@@ -669,43 +761,98 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
             (on_v[lv] as Dictionary)[lu] = true
     # ---- THE SET, and its closure, built by a function the suite can call ----
     out.band_index_start = out.indices.size()
+    var t_collar := Time.get_ticks_usec()
     var cl := collar_of(idx, wu, tile_m, ox, oy, taper_m)
     var collar: Dictionary = cl["squares"]
     var zc := {}
     out.n_collar_squares = collar.size()
     out.n_collar_open = int(cl["open"])
     out.collar_open_named = cl["open_named"]
-    # ---- the across cut, from the band's own largest |S - H| ----
+    out.band_ring_depth = int(cl["ring"])
+    out.band_collar_s = float(Time.get_ticks_usec() - t_collar) / 1000000.0
+    # ---- THE CHAIN MUST DIVIDE THIS COLLAR, or the union identity is void ----
+    # The chain's "union of two members is the finer one" property holds because
+    # every member divides `wu`. Checked, not assumed: a contract that changed
+    # `wu` would silently break it, and `wu / n` would stop being exact.
+    for c0: int in CUT_CHAIN:
+        if c0 <= 0 or wu % c0 != 0:
+            out.problems.append(("the cut chain member %d does not divide the collar width "
+                    % c0) + ("%d, so a square's step `wu / n` is not exact and the union of "
+                    % wu) + "two neighbours' steps is no longer the finer one's -- slivers")
+            return
+    # ---- THE CUT, PER SQUARE, FROM THAT SQUARE'S OWN |S0 - H| ----
+    var t_delta := Time.get_ticks_usec()
+    # ⚠ FIVE POINTS: the four corners AND the centre, hoisted so the arrays are
+    # allocated once and not per square. The centre ALONE is one point of a
+    # square 10 m across; it under-reads the swing wherever the surface turns
+    # inside the square, and every count run (i) reported is a FLOOR for that
+    # reason. A max over five can only RAISE a cut, never lower it.
+    var fus := [0.0, 1.0, 0.0, 1.0, 0.5]
+    var fvs := [0.0, 0.0, 1.0, 1.0, 0.5]
     var swing := 0.0
+    var cuts := {}
     for ck in collar:
         var sq: Vector2i = ck
-        var c := _square_world(sq, wu, tile_m, ox, oy, 0.5)
-        var h := CitySurface.h_at(c.x, c.y, ox, oy, tile_m, clip, zc, out.problems)
-        var sh: float = s_at.call(c)
-        if not is_nan(h) and not is_nan(sh):
-            swing = maxf(swing, absf(sh - h))
-    var n_across := 1
-    if kerb_m > 0.0 and swing > 0.0:
-        n_across = int(ceil(sqrt(0.75 * swing / kerb_m)))
-    if n_across < 1:
-        n_across = 1
-    var chosen := wu
-    for d: int in range(1, wu + 1):
-        if wu % d == 0 and d >= n_across:
-            chosen = d
-            break
-    if n_across > chosen:
-        out.n_band_across_capped += 1
-    n_across = chosen
-    out.band_n_across[Vector2i(0, 0)] = n_across
+        var d_max := -1.0
+        for i: int in 5:
+            var p := _square_point(sq, wu, tile_m, ox, oy, float(fus[i]), float(fvs[i]))
+            var h := CitySurface.h_at(p.x, p.y, ox, oy, tile_m, clip, zc, out.problems)
+            var sh: float = s_at.call(p)
+            if not is_nan(h) and not is_nan(sh):
+                d_max = maxf(d_max, absf(sh - h))
+        if d_max < 0.0:
+            # all five refused. The coarsest cut, and the refusal is counted per
+            # vertex at emission as `n_band_no_s` rather than invented here.
+            cuts[sq] = 1
+            out.band_n_across[sq] = 1
+            out.band_cut_hist[1] = int(out.band_cut_hist.get(1, 0)) + 1
+            out.band_subquads_from_cuts += 1
+            continue
+        swing = maxf(swing, d_max)
+        var want_n := 1
+        if kerb_m > 0.0 and d_max > 0.0:
+            want_n = int(ceil(sqrt(0.75 * d_max / kerb_m)))
+        if want_n < 1:
+            want_n = 1
+        var cut := _chain_cut(want_n)
+        if cut < 0:
+            # ⚠⚠ REFUSED, NOT CLAMPED, AND THE WHOLE BAND GOES WITH IT. Taking
+            # 504 here would under-cut the hardest square in the band while every
+            # count still read as success. Refusing loudly is the only reading
+            # that cannot be mistaken for a pass. (Unreachable at any real
+            # terrain: a cut above 504 needs |S0 - H| past 100 km. That is what a
+            # guard is for.)
+            out.n_band_across_capped += 1
+            out.band_across_refused_named.append(("collar square %s needs a cut of %d, "
+                    % [str(sq), want_n]) + ("above the chain's top %d, from a |S0 - H| of "
+                    % CUT_CHAIN[CUT_CHAIN.size() - 1]) + "%.6f m" % d_max)
+            out.problems.append(("a collar square needs an across cut of %d, above the cut "
+                    % want_n) + "chain's top. REFUSED rather than clamped: a clamp would "
+                    + "leave the kerb unmet exactly where the geometry is hardest")
+            return
+        cuts[sq] = cut
+        out.band_cut_hist[cut] = int(out.band_cut_hist.get(cut, 0)) + 1
+        out.band_subquads_from_cuts += cut * cut
+        out.band_n_across[sq] = cut
     out.band_swing_m = swing
+    out.band_delta_s = float(Time.get_ticks_usec() - t_delta) / 1000000.0
+    _check_faces(out, collar, cuts, wu, on_u, on_v)
     # ---- EMIT, with the breakpoints a union so no T-junction can arise ----
+    var t_emit := Time.get_ticks_usec()
     for ck in collar:
         var sq: Vector2i = ck
+        var n_own := int(cuts[sq])
         var u0 := sq.x * wu
         var v0 := sq.y * wu
-        var us := _breaks(u0, wu, n_across, on_v, v0, v0 + wu)
-        var vs := _breaks(v0, wu, n_across, on_u, u0, u0 + wu)
+        # ⚠ WHICH NEIGHBOURS CONSTRAIN WHICH AXIS, and it is the crossed pairing.
+        # `us` are the VERTICAL lines; they terminate on the square's two
+        # `v`-faces, which it shares with its `v`-neighbours -- so it is the
+        # v-neighbours' cuts that must enter `us`. Getting this pairing the
+        # obvious way round would leave a hanging vertex on exactly the faces the
+        # union exists to protect, and the per-face equality check in the suite
+        # is what would catch it.
+        var us := _us_of(sq, wu, cuts, on_v, out)
+        var vs := _vs_of(sq, wu, cuts, on_u, out)
         for a: int in range(us.size() - 1):
             for b: int in range(vs.size() - 1):
                 var p00 := _band_vertex(out, seen, int(us[a]), int(vs[b]), centres, tile_m,
@@ -723,6 +870,215 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                 out.band_area2 += 2 * (int(us[a + 1]) - int(us[a])) \
                         * (int(vs[b + 1]) - int(vs[b]))
     out.collar_area2 = 2 * collar.size() * wu * wu
+    out.band_emit_s = float(Time.get_ticks_usec() - t_emit) / 1000000.0
+    var t_meas := Time.get_ticks_usec()
+    _band_measure(out, ox, oy, tile_m, clip, zc, s_at, idx, taper_m)
+    out.band_measure_s = float(Time.get_ticks_usec() - t_meas) / 1000000.0
+
+
+## A square's neighbours' cuts along one axis, for the break union. Absent
+## neighbours contribute nothing: where there is no band square there is no
+## shared band face to keep closed.
+static func _nb_cuts(sq: Vector2i, cuts: Dictionary, d0: Vector2i, d1: Vector2i) -> Array:
+    var out: Array = []
+    for d in [d0, d1]:
+        var nb: Vector2i = sq + (d as Vector2i)
+        if cuts.has(nb):
+            out.append(int(cuts[nb]))
+    return out
+
+
+## A square's `us` -- its VERTICAL breakpoint lines.
+##
+## ⚠ THE CROSSED PAIRING. `us` are the vertical lines, they terminate on the
+## square's two `v`-faces, and those faces are shared with the `v`-NEIGHBOURS --
+## so it is the v-neighbours' cuts that enter `us`. Taking this the obvious way
+## round leaves a hanging vertex on exactly the faces the union exists to protect.
+##
+## ⚠⚠ FACTORED SO THE EMISSION AND THE FACE CHECK CANNOT DIVERGE. The check below
+## must examine the set the emission actually used; two call sites building it
+## separately is how they come to disagree.
+static func _us_of(sq: Vector2i, wu: int, cuts: Dictionary, on_v: Dictionary,
+        tally: Built) -> Array:
+    var v0 := sq.y * wu
+    return _breaks(sq.x * wu, wu, int(cuts[sq]),
+            _nb_cuts(sq, cuts, Vector2i(0, -1), Vector2i(0, 1)), on_v, v0, v0 + wu, tally)
+
+
+## A square's `vs` -- its HORIZONTAL breakpoint lines, from the u-neighbours.
+static func _vs_of(sq: Vector2i, wu: int, cuts: Dictionary, on_u: Dictionary,
+        tally: Built) -> Array:
+    var u0 := sq.x * wu
+    return _breaks(sq.y * wu, wu, int(cuts[sq]),
+            _nb_cuts(sq, cuts, Vector2i(-1, 0), Vector2i(1, 0)), on_u, u0, u0 + wu, tally)
+
+
+## EVERY SHARED FACE, BOTH SIDES, COMPARED AS SETS. The direct statement of "no
+## hanging vertex", and the thing the area identity is blind to.
+##
+## ⚠ THE SCRATCH `Built` IS NOT COSMETIC. `_breaks` tallies its break sources
+## into whatever `Built` it is handed, so recomputing a square's sets here with
+## `out` would double every figure in `n_breaks_from_*`. The scratch takes the
+## duplicate tallies and is discarded.
+static func _check_faces(out: Built, collar: Dictionary, cuts: Dictionary, wu: int,
+        on_u: Dictionary, on_v: Dictionary) -> void:
+    var scratch := Built.new()
+    for ck in collar:
+        var sq: Vector2i = ck
+        if not cuts.has(sq):
+            continue
+        # the +v neighbour: the shared face is a v-face, so the breakpoints ALONG
+        # it are the two squares' `us`
+        var up: Vector2i = sq + Vector2i(0, 1)
+        if cuts.has(up):
+            _compare_face(out, _us_of(sq, wu, cuts, on_v, scratch),
+                    _us_of(up, wu, cuts, on_v, scratch), sq, up, "v")
+        # the +u neighbour: compare the `vs`
+        var rt: Vector2i = sq + Vector2i(1, 0)
+        if cuts.has(rt):
+            _compare_face(out, _vs_of(sq, wu, cuts, on_u, scratch),
+                    _vs_of(rt, wu, cuts, on_u, scratch), sq, rt, "u")
+
+
+## One pair, compared. Both arrays are sorted, so a size difference or any
+## element difference is a disagreement.
+static func _compare_face(out: Built, a: Array, b: Array, sa: Vector2i, sb: Vector2i,
+        axis: String) -> void:
+    out.n_face_pairs += 1
+    var same := a.size() == b.size()
+    if same:
+        for i: int in a.size():
+            if int(a[i]) != int(b[i]):
+                same = false
+                break
+    if same:
+        return
+    out.n_face_mismatch += 1
+    if out.face_mismatch_named.size() < 20:
+        out.face_mismatch_named.append(("squares %s and %s share a %s-face and their "
+                % [str(sa), str(sb), axis])
+                + ("breakpoints along it differ: %d against %d. One side carries a vertex "
+                        % [a.size(), b.size()])
+                + "the other's edge runs straight past, which is a T-junction -- and the "
+                + "area identity cannot see it, because both squares still tile their own "
+                + "area exactly")
+
+
+## One world position from an exact integer lattice coordinate. The band's own
+## conversion, in one place, so a measurement and an emission cannot disagree
+## about where a vertex is.
+static func _lattice_world(lu: int, lv: int, ox: float, oy: float,
+        tile_m: int) -> Vector2:
+    return Vector2(ox + (float(lu) / float(SUB) + 0.5) * float(tile_m),
+            oy + (float(lv) / float(SUB) + 0.5) * float(tile_m))
+
+
+## `G*` at an arbitrary world point, or NAN where `H` or `S` refuses. The same
+## composition `_band_vertex` uses, so (b) is measured against the field the
+## vertices were built from and not a second derivation of it.
+static func _g_star_at(wp: Vector2, ox: float, oy: float, tile_m: int,
+        clip: DemClip, zc: Dictionary, s_at: Callable, idx: Dictionary,
+        taper_m: float, out: Built) -> float:
+    var h := CitySurface.h_at(wp.x, wp.y, ox, oy, tile_m, clip, zc, out.problems)
+    var sh: float = s_at.call(wp)
+    if is_nan(h) or is_nan(sh):
+        return NAN
+    var sd := SeamBlend.distance_to_domain(wp.x, wp.y, ox, oy, tile_m, idx, 2)
+    return SeamBlend.g_star(h, sh, sd, taper_m)
+
+
+## 2.6's CLAUSES (a) AND (b), ON THE BAND AS EMITTED. Fills `band_max_vertex`,
+## `band_max_midpoint`, `band_max_centroid`, `band_max_at` and `n_band_points` --
+## the five fields that were DECLARED AND NEVER WRITTEN, and that no test read.
+##
+## ⚠⚠ (a) IS A MEASUREMENT AND NOT A DECLARATION, and that was a ruling against
+## my own draft. It compares the height **as stored in `vertices`** -- float32,
+## the array 813 actually draws from -- against the double in `heights` at the
+## same vertex, which is the `G*` the build evaluated. The two are not the same
+## number, so only a comparison can say by how much, and it catches the narrowing
+## and any transform introduced between evaluation and emission. A reading of
+## **exactly 0.0 at every vertex** would mean the comparison is reading one array
+## twice and is vacuous -- which is why the suite asserts it is NOT exactly zero
+## rather than asserting it is small.
+##
+## (b) is `|L0 - G*|` at each band triangle's three edge midpoints and its
+## centroid, where `L0` is the plane through the triangle's three vertex heights.
+## On a plane, the value at an edge midpoint is the mean of that edge's two
+## endpoints and at the centroid the mean of all three -- exact, and it costs no
+## re-evaluation of the vertices themselves.
+##
+## ⚠ DECISION 1040 IS ABOUT THE COUNTS. `n_band_points` counts points ACTUALLY
+## EXAMINED; a point where `H` or `S` refused is counted in
+## `n_band_measure_refused` instead and never silently folded into the examined
+## total, or 0-over-nothing would read as 0-over-the-whole-band.
+static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
+        clip: DemClip, zc: Dictionary, s_at: Callable, idx: Dictionary,
+        taper_m: float) -> void:
+    if out.band_index_start < 0 or out.band_index_start >= out.indices.size():
+        return
+    var n_v := 0
+    var n_m := 0
+    var n_c := 0
+    var worst := -1.0
+    var worst_at := ""
+    # ---- (a): every DISTINCT vertex the band's triangles draw ----
+    var seen_v := {}
+    for i: int in range(out.band_index_start, out.indices.size()):
+        var vi := int(out.indices[i])
+        if seen_v.has(vi):
+            continue
+        seen_v[vi] = true
+        var da := absf(float(out.vertices[vi].y) - float(out.heights[vi]))
+        n_v += 1
+        if da > out.band_max_vertex:
+            out.band_max_vertex = da
+        if da > worst:
+            worst = da
+            worst_at = "vertex %d at lattice (%d, %d)" % [vi, int(out.lat_u[vi]),
+                    int(out.lat_v[vi])]
+    # ---- (b): three edge midpoints and the centroid of every band triangle ----
+    var tri := out.band_index_start
+    while tri + 2 < out.indices.size():
+        var ia := int(out.indices[tri])
+        var ib := int(out.indices[tri + 1])
+        var ic := int(out.indices[tri + 2])
+        var at := tri
+        tri += 3
+        var ps := [_lattice_world(int(out.lat_u[ia]), int(out.lat_v[ia]), ox, oy, tile_m),
+                _lattice_world(int(out.lat_u[ib]), int(out.lat_v[ib]), ox, oy, tile_m),
+                _lattice_world(int(out.lat_u[ic]), int(out.lat_v[ic]), ox, oy, tile_m)]
+        var hs := [float(out.heights[ia]), float(out.heights[ib]), float(out.heights[ic])]
+        for e: int in 3:
+            var j := (e + 1) % 3
+            var p0: Vector2 = ps[e]
+            var p1: Vector2 = ps[j]
+            var mp := (p0 + p1) * 0.5
+            var g := _g_star_at(mp, ox, oy, tile_m, clip, zc, s_at, idx, taper_m, out)
+            if is_nan(g):
+                out.n_band_measure_refused += 1
+                continue
+            var d := absf((float(hs[e]) + float(hs[j])) * 0.5 - g)
+            n_m += 1
+            if d > out.band_max_midpoint:
+                out.band_max_midpoint = d
+            if d > worst:
+                worst = d
+                worst_at = "midpoint of edge %d of the band triangle at index %d" % [e, at]
+        var cp: Vector2 = ((ps[0] as Vector2) + (ps[1] as Vector2)
+                + (ps[2] as Vector2)) / 3.0
+        var gc := _g_star_at(cp, ox, oy, tile_m, clip, zc, s_at, idx, taper_m, out)
+        if is_nan(gc):
+            out.n_band_measure_refused += 1
+        else:
+            var dc := absf((float(hs[0]) + float(hs[1]) + float(hs[2])) / 3.0 - gc)
+            n_c += 1
+            if dc > out.band_max_centroid:
+                out.band_max_centroid = dc
+            if dc > worst:
+                worst = dc
+                worst_at = "centroid of the band triangle at index %d" % at
+    out.n_band_points = {"vertex": n_v, "midpoint": n_m, "centroid": n_c}
+    out.band_max_at = worst_at
 
 
 ## THE COLLAR SET AND ITS CLOSURE, PUBLIC SO THE SUITE CAN BUILD ONE BY HAND.
@@ -740,14 +1096,29 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
 static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: float,
         taper_m: float) -> Dictionary:
     var per := SUB / wu
+    # ---- THE CANDIDATE RING, DERIVED FROM THE CONTRACT AND NOT A LITERAL ----
+    # A square is `sq_w` metres across. A square at ring depth `d` has its
+    # NEAREST corner `(d - 1) * sq_w` from the domain, so membership
+    # (`least_s <= taper_m`) requires `d <= taper_m / sq_w + 1`.
+    #
+    # ⚠⚠ THIS WAS THE LITERAL `2`, WITH A COMMENT ARGUING IT FROM "a square is
+    # itself `taper_m` across". The argument was sound and the literal was a
+    # defect anyway: it was right only because `sq_w == taper_m` happens to hold
+    # at THIS contract (504/5040 * 100 m = 10 m, taper 10 m). At a taper of 25 m
+    # the requirement is `d <= 3.5` and a hardcoded 2 would have dropped every
+    # depth-3 square -- taper left UNDRAWN, in the quiet direction, with the
+    # closure counter the only thing between that and a green suite. A limit that
+    # rests on a coincidence of two constants needs the arithmetic, not a note.
+    var sq_w := float(wu) / float(SUB) * float(tile_m)
+    var ring := 1
+    if sq_w > 0.0:
+        ring = int(floor(taper_m / sq_w)) + 1
     var cand := {}
     for k in idx:
         var gi: Vector2i = k
-        # the squares of this tile's own extent, plus two rings around it. The
-        # ring depth is 2 because a square's least `s` can be at most `taper_m`
-        # and the square is itself `taper_m` across.
-        for sx: int in range(gi.x * per - per / 2 - 2, gi.x * per + per / 2 + 2):
-            for sy: int in range(gi.y * per - per / 2 - 2, gi.y * per + per / 2 + 2):
+        # this tile's own extent, plus `ring` rings around it
+        for sx: int in range(gi.x * per - per / 2 - ring, gi.x * per + per / 2 + ring):
+            for sy: int in range(gi.y * per - per / 2 - ring, gi.y * per + per / 2 + ring):
                 cand[Vector2i(sx, sy)] = true
     var squares := {}
     for ck in cand:
@@ -769,7 +1140,7 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: floa
                     open_named.append(("square %s is outside the domain, is NOT in the "
                             % str(nb) + "collar, and its least s is %.6f m against a taper "
                             % ls + "of %.6f m -- so part of the taper is undrawn" % taper_m))
-    return {"squares": squares, "open": open_n, "open_named": open_named}
+    return {"squares": squares, "open": open_n, "open_named": open_named, "ring": ring}
 
 
 ## A collar square's membership: outside the domain, and within the taper.
@@ -792,21 +1163,22 @@ static func _square_tile(sq: Vector2i, wu: int) -> Vector2i:
 ## band's header for why a corner suffices at this ratio of sizes.
 static func _least_s(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: float,
         tile_m: int) -> float:
+    # ⚠⚠ THE CORNERS ARE ASKED FOR AS CORNERS. This used to take
+    # `_square_world(f = 0)` and rebuild the other three by adding a width on
+    # each axis by hand -- and it added `- cv` on one axis where the lattice goes
+    # `+`, so two of the four samples were a full square outside the square and
+    # were not its corners at all. `s` came out too small for a square on one
+    # side of the domain and too LARGE on the other, and the over-reporting side
+    # was SILENT: the closure counter calls this same function, so squares it
+    # should have named as open were hidden by the very reading that lost them.
+    # `_square_point` takes the two fractions independently so there is no step
+    # to get the wrong way round. Found when
+    # `test_the_seam_collar_is_a_set_that_closes_round_every_corner` failed on
+    # its author's own construction.
     var best := INF
     for cu: int in 2:
         for cv: int in 2:
-            var w := _square_world(sq, wu, tile_m, ox, oy, 0.0)
-            # ⚠ `+ cv`, NOT `- cv`. `_square_world` advances BOTH `u` and `v` with
-            # `f`, so a square's other corners lie at PLUS one width on each axis.
-            # This read `- cv` and sampled two points a full square BELOW the
-            # square, which are not its corners at all: `s` came out too small
-            # for a square above the domain and too LARGE for one below it, and
-            # the second direction was silent -- the closure counter asks this
-            # same function, so an over-reported `s` hid the squares it should
-            # have named. Found when `test_the_seam_collar_is_a_set_that_closes_
-            # round_every_corner` failed on its author's own construction.
-            var p := Vector2(w.x + float(cu) * float(wu) / float(SUB) * float(tile_m),
-                    w.y + float(cv) * float(wu) / float(SUB) * float(tile_m))
+            var p := _square_point(sq, wu, tile_m, ox, oy, float(cu), float(cv))
             best = minf(best, SeamBlend.distance_to_domain(p.x, p.y, ox, oy, tile_m, idx, 2))
     return best
 
@@ -822,28 +1194,96 @@ static func _least_s(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: floa
 ## direction, never a compass name, for any caller that has to step from here.
 static func _square_world(sq: Vector2i, wu: int, tile_m: int, ox: float, oy: float,
         f: float) -> Vector2:
-    var u := (float(sq.x) + f) * float(wu) / float(SUB)
-    var v := (float(sq.y) + f) * float(wu) / float(SUB)
+    return _square_point(sq, wu, tile_m, ox, oy, f, f)
+
+
+## A square's world position at INDEPENDENT fractions along `u` and `v`. `0,0` is
+## the corner with the lowest `u` and `v`; `1,0` is the corner one width along
+## `u`; `0.5,0.5` is the centre.
+##
+## ⚠⚠ THIS EXISTS BECAUSE THE ONE-FRACTION FORM IS A TRAP FOR ANY CALLER THAT
+## WANTS A CORNER. `_square_world(f)` moves along BOTH axes together, so its
+## reachable points are the square's DIAGONAL and nothing else -- two of the four
+## corners are not on it. `_least_s` wanted four corners, had only the diagonal,
+## and reconstructed the other two by stepping from `f = 0`; it stepped the wrong
+## way on one axis and sampled two points outside the square entirely. The loud
+## direction under-reported `s`; the quiet direction over-reported it and left
+## taper undrawn. **A caller that needs a corner now asks for a corner.**
+static func _square_point(sq: Vector2i, wu: int, tile_m: int, ox: float, oy: float,
+        fu: float, fv: float) -> Vector2:
+    var u := (float(sq.x) + fu) * float(wu) / float(SUB)
+    var v := (float(sq.y) + fv) * float(wu) / float(SUB)
     return Vector2(ox + (u + 0.5) * float(tile_m), oy + (v + 0.5) * float(tile_m))
 
 
-## The breakpoints along one axis of a square: its own `n` equal steps, UNION the
-## domain's own vertex positions on either face, so a shared edge carries no
-## T-junction. Sorted and deduplicated.
-static func _breaks(a0: int, wu: int, n: int, on_line: Dictionary, f0: int, f1: int) -> Array:
-    var set := {}
+## The finest chain member at least `n`, or **-1 when `n` exceeds the chain's
+## top**. ⚠ -1 IS A REFUSAL AND THE CALLER MUST TREAT IT AS ONE. Returning 504
+## here would be a clamp, and a clamp leaves the kerb unmet at the one square the
+## geometry made hardest while every count still reads as success.
+static func _chain_cut(n: int) -> int:
+    for c: int in CUT_CHAIN:
+        if c >= n:
+            return c
+    return -1
+
+
+## The breakpoints along one axis of a square: its own `n` equal steps, UNION a
+## DIFFERING NEIGHBOUR's steps on the faces this axis terminates on, UNION the
+## domain's own vertex positions on those faces. Sorted and deduplicated.
+##
+## ⚠ THE UNION'S CONTRIBUTION IS TALLIED BY SOURCE, AND IT HAS TWO SOURCES. At a
+## uniform cut 8 the emitted sub-quads exceeded Σn² by 59,200 with no neighbour
+## union in play at all -- every square had the same `n`, so that entire excess
+## was the DOMAIN's emitted vertex lines coming in through `on_line`. Calling the
+## difference "the break union's cost" would have assigned all of it to the
+## neighbour term. So each extra breakpoint is credited to the domain, to a
+## neighbour, or -- when both put it there -- to `n_breaks_from_both`, which is
+## reported as its own figure and never folded into whichever source makes the
+## total tidy.
+##
+## ⚠ `wu / n` IS EXACT because `n` comes from `CUT_CHAIN` and every member
+## divides `wu`; `_band` refuses the whole build if that ever stops holding.
+static func _breaks(a0: int, wu: int, n: int, nb_ns: Array, on_line: Dictionary,
+        f0: int, f1: int, out: Built) -> Array:
+    var own := {}
     var step := wu / n
     for i: int in range(n + 1):
-        set[a0 + i * step] = true
+        own[a0 + i * step] = true
+    var from_nb := {}
+    for nb_raw in nb_ns:
+        var nb_n := int(nb_raw)
+        if nb_n <= 0:
+            continue
+        var s2 := wu / nb_n
+        for i: int in range(nb_n + 1):
+            var q := a0 + i * s2
+            if not own.has(q):
+                from_nb[q] = true
+    var from_dom := {}
     for face in [f0, f1]:
         if on_line.has(face):
             for q in (on_line[face] as Dictionary):
                 var qi := int(q)
-                if qi > a0 and qi < a0 + wu:
-                    set[qi] = true
-    var out: Array = set.keys()
-    out.sort()
-    return out
+                if qi > a0 and qi < a0 + wu and not own.has(qi):
+                    from_dom[qi] = true
+    for q in from_dom:
+        if from_nb.has(q):
+            out.n_breaks_from_both += 1
+        else:
+            out.n_breaks_from_domain += 1
+    for q in from_nb:
+        if not from_dom.has(q):
+            out.n_breaks_from_neighbour += 1
+    var set := {}
+    for q in own:
+        set[q] = true
+    for q in from_nb:
+        set[q] = true
+    for q in from_dom:
+        set[q] = true
+    var outa: Array = set.keys()
+    outa.sort()
+    return outa
 
 ## One band vertex, carrying `G*`. Returns -1 when `S` refuses there.
 ##
@@ -862,7 +1302,7 @@ static func _band_vertex(out: Built, seen: Dictionary, lu: int, lv: int,
         # domain's own index and the domain's own height -- and that height is
         # right rather than lucky: on the edge `s = 0`, so `w_of(t_of(0, taper))`
         # is exactly 0 and `G* = H` by the blend's arithmetic.
-        out.n_edge_shared += 1
+        out.n_vertex_reuses += 1
         return int(seen[key])
     var wp := Vector2(ox + (float(lu) / float(SUB) + 0.5) * float(tile_m),
             oy + (float(lv) / float(SUB) + 0.5) * float(tile_m))
