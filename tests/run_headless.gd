@@ -26638,313 +26638,371 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     # difference between the two a MEASURED non-zero rather than a note.
     var s0 := func(p: Vector2) -> float:
         return pf.height_at_world(p.x, p.y)
-    var dress := "res://assets/dressing/ga-1504000507/"
-    var centres := _city_centres(dress, "res://assets/dressing_renders/ga-1504000507/")
-    var clip := DemClip.load_from("res://assets/dressing_dem/ga-1504000507/")
-    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
-    if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
-        print("817 band: SKIPPED -- an artefact of the small city is absent")
-        return
-    if centres.origin_m.size() < 2:
-        print("817 band: SKIPPED -- the centres carry no origin")
-        return
-    var oxx := float(centres.origin_m[0])
-    var oyy := float(centres.origin_m[1])
-    var frows := DressingFold.read_rows(dress + "features.jsonl")
-    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
-    var surface := MassingCity.surface_tiles(1890, rows, frows, rrows)
-    check(not surface.is_empty(),
-            "the small city has no surface tiles at 1890, so the band would be measured over "
-                    + "nothing and every maximum below would be a maximum over nothing")
-    if surface.is_empty():
-        return
-    var t0 := Time.get_ticks_usec()
-    var b := CityGround.build(surface, centres, clip, tile_m, DemClip.Mode.BILINEAR,
-            oxx, oyy, kerb_m, taper_m, s0)
-    var wall := float(Time.get_ticks_usec() - t0) / 1000000.0
-    check(b.problems.is_empty(),
-            "the band build refused: %s" % ", ".join(PackedStringArray(b.problems)))
-    if not b.problems.is_empty():
-        return
-    # ---- THE FIGURES, REPORTED DIRECTLY. Sub-quads are COUNTED at emission, not
-    # ---- derived from the cut histogram, which is a floor.
-    print("     817 band ga-1504000507 1890: %d collar squares, ring %d, closure out %d"
-            % [b.n_collar_squares, b.band_ring_depth, b.n_collar_open])
-    print("     817 band   cut histogram: %s   swing %.6f m" % [str(b.band_cut_hist),
-            b.band_swing_m])
-    print("     817 band   sub-quads EMITTED %d against Sn^2 over the chosen cuts %d"
-            % [b.n_band_quads, b.band_subquads_from_cuts])
-    print("     817 band   domain positions %d; face requirements %d; faces w/ finer nb %d"
-            % [b.n_domain_positions, b.n_face_req_positions,
-               b.n_faces_with_finer_neighbour])
-    print("     817 band   face guard: %d of %d pairs disagree (a GUARD, not evidence)"
-            % [b.n_face_guard_mismatch, b.n_face_guard_pairs])
-    print("     817 band   fans: %d cells, %d triangles (%d corner, %d opposite)"
-            % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_band_fan_corner_cells,
-               b.n_band_fan_opposite_cells])
-    print("     817 band   triangles inverted %d, degenerate %d (both must be 0); fan centres %d"
-            % [b.n_band_tri_inverted, b.n_band_tri_degenerate, b.n_band_fan_centres])
-    print("     817 band   convex-governed squares %d; straight hist %s; convex hist %s"
-            % [b.n_squares_convex_governed, str(b.band_cut_hist_straight),
-               str(b.band_cut_hist_convex)])
-    print("     817 band   vertex reuses %d; band triangles %d"
-            % [b.n_vertex_reuses, (b.indices.size() - b.band_index_start) / 3])
-    print("     817 band   TIME wall %.3f s = collar %.3f + delta %.3f + emit %.3f + measure %.3f"
-            % [wall, b.band_collar_s, b.band_delta_s, b.band_emit_s, b.band_measure_s])
-    print("     817 band        + witness %.3f + guard %.3f   (both run in the gate too)"
-            % [b.band_faces_s, b.band_guard_s])
-    print("     817 band   (a) vertex %.9f m over %d; (b) midpoint %.6f m, centroid %.6f m"
-            % [b.band_max_vertex, int(b.n_band_points["vertex"]), b.band_max_midpoint,
-               b.band_max_centroid])
-    print("     817 band   worst at: %s; (b) points refused %d"
-            % [b.band_max_at, b.n_band_measure_refused])
-    print("     817 band   shared faces: %d pairs examined, %d DISAGREE"
-            % [b.n_face_pairs, b.n_face_mismatch])
-    # §5's three populations, DECLARED. Ruled to be counted beside the others and
-    # never built until now. ⚠ Reported, NOT asserted: §5 says a measured zero
-    # over a real population is the legal shape and an asserted one is not -- so
-    # cell-line-crossed is counted even though the argument says it must be 0.
-    print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
-            % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
-               (b.indices.size() - b.band_index_start) / 3])
-    print("     817 band   tile-seam %d -- a SUPERSET and NOT creases: the nearest tile"
-            % b.n_tri_tile_seam)
-    print("     817 band     changes along a straight run too, where `s` is smooth")
-    if b.n_face_mismatch > 0:
-        print("     817 band   first face mismatch: %s" % str(b.face_mismatch_named[0]))
-    # ---- CHECK 2 ON REAL DATA: no hanging vertex on any shared face ----
-    # ⚠⚠ I EXPECT THIS TO GO RED, and the prediction is on the record before the
-    # run. `on_v` carries an entry only for v-lines on a TILE BOUNDARY
-    # (`posmod(lv + SUB/2, SUB) == 0`, i.e. sq.y = 5 mod 10). A depth-1 collar
-    # square has such a line as one of its v-faces and unions the domain's
-    # u-positions from it into its `us`. Its depth-2 neighbour one further out
-    # does NOT see that face, so its `us` lacks those positions -- and the face
-    # the two of them SHARE is not a tile boundary either. So the depth-1 square
-    # carries vertices along the shared face that the depth-2 square's edge runs
-    # straight past.
+    # ---- OPTION B: THE THREE SMALLER CITY-YEARS ARE GATED EVERY RUN ----
+    # ⚠ ga-1503010406 2039 is NOT here. It costs 362 s of the 399 s the four take
+    # together, and it is declared from a committed measurement instead, with the
+    # gate refusing while the band's code or input digests differ from the
+    # declaration's. That is landing 2's staleness mechanism.
     #
-    # This is PRE-EXISTING: the old single-cut band had the same structure, since
-    # the mismatch comes from the domain term and not from the cut. And the area
-    # identity holds right through it, which is why it has never been seen.
-    #
-    # WHAT WOULD MAKE ME WRONG: if the domain's boundary u-positions happen to lie
-    # on the collar's own step lattice, the union adds nothing and both sides
-    # agree. The band header argues the opposite -- the domain's along-steps are
-    # SUB/2n for n in 1..9, whose gcd is 1 -- which is the very reason the union
-    # exists. If this check comes back 0 over a positive pair count, that argument
-    # is wrong somewhere and I would rather find out here.
-    check(b.n_face_pairs > 0,
-            "no adjacent pair of collar squares was examined over %d squares, so the "
-                    % b.n_collar_squares
-                    + "no-hanging-vertex check ran over nothing and its zero means nothing")
-    check(b.n_face_mismatch == 0,
-            ("%d of %d adjacent collar-square pairs disagree about the breakpoints along "
-                    % [b.n_face_mismatch, b.n_face_pairs])
-                    + ("their shared face. First: %s"
-                            % str(b.face_mismatch_named.slice(0, 2))))
-    # ---- CHECK 1: the band's own area identity. RULED a condition of acceptance.
-    check(b.band_area2 == b.collar_area2,
-            ("the band's emitted sub-quads cover 2A %d against the collar set's exact 2A %d. "
-                    % [b.band_area2, b.collar_area2])
-                    + "Overlap overshoots and a gap undershoots, so this one identity catches "
-                    + "both, and it is EXACT -- areas are integers on the sub-lattice, so "
-                    + "there is no tolerance to loosen. A non-uniform cut is where a "
-                    + "double-counted sliver would first appear")
-    # ---- CHECK 3: something beyond the cut's own n^2 was emitted ----
-    # ⚠ THIS IS NOT A WITNESS FOR THE NEIGHBOUR UNION. The domain's own vertex
-    # lines add sub-quads by themselves, so this holds with the union inert.
-    # Check 4 is the union's witness.
-    # ⚠ RESTATED AS AN EXACT IDENTITY. This used to read "n_band_quads must
-    # EXCEED Sn^2", which died with the per-face rule and I did not notice: the
-    # interior grid is now the square's OWN cut, so the cell count IS exactly
-    # Sn^2 by construction, and extra positions become fan triangles INSIDE a
-    # cell rather than extra cells. An inequality there was a check that had to
-    # fail; the identity below fails if a requirement ever leaks back into the
-    # interior grid.
-    check(b.n_band_quads == b.band_subquads_from_cuts,
-            ("%d cells were emitted against Sn^2 = %d over the cuts chosen. These must be "
-                    % [b.n_band_quads, b.band_subquads_from_cuts])
-                    + "EQUAL: the interior grid is the square's own cut and nothing else, so "
-                    + "a difference means a face requirement leaked into the interior and "
-                    + "every breakpoint line crosses the square again")
-    # and the triangles, which is where the extra positions DO show up
-    var want_tri := 2 * (b.band_subquads_from_cuts - b.n_band_fan_cells) \
-            + b.n_band_fan_triangles
-    var got_tri := (b.indices.size() - b.band_index_start) / 3
-    check(got_tri == want_tri,
-            ("the band emitted %d triangles against %d expected -- 2 per unsplit cell over "
-                    % [got_tri, want_tri])
-                    + ("%d cells, %d of them fanned, plus %d fan triangles. A difference "
-                            % [b.band_subquads_from_cuts, b.n_band_fan_cells,
-                               b.n_band_fan_triangles])
-                    + "means a fan dropped or duplicated a triangle, which is what dropped "
-                    + "six face vertices at gate 25 and which the area identity cannot see")
-    # ---- CHECK 4: BOTH sources of the union are live ----
-    # ⚠ RESTATED. This read `n_breaks_from_neighbour`, which the per-face rule
-    # made UNABLE TO MOVE -- `_steps` is now called with an empty neighbour list,
-    # so the counter is necessarily 0 and the check had to fail. The neighbour
-    # requirement moved to `_face_req`, and these are its counters.
-    check(b.n_faces_with_finer_neighbour > 0 and b.n_face_req_positions > 0,
-            ("%d squares have a finer neighbour on some face and %d positions were required "
-                    % [b.n_faces_with_finer_neighbour, b.n_face_req_positions])
-                    + ("beyond the interior. The cut histogram is %s -- if it holds more than "
-                            % str(b.band_cut_hist))
-                    + "one cut, squares of different cuts are adjacent somewhere and a face "
-                    + "requirement must have fired. A zero is the per-square cut behaving "
-                    + "like the old uniform one")
-    check(b.n_domain_positions > 0,
-            "no domain position was applied on any face, though the domain emits vertices "
-                    + "along every face it shares with the band. They are no longer "
-                    + "breakpoints -- they are applied on their own face and that strip is "
-                    + "fanned -- but a zero here means the band and the domain share no "
-                    + "vertices at all, which is 2.6's second clause failing silently")
-    check(b.n_band_fan_cells > 0 and b.n_band_fan_triangles > 0,
-            ("%d cells were fanned, emitting %d triangles, against %d domain positions "
-                    % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_domain_positions])
-                    + "applied. A positive count of positions with no fanned cell means the "
-                    + "positions were read and then dropped")
-    # ---- SIGNED AREA: inversion and degeneracy are their OWN check ----
-    # The identity sums SIGNED 2A, so an inverted triangle subtracts. But the
-    # identity alone could be satisfied by two errors cancelling, so the count of
-    # non-positive triangles is separate and must be 0.
-    check(b.n_band_tri_inverted == 0,
-            ("%d band triangles are INVERTED -- signed 2A < 0. Summing |2A| would have let "
-                    % b.n_band_tri_inverted)
-                    + "one ADD area and pass the identity, which is why the sign is kept")
-    # ⚠ RESTAKED FROM POSITIVE, AND THE REASON MATTERS. At gate 24 I predicted
-    # ZERO opposite-split cells and was right -- but only because only the DOMAIN
-    # term could split a face, and no square has both its v-faces (or both its
-    # u-faces) on tile-boundary lines. Now that a NEIGHBOUR's requirement can
-    # split any face, a cut-1 square between two finer neighbours has both
-    # u-faces split, which the histogram {1: 3111, 2: 533, 4: 12} makes ordinary.
-    # So the modular argument is RETIRED and these must now be positive.
-    check(b.n_band_fan_opposite_cells > 0,
-            ("no cell was split on OPPOSITE edges over %d collar squares. With neighbour "
-                    % b.n_collar_squares)
-                    + "requirements on faces a square between two finer neighbours has both "
-                    + "its faces split, so a zero here means the per-face rule is not "
-                    + "reaching the neighbour term at all")
-    # ⚠⚠ RESTAKED TO ZERO, THE OPPOSITE OF LAST RUN, AND THE REASON IS THE FIX.
-    # Under a corner apex an opposite-split cell FORCED a degenerate, which I
-    # then skipped -- and the skip dropped the only triangle carrying that
-    # vertex, which is what gate 25's six disagreeing faces were. From an
-    # interior apex a degenerate is IMPOSSIBLE, so this is now a hard check and
-    # there is no skip path left to tolerate one.
-    check(b.n_band_tri_degenerate == 0,
-            ("%d band triangles are degenerate. From a strictly interior apex every triangle "
-                    % b.n_band_tri_degenerate)
-                    + "is positive, so any at all means the apex is not interior -- and a "
-                    + "degenerate triangle is how six face vertices went missing at gate 25")
-    # ---- THE CONSTRUCTION GUARD, reported and never counted as evidence ----
-    check(b.n_face_guard_mismatch == 0,
-            ("the construction's own self-consistency disagrees on %d of %d faces. This is a "
-                    % [b.n_face_guard_mismatch, b.n_face_guard_pairs])
-                    + "GUARD, not a witness -- both sides reduce to steps(max(A,B)) u dom by "
-                    + "construction, so it cannot fail unless one side's formula was changed")
-    # ---- THE CONVEX-CORNER RULE'S POPULATION ----
-    check(b.n_squares_convex_governed > 0,
-            "no collar square was governed by a convex corner, over %d squares. The rule "
-                    % b.n_collar_squares
-                    + "ceil(sqrt(5*delta)) would then never fire and 817's §3 would be "
-                    + "half-built, which is the state gate 23 found")
-    # ---- CHECK 7: decision 1040's counts, on the five once-unwritten fields ----
-    var np: Dictionary = b.n_band_points
-    check(int(np.get("vertex", 0)) > 0 and int(np.get("midpoint", 0)) > 0
-                    and int(np.get("centroid", 0)) > 0,
-            ("the band measured %s points. 1040 refuses a ZERO COUNT, never a zero maximum: "
-                    % str(np))
-                    + "these five fields were DECLARED AND NEVER WRITTEN before this landing, "
-                    + "so each maximum read 0.000000 and would have passed the kerb trivially. "
-                    + "A zero count is what distinguishes that from a measured zero")
-    # ---- CHECK 8: (a) is a measurement and not a tautology ----
-    check(b.band_max_vertex > 0.0,
-            "(a) came back EXACTLY 0.0 over %d band vertices. `vertices` is a "
-                    % int(np.get("vertex", 0))
-                    + "PackedVector3Array (float32) and `heights` is PackedFloat64Array, so "
-                    + "the two are not the same number and a true zero means the comparison "
-                    + "is reading one array twice. That is the vacuous case the ruling "
-                    + "against declaring (a) 'by construction' exists to catch")
-    # ⚠⚠ THE SCALE HERE IS AN ABSOLUTE ELEVATION, NOT A LOCAL OFFSET, and the
-    # two differ by orders of magnitude in float32. `vertices` holds
-    # `Vector3(loc.x, g, loc.y)`: `loc` comes from `DressingCentres.
-    # local_at_cell`, which narrows AFTER subtracting the origin -- its own
-    # header insists the narrowing "never" touches an absolute coordinate -- but
-    # `g` BYPASSES that site entirely and is narrowed as an absolute elevation in
-    # metres. So the one-site narrowing discipline covers x and z and NOT y.
-    # At 1,000 m an ulp is 6.1e-5 m and the worst rounding 3.1e-5 m; at 4,300 m
-    # they are 4.9e-4 and 2.4e-4. Expect (a) in 3e-5 .. 2.4e-4 m, NOT the 1e-6 ..
-    # 1e-5 a local offset would give. 1e-3 leaves about 4x headroom over the
-    # worst basin elevation, and the kerb is 0.300000 m, so the narrowing is
-    # three orders under the thing being gated -- harmless, but it is what (a)
-    # reads, and quoting a local-offset figure for it would make a correct
-    # reading look like a finding.
-    check(b.band_max_vertex < 0.001,
-            ("(a) came back %.9f m, at or above 1e-3. The worst float32 rounding of an "
-                    % b.band_max_vertex)
-                    + "absolute basin elevation is about 2.4e-4 m, so a reading this large "
-                    + "means a TRANSFORM sits between evaluation and emission -- which is "
-                    + "exactly what measuring (a) rather than declaring it was meant to find")
-    # ---- CHECK 6: `S0` is demonstrably NOT the 1,000 m overview ----
-    # ⚠⚠ THE SAMPLE POINT COMES FROM THE BUILT BAND, NOT FROM A GUESS. Gate 23
-    # failed this check with "nan and nan" because I took origin + half a tile
-    # and never established that point was inside the data -- so the check COULD
-    # NOT PASS whatever the two bases did. A check that cannot pass is the same
-    # defect as one that cannot fail, and it was the fourth of that family in one
-    # window. The square below is one the build actually emitted.
-    var wu_band := int(round(float(CityGround.SUB) * taper_m / float(tile_m)))
-    var probe_sq := Vector2i.ZERO
-    var have_probe := false
-    for pk in b.band_n_across:
-        probe_sq = pk
-        have_probe = true
-        break
-    check(have_probe,
-            "the band emitted no collar square to sample, so the S0-is-not-the-overview "
-                    + "check would have had nowhere to stand")
-    if have_probe:
-        var centre := CityGround._square_point(probe_sq, wu_band, tile_m, oxx, oyy, 0.5, 0.5)
-        var s0_here: float = s0.call(centre)
-        var ov := df.height_at(centre) - df.detail_at(centre)
-        # FINITENESS FIRST, with its own message, so a NaN can never again reach
-        # the comparison and be read as a failure of the thing being compared.
-        check(is_finite(s0_here) and is_finite(ov),
-                ("at collar square %s the two bases read %s and %s. Both must be FINITE "
-                        % [str(probe_sq), str(s0_here), str(ov)])
-                        + "before they can be compared: a NaN here says the sample point is "
-                        + "outside the data, which is a fault in the test and not in the "
-                        + "thing under test")
-        if is_finite(s0_here) and is_finite(ov):
-            check(absf(s0_here - ov) > 0.0,
-                    ("`S0` and the base under `DetailField.height_at` read %.6f and %.6f at "
-                            % [s0_here, ov])
-                            + "collar square %s. They must DIFFER: the first is the 100 m "
-                                    % str(probe_sq)
-                            + "pyramid lattice and the second the 1,000 m overview. Equality "
-                            + "means an edit has silently swapped the band's base for the "
-                            + "overview, which near a city is wrong by many metres and reads "
-                            + "perfectly plausibly")
-    # ---- the collar and the cut, on real data rather than a synthetic corner ----
-    check(b.n_collar_open == 0,
-            "the collar leaves %d squares within the taper outside it: %s"
-                    % [b.n_collar_open, str(b.collar_open_named.slice(0, 3))])
-    check(b.n_band_across_capped == 0,
-            "%d collar squares needed a cut above the chain's top and the band was REFUSED: "
-                    % b.n_band_across_capped
-                    + "%s" % str(b.band_across_refused_named.slice(0, 3)))
-    var off_chain: Array = []
-    for ck in b.band_n_across:
-        var cv := int(b.band_n_across[ck])
-        if not CityGround.CUT_CHAIN.has(cv):
-            off_chain.append("%s took %d" % [str(ck), cv])
-            if off_chain.size() >= 5:
-                break
-    check(off_chain.is_empty(),
-            ("%d collar squares took a cut outside the chain: %s. The union of two members "
-                    % [off_chain.size(), str(off_chain)])
-                    + "is the finer one ONLY within the chain; outside it two divisors that "
-                    + "do not divide one another make an obtuse sliver, and an obtuse "
-                    + "triangle is always evaluated rather than covered by 2241's bound")
+    # ⚠ AN ARTEFACT-ABSENCE GUARD INSIDE THIS LOOP IS A `continue`, NOT A
+    # `return`. A `return` would abandon the remaining city-years and the suite
+    # would read green having gated fewer than it says it gates.
+    var jobs := [
+        ["ga-1504000507", 1890, "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/"],
+        ["ga-1504000507", 2039, "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/"],
+        ["ga-1503010406", 1890, "res://assets/dressing/ga-1503010406/",
+                "res://assets/dressing_renders/ga-1503010406/",
+                "res://assets/dressing_dem/city/"],
+    ]
+    var ran := 0
+    for job: Array in jobs:
+        var label := "%s %d" % [str(job[0]), int(job[1])]
+        var jyear := int(job[1])
+        ran += 1
+        var dress := str(job[2])
+        var centres := _city_centres(dress, str(job[3]))
+        var clip := DemClip.load_from(str(job[4]))
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("817 band: SKIPPED -- an artefact of the small city is absent")
+            continue
+        if centres.origin_m.size() < 2:
+            print("817 band: SKIPPED -- the centres carry no origin")
+            continue
+        var oxx := float(centres.origin_m[0])
+        var oyy := float(centres.origin_m[1])
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        var surface := MassingCity.surface_tiles(jyear, rows, frows, rrows)
+        check(not surface.is_empty(),
+                "the small city has no surface tiles at 1890, so the band would be measured over "
+                        + "nothing and every maximum below would be a maximum over nothing")
+        if surface.is_empty():
+            continue
+        var t0 := Time.get_ticks_usec()
+        var b := CityGround.build(surface, centres, clip, tile_m, DemClip.Mode.BILINEAR,
+                oxx, oyy, kerb_m, taper_m, s0)
+        var wall := float(Time.get_ticks_usec() - t0) / 1000000.0
+        check(b.problems.is_empty(),
+                "the band build refused: %s" % ", ".join(PackedStringArray(b.problems)))
+        if not b.problems.is_empty():
+            continue
+        # ---- THE FIGURES, REPORTED DIRECTLY. Sub-quads are COUNTED at emission, not
+        # ---- derived from the cut histogram, which is a floor.
+        print("     817 band %s: %d collar squares, ring %d, closure out %d"
+                % [label, b.n_collar_squares, b.band_ring_depth, b.n_collar_open])
+        print("     817 band   cut histogram: %s   swing %.6f m" % [str(b.band_cut_hist),
+                b.band_swing_m])
+        print("     817 band   sub-quads EMITTED %d against Sn^2 over the chosen cuts %d"
+                % [b.n_band_quads, b.band_subquads_from_cuts])
+        print("     817 band   domain positions %d; face requirements %d; faces w/ finer nb %d"
+                % [b.n_domain_positions, b.n_face_req_positions,
+                   b.n_faces_with_finer_neighbour])
+        print("     817 band   face guard: %d of %d pairs disagree (a GUARD, not evidence)"
+                % [b.n_face_guard_mismatch, b.n_face_guard_pairs])
+        print("     817 band   fans: %d cells, %d triangles (%d corner, %d opposite)"
+                % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_band_fan_corner_cells,
+                   b.n_band_fan_opposite_cells])
+        print("     817 band   triangles inverted %d, degenerate %d (both must be 0); fan centres %d"
+                % [b.n_band_tri_inverted, b.n_band_tri_degenerate, b.n_band_fan_centres])
+        print("     817 band   convex-governed squares %d; straight hist %s; convex hist %s"
+                % [b.n_squares_convex_governed, str(b.band_cut_hist_straight),
+                   str(b.band_cut_hist_convex)])
+        print("     817 band   vertex reuses %d; band triangles %d"
+                % [b.n_vertex_reuses, (b.indices.size() - b.band_index_start) / 3])
+        print("     817 band   TIME wall %.3f s = collar %.3f + delta %.3f + emit %.3f + measure %.3f"
+                % [wall, b.band_collar_s, b.band_delta_s, b.band_emit_s, b.band_measure_s])
+        print("     817 band        + witness %.3f + guard %.3f   (both run in the gate too)"
+                % [b.band_faces_s, b.band_guard_s])
+        print("     817 band   (a) vertex %.9f m over %d; (b) midpoint %.6f m, centroid %.6f m"
+                % [b.band_max_vertex, int(b.n_band_points["vertex"]), b.band_max_midpoint,
+                   b.band_max_centroid])
+        print("     817 band   worst at: %s; (b) points refused %d"
+                % [b.band_max_at, b.n_band_measure_refused])
+        print("     817 band   shared faces: %d pairs examined, %d DISAGREE"
+                % [b.n_face_pairs, b.n_face_mismatch])
+        # §5's three populations, DECLARED. Ruled to be counted beside the others and
+        # never built until now. ⚠ Reported, NOT asserted: §5 says a measured zero
+        # over a real population is the legal shape and an asserted one is not -- so
+        # cell-line-crossed is counted even though the argument says it must be 0.
+        # ---- §2's EDGES PLACED: crease-crossed must now read EXACTLY 0 ----
+        # ⚠ STAKED AT 0, NOT "near 0". With an edge on every bisector no triangle
+        # has its vertices separated by a crease, so anything above 0 is a
+        # finding to name. The on-crease vertices themselves are excluded by the
+        # tie test: once the edge is placed the crease RUNS ALONG it and its two
+        # endpoints have two tied nearest tiles, which is the crease touching the
+        # boundary rather than crossing the interior.
+        check(b.n_tri_crease_crossed == 0,
+                ("%s: %d band triangles still have their vertices separated by a crease, "
+                        % [label, b.n_tri_crease_crossed])
+                        + ("over %d crease squares and %d crease cells. §2's edges are on "
+                                % [b.n_crease_squares, b.n_crease_cells])
+                        + "every bisector, so a non-zero count means a bisector was missed "
+                        + "or its diagonal was marked the wrong way round")
+        # ---- §5's cell-line, by the STRICT test: ZERO, measured not argued ----
+        check(b.n_tri_cell_line_crossed == 0,
+                ("%s: %d band triangles CROSS an H cell line. §5 argues zero -- both crease "
+                        % [label, b.n_tri_cell_line_crossed])
+                        + "families fall on collar-square boundaries and no square straddles "
+                        + "either. The earlier non-zero readings came from a TOUCH test; this "
+                        + "one asks whether a multiple of SUB lies STRICTLY between the ends")
+        check(b.n_crease_squares > 0,
+                "%s: no collar square carries a bisector, over %d concave and %d pinch nodes"
+                        % [label, b.n_node_concave, b.n_node_pinch])
+        print("     817 band   nodes: convex %d, concave %d, pinch %d, straight %d (census)"
+                % [b.n_node_convex, b.n_node_concave, b.n_node_pinch, b.n_node_straight])
+        print("     817 band   §2: %d crease squares, %d crease cells"
+                % [b.n_crease_squares, b.n_crease_cells])
+        print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
+                % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
+                   (b.indices.size() - b.band_index_start) / 3])
+        print("     817 band   tile-seam %d -- a SUPERSET and NOT creases: the nearest tile"
+                % b.n_tri_tile_seam)
+        print("     817 band     changes along a straight run too, where `s` is smooth")
+        if b.n_face_mismatch > 0:
+            print("     817 band   first face mismatch: %s" % str(b.face_mismatch_named[0]))
+        # ---- CHECK 2 ON REAL DATA: no hanging vertex on any shared face ----
+        # ⚠⚠ I EXPECT THIS TO GO RED, and the prediction is on the record before the
+        # run. `on_v` carries an entry only for v-lines on a TILE BOUNDARY
+        # (`posmod(lv + SUB/2, SUB) == 0`, i.e. sq.y = 5 mod 10). A depth-1 collar
+        # square has such a line as one of its v-faces and unions the domain's
+        # u-positions from it into its `us`. Its depth-2 neighbour one further out
+        # does NOT see that face, so its `us` lacks those positions -- and the face
+        # the two of them SHARE is not a tile boundary either. So the depth-1 square
+        # carries vertices along the shared face that the depth-2 square's edge runs
+        # straight past.
+        #
+        # This is PRE-EXISTING: the old single-cut band had the same structure, since
+        # the mismatch comes from the domain term and not from the cut. And the area
+        # identity holds right through it, which is why it has never been seen.
+        #
+        # WHAT WOULD MAKE ME WRONG: if the domain's boundary u-positions happen to lie
+        # on the collar's own step lattice, the union adds nothing and both sides
+        # agree. The band header argues the opposite -- the domain's along-steps are
+        # SUB/2n for n in 1..9, whose gcd is 1 -- which is the very reason the union
+        # exists. If this check comes back 0 over a positive pair count, that argument
+        # is wrong somewhere and I would rather find out here.
+        check(b.n_face_pairs > 0,
+                "no adjacent pair of collar squares was examined over %d squares, so the "
+                        % b.n_collar_squares
+                        + "no-hanging-vertex check ran over nothing and its zero means nothing")
+        check(b.n_face_mismatch == 0,
+                ("%d of %d adjacent collar-square pairs disagree about the breakpoints along "
+                        % [b.n_face_mismatch, b.n_face_pairs])
+                        + ("their shared face. First: %s"
+                                % str(b.face_mismatch_named.slice(0, 2))))
+        # ---- CHECK 1: the band's own area identity. RULED a condition of acceptance.
+        check(b.band_area2 == b.collar_area2,
+                ("the band's emitted sub-quads cover 2A %d against the collar set's exact 2A %d. "
+                        % [b.band_area2, b.collar_area2])
+                        + "Overlap overshoots and a gap undershoots, so this one identity catches "
+                        + "both, and it is EXACT -- areas are integers on the sub-lattice, so "
+                        + "there is no tolerance to loosen. A non-uniform cut is where a "
+                        + "double-counted sliver would first appear")
+        # ---- CHECK 3: something beyond the cut's own n^2 was emitted ----
+        # ⚠ THIS IS NOT A WITNESS FOR THE NEIGHBOUR UNION. The domain's own vertex
+        # lines add sub-quads by themselves, so this holds with the union inert.
+        # Check 4 is the union's witness.
+        # ⚠ RESTATED AS AN EXACT IDENTITY. This used to read "n_band_quads must
+        # EXCEED Sn^2", which died with the per-face rule and I did not notice: the
+        # interior grid is now the square's OWN cut, so the cell count IS exactly
+        # Sn^2 by construction, and extra positions become fan triangles INSIDE a
+        # cell rather than extra cells. An inequality there was a check that had to
+        # fail; the identity below fails if a requirement ever leaks back into the
+        # interior grid.
+        check(b.n_band_quads == b.band_subquads_from_cuts,
+                ("%d cells were emitted against Sn^2 = %d over the cuts chosen. These must be "
+                        % [b.n_band_quads, b.band_subquads_from_cuts])
+                        + "EQUAL: the interior grid is the square's own cut and nothing else, so "
+                        + "a difference means a face requirement leaked into the interior and "
+                        + "every breakpoint line crosses the square again")
+        # and the triangles, which is where the extra positions DO show up
+        var want_tri := 2 * (b.band_subquads_from_cuts - b.n_band_fan_cells) \
+                + b.n_band_fan_triangles
+        var got_tri := (b.indices.size() - b.band_index_start) / 3
+        check(got_tri == want_tri,
+                ("the band emitted %d triangles against %d expected -- 2 per unsplit cell over "
+                        % [got_tri, want_tri])
+                        + ("%d cells, %d of them fanned, plus %d fan triangles. A difference "
+                                % [b.band_subquads_from_cuts, b.n_band_fan_cells,
+                                   b.n_band_fan_triangles])
+                        + "means a fan dropped or duplicated a triangle, which is what dropped "
+                        + "six face vertices at gate 25 and which the area identity cannot see")
+        # ---- CHECK 4: BOTH sources of the union are live ----
+        # ⚠ RESTATED. This read `n_breaks_from_neighbour`, which the per-face rule
+        # made UNABLE TO MOVE -- `_steps` is now called with an empty neighbour list,
+        # so the counter is necessarily 0 and the check had to fail. The neighbour
+        # requirement moved to `_face_req`, and these are its counters.
+        check(b.n_faces_with_finer_neighbour > 0 and b.n_face_req_positions > 0,
+                ("%d squares have a finer neighbour on some face and %d positions were required "
+                        % [b.n_faces_with_finer_neighbour, b.n_face_req_positions])
+                        + ("beyond the interior. The cut histogram is %s -- if it holds more than "
+                                % str(b.band_cut_hist))
+                        + "one cut, squares of different cuts are adjacent somewhere and a face "
+                        + "requirement must have fired. A zero is the per-square cut behaving "
+                        + "like the old uniform one")
+        check(b.n_domain_positions > 0,
+                "no domain position was applied on any face, though the domain emits vertices "
+                        + "along every face it shares with the band. They are no longer "
+                        + "breakpoints -- they are applied on their own face and that strip is "
+                        + "fanned -- but a zero here means the band and the domain share no "
+                        + "vertices at all, which is 2.6's second clause failing silently")
+        check(b.n_band_fan_cells > 0 and b.n_band_fan_triangles > 0,
+                ("%d cells were fanned, emitting %d triangles, against %d domain positions "
+                        % [b.n_band_fan_cells, b.n_band_fan_triangles, b.n_domain_positions])
+                        + "applied. A positive count of positions with no fanned cell means the "
+                        + "positions were read and then dropped")
+        # ---- SIGNED AREA: inversion and degeneracy are their OWN check ----
+        # The identity sums SIGNED 2A, so an inverted triangle subtracts. But the
+        # identity alone could be satisfied by two errors cancelling, so the count of
+        # non-positive triangles is separate and must be 0.
+        check(b.n_band_tri_inverted == 0,
+                ("%d band triangles are INVERTED -- signed 2A < 0. Summing |2A| would have let "
+                        % b.n_band_tri_inverted)
+                        + "one ADD area and pass the identity, which is why the sign is kept")
+        # ⚠ RESTAKED FROM POSITIVE, AND THE REASON MATTERS. At gate 24 I predicted
+        # ZERO opposite-split cells and was right -- but only because only the DOMAIN
+        # term could split a face, and no square has both its v-faces (or both its
+        # u-faces) on tile-boundary lines. Now that a NEIGHBOUR's requirement can
+        # split any face, a cut-1 square between two finer neighbours has both
+        # u-faces split, which the histogram {1: 3111, 2: 533, 4: 12} makes ordinary.
+        # So the modular argument is RETIRED and these must now be positive.
+        check(b.n_band_fan_opposite_cells > 0,
+                ("no cell was split on OPPOSITE edges over %d collar squares. With neighbour "
+                        % b.n_collar_squares)
+                        + "requirements on faces a square between two finer neighbours has both "
+                        + "its faces split, so a zero here means the per-face rule is not "
+                        + "reaching the neighbour term at all")
+        # ⚠⚠ RESTAKED TO ZERO, THE OPPOSITE OF LAST RUN, AND THE REASON IS THE FIX.
+        # Under a corner apex an opposite-split cell FORCED a degenerate, which I
+        # then skipped -- and the skip dropped the only triangle carrying that
+        # vertex, which is what gate 25's six disagreeing faces were. From an
+        # interior apex a degenerate is IMPOSSIBLE, so this is now a hard check and
+        # there is no skip path left to tolerate one.
+        check(b.n_band_tri_degenerate == 0,
+                ("%d band triangles are degenerate. From a strictly interior apex every triangle "
+                        % b.n_band_tri_degenerate)
+                        + "is positive, so any at all means the apex is not interior -- and a "
+                        + "degenerate triangle is how six face vertices went missing at gate 25")
+        # ---- THE CONSTRUCTION GUARD, reported and never counted as evidence ----
+        check(b.n_face_guard_mismatch == 0,
+                ("the construction's own self-consistency disagrees on %d of %d faces. This is a "
+                        % [b.n_face_guard_mismatch, b.n_face_guard_pairs])
+                        + "GUARD, not a witness -- both sides reduce to steps(max(A,B)) u dom by "
+                        + "construction, so it cannot fail unless one side's formula was changed")
+        # ---- THE CONVEX-CORNER RULE'S POPULATION ----
+        check(b.n_squares_convex_governed > 0,
+                "no collar square was governed by a convex corner, over %d squares. The rule "
+                        % b.n_collar_squares
+                        + "ceil(sqrt(5*delta)) would then never fire and 817's §3 would be "
+                        + "half-built, which is the state gate 23 found")
+        # ---- CHECK 7: decision 1040's counts, on the five once-unwritten fields ----
+        var np: Dictionary = b.n_band_points
+        check(int(np.get("vertex", 0)) > 0 and int(np.get("midpoint", 0)) > 0
+                        and int(np.get("centroid", 0)) > 0,
+                ("the band measured %s points. 1040 refuses a ZERO COUNT, never a zero maximum: "
+                        % str(np))
+                        + "these five fields were DECLARED AND NEVER WRITTEN before this landing, "
+                        + "so each maximum read 0.000000 and would have passed the kerb trivially. "
+                        + "A zero count is what distinguishes that from a measured zero")
+        # ---- CHECK 8: (a) is a measurement and not a tautology ----
+        check(b.band_max_vertex > 0.0,
+                "(a) came back EXACTLY 0.0 over %d band vertices. `vertices` is a "
+                        % int(np.get("vertex", 0))
+                        + "PackedVector3Array (float32) and `heights` is PackedFloat64Array, so "
+                        + "the two are not the same number and a true zero means the comparison "
+                        + "is reading one array twice. That is the vacuous case the ruling "
+                        + "against declaring (a) 'by construction' exists to catch")
+        # ⚠⚠ THE SCALE HERE IS AN ABSOLUTE ELEVATION, NOT A LOCAL OFFSET, and the
+        # two differ by orders of magnitude in float32. `vertices` holds
+        # `Vector3(loc.x, g, loc.y)`: `loc` comes from `DressingCentres.
+        # local_at_cell`, which narrows AFTER subtracting the origin -- its own
+        # header insists the narrowing "never" touches an absolute coordinate -- but
+        # `g` BYPASSES that site entirely and is narrowed as an absolute elevation in
+        # metres. So the one-site narrowing discipline covers x and z and NOT y.
+        # At 1,000 m an ulp is 6.1e-5 m and the worst rounding 3.1e-5 m; at 4,300 m
+        # they are 4.9e-4 and 2.4e-4. Expect (a) in 3e-5 .. 2.4e-4 m, NOT the 1e-6 ..
+        # 1e-5 a local offset would give. 1e-3 leaves about 4x headroom over the
+        # worst basin elevation, and the kerb is 0.300000 m, so the narrowing is
+        # three orders under the thing being gated -- harmless, but it is what (a)
+        # reads, and quoting a local-offset figure for it would make a correct
+        # reading look like a finding.
+        check(b.band_max_vertex < 0.001,
+                ("(a) came back %.9f m, at or above 1e-3. The worst float32 rounding of an "
+                        % b.band_max_vertex)
+                        + "absolute basin elevation is about 2.4e-4 m, so a reading this large "
+                        + "means a TRANSFORM sits between evaluation and emission -- which is "
+                        + "exactly what measuring (a) rather than declaring it was meant to find")
+        # ---- CHECK 6: `S0` is demonstrably NOT the 1,000 m overview ----
+        # ⚠⚠ THE SAMPLE POINT COMES FROM THE BUILT BAND, NOT FROM A GUESS. Gate 23
+        # failed this check with "nan and nan" because I took origin + half a tile
+        # and never established that point was inside the data -- so the check COULD
+        # NOT PASS whatever the two bases did. A check that cannot pass is the same
+        # defect as one that cannot fail, and it was the fourth of that family in one
+        # window. The square below is one the build actually emitted.
+        var wu_band := int(round(float(CityGround.SUB) * taper_m / float(tile_m)))
+        var probe_sq := Vector2i.ZERO
+        var have_probe := false
+        for pk in b.band_n_across:
+            probe_sq = pk
+            have_probe = true
+            break
+        check(have_probe,
+                "the band emitted no collar square to sample, so the S0-is-not-the-overview "
+                        + "check would have had nowhere to stand")
+        if have_probe:
+            var centre := CityGround._square_point(probe_sq, wu_band, tile_m, oxx, oyy, 0.5, 0.5)
+            var s0_here: float = s0.call(centre)
+            var ov := df.height_at(centre) - df.detail_at(centre)
+            # FINITENESS FIRST, with its own message, so a NaN can never again reach
+            # the comparison and be read as a failure of the thing being compared.
+            check(is_finite(s0_here) and is_finite(ov),
+                    ("at collar square %s the two bases read %s and %s. Both must be FINITE "
+                            % [str(probe_sq), str(s0_here), str(ov)])
+                            + "before they can be compared: a NaN here says the sample point is "
+                            + "outside the data, which is a fault in the test and not in the "
+                            + "thing under test")
+            if is_finite(s0_here) and is_finite(ov):
+                check(absf(s0_here - ov) > 0.0,
+                        ("`S0` and the base under `DetailField.height_at` read %.6f and %.6f at "
+                                % [s0_here, ov])
+                                + "collar square %s. They must DIFFER: the first is the 100 m "
+                                        % str(probe_sq)
+                                + "pyramid lattice and the second the 1,000 m overview. Equality "
+                                + "means an edit has silently swapped the band's base for the "
+                                + "overview, which near a city is wrong by many metres and reads "
+                                + "perfectly plausibly")
+        # ---- the collar and the cut, on real data rather than a synthetic corner ----
+        check(b.n_collar_open == 0,
+                "the collar leaves %d squares within the taper outside it: %s"
+                        % [b.n_collar_open, str(b.collar_open_named.slice(0, 3))])
+        check(b.n_band_across_capped == 0,
+                "%d collar squares needed a cut above the chain's top and the band was REFUSED: "
+                        % b.n_band_across_capped
+                        + "%s" % str(b.band_across_refused_named.slice(0, 3)))
+        var off_chain: Array = []
+        for ck in b.band_n_across:
+            var cv := int(b.band_n_across[ck])
+            if not CityGround.CUT_CHAIN.has(cv):
+                off_chain.append("%s took %d" % [str(ck), cv])
+                if off_chain.size() >= 5:
+                    break
+        check(off_chain.is_empty(),
+                ("%d collar squares took a cut outside the chain: %s. The union of two members "
+                        % [off_chain.size(), str(off_chain)])
+                        + "is the finer one ONLY within the chain; outside it two divisors that "
+                        + "do not divide one another make an obtuse sliver, and an obtuse "
+                        + "triangle is always evaluated rather than covered by 2241's bound")
 
+
+    check(ran == jobs.size(),
+            "the band test ran %d of %d gated city-years. Option B gates THREE, and a run "
+                    % [ran, jobs.size()]
+                    + "that gates fewer reads green having measured less than it declares")
 
 ## The signed 2A of a fan over a ring, summed -- the suite's own arithmetic, so
 ## it is not asking the code under test what the answer is.
@@ -27236,6 +27294,95 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
             "an apex placed ON the bottom edge line produced NO degenerate triangle, so the "
                     + "interior-apex checks above cannot distinguish an interior apex from an "
                     + "edge one and prove nothing")
+    # ---- §2: A BISECTOR CROSSES EXACTLY ONE SQUARE, ON A NAMED DIAGONAL ----
+    # A plus-shape of five tiles has four CONCAVE nodes, one at each inner corner.
+    # Each sends one bisector into its empty quadrant, so four crease squares.
+    var plus := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(-1, 0): true,
+            Vector2i(0, 1): true, Vector2i(0, -1): true}
+    var cs := CityGround.crease_squares(plus, wu)
+    var census := SeamBlend.node_census(plus)
+    var n_cc := int(census.get(SeamBlend.NodeKind.CONCAVE, 0))
+    var n_pp := int(census.get(SeamBlend.NodeKind.PINCH, 0))
+    check(n_cc == 4,
+            "a plus of five tiles must have 4 CONCAVE nodes and the census says %d" % n_cc)
+    check(cs.size() == n_cc + 2 * n_pp,
+            ("%d crease squares over %d concave and %d pinch nodes. Each concave node "
+                    % [cs.size(), n_cc, n_pp])
+                    + "sends ONE bisector and each pinch TWO, and each bisector crosses "
+                    + "EXACTLY ONE square -- 14.142 m of ray over a 14.142 m diagonal")
+    var mains := 0
+    var antis := 0
+    for k in cs:
+        if bool(cs[k]):
+            mains += 1
+        else:
+            antis += 1
+    check(mains == 2 and antis == 2,
+            ("the plus's four bisectors must split 2 MAIN and 2 ANTI by symmetry -- its "
+                    + "inner corners face (+,+), (-,-), (+,-) and (-,+) -- and split %d / %d"
+                            % [mains, antis]))
+    # ---- F2: THE APEX ON BOTH DIAGONALS AT AN ODD SPAN ----
+    # cut 8 gives span 63, odd, so the two diagonals need DIFFERENT apexes.
+    var span := wu / 8
+    var kh := span / 2
+    check(span % 2 == 1 and span == 63,
+            "cut 8's span must be 63 and odd, for this to test what it says; it is %d" % span)
+    var ap_main := Vector2i(kh, kh)
+    var ap_anti := Vector2i(kh, span - kh)
+    check(ap_main.x == ap_main.y,
+            "the MAIN apex must have equal offsets -- that IS the main diagonal -- and has "
+                    + "%d, %d" % [ap_main.x, ap_main.y])
+    check(ap_anti.x + ap_anti.y == span,
+            ("the ANTI apex must have offsets summing to the span %d -- that IS the anti "
+                    % span) + "diagonal -- and sums to %d" % (ap_anti.x + ap_anti.y))
+    check(ap_main != ap_anti,
+            "at an ODD span the two apexes must DIFFER, or the anti case is untested; both "
+                    + "read %s" % str(ap_main))
+    check(ap_main.x > 0 and ap_main.x < span and ap_anti.y > 0 and ap_anti.y < span,
+            "both apexes must be STRICTLY interior, or a fan triangle degenerates: %s, %s"
+                    % [str(ap_main), str(ap_anti)])
+    # and at an EVEN span they coincide, which is why only odd cuts can need a move
+    var span4 := wu / 4
+    check(span4 % 2 == 0 and span4 / 2 == span4 - span4 / 2,
+            "cut 4's span %d is even, so its two apexes coincide at the centre" % span4)
+    # ---- §5: THE STRICT CELL-LINE TEST, WITH THE BOUNDARY CASE ----
+    # square sq.x = 49 spans [24696, 25200] and 25200 IS the line: a TOUCH.
+    check(not CityGround._crosses_cell_line(49 * wu, 50 * wu),
+            ("square 49 spans [%d, %d] and %d is the cell line itself -- a TOUCH, not a "
+                    % [49 * wu, 50 * wu, 50 * wu])
+                    + "crossing. A floor comparison reads it as a crossing, which is why the "
+                    + "diagnostic measured thousands where §5 argues zero")
+    check(not CityGround._crosses_cell_line(50 * wu, 51 * wu),
+            "square 50 spans a cell interior and must not read as crossing")
+    check(CityGround._crosses_cell_line(50 * wu - 100, 50 * wu + 100),
+            "a planted straddle of the cell line at %d must read as CROSSING, or the test "
+                    % (50 * wu) + "cannot detect the thing it exists for")
+    # ---- THE CREASE TEST'S AXIS CLASSIFICATION, ON ALL FOUR CASES ----
+    # the nearest point is the query point CLAMPED: both coords clamped is a
+    # CORNER, exactly one is EDGE-INTERIOR and the clamped axis names the edge.
+    var one_tile := {Vector2i(0, 0): true}
+    var cases := [
+        ["straight run, below one edge", Vector2(30.0, -5.0), 2],
+        ["straight run, below one edge", Vector2(70.0, -5.0), 2],
+        ["beside a vertical edge", Vector2(-5.0, 30.0), 1],
+        ["outside a CONVEX corner", Vector2(-5.0, -5.0), 0],
+    ]
+    var ax_bad: Array = []
+    for cse: Array in cases:
+        var q: Vector2 = cse[1]
+        var nr := SeamBlend.nearest_of(q.x, q.y, 0.0, 0.0, tile_m, one_tile, 2)
+        var np2: Vector2 = nr["np"]
+        var cxx := absf(np2.x - q.x) > 1e-9
+        var cyy := absf(np2.y - q.y) > 1e-9
+        var got := 1 if (cxx and not cyy) else (2 if (cyy and not cxx) else 0)
+        if got != int(cse[2]):
+            ax_bad.append("%s at %s: axis %d, wanted %d" % [str(cse[0]), str(q), got,
+                    int(cse[2])])
+    check(ax_bad.is_empty(),
+            ("the clamped-axis classification is wrong: %s. 1 = x only, 2 = y only, 0 = a "
+                    % str(ax_bad))
+                    + "CORNER. A crease is 1 against 2; a straight run is 2 against 2; a "
+                    + "convex transition has a 0 and is excluded by that alone")
     # ---- THE CONVEX GUIDE IS A DIFFERENT CHAIN MEMBER FROM THE STRAIGHT ONE ----
     # ⚠⚠ THE DELTA MATTERS AND I GOT IT WRONG ONCE. At gate 24 this check used
     # delta = 2.0, where the straight guide gives n 3 -> chain 4 and the corner

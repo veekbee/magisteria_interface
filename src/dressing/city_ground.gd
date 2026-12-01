@@ -244,6 +244,24 @@ class Built extends RefCounted:
     ## Reporting only -- nothing is asserted on it.
     var band_worst_b: Array = []
 
+    ## §2's CREASE EDGES. A concave or pinch bisector crosses exactly one collar
+    ## square, along one of its diagonals, and the emission is made to put an edge
+    ## there -- a diagonal choice in an unfanned cell, an apex choice in a fanned
+    ## one. Both cost nothing: see `crease_squares` and the apex comment.
+    var n_crease_squares := 0         ## squares a bisector crosses
+    var n_crease_cells := 0           ## cells within them on the diagonal
+
+    ## ⚠ THE NODE CENSUS, COUNTED BY THE FUNCTION THAT COUNTS IT. I derived the
+    ## concave count as "convex − 4", which is the turning-number identity for a
+    ## SIMPLE rectilinear polygon -- with `h` holes it is `4(1−h)`, and over
+    ## several components it is a sum. So the figure assumed one component and no
+    ## holes in a city with neither, and PINCH is a class the identity does not
+    ## cover at all. `SeamBlend.node_census` already returns all five kinds.
+    var n_node_convex := 0
+    var n_node_concave := 0
+    var n_node_pinch := 0
+    var n_node_straight := 0
+
     ## The convex-corner cut rule's population, reported rather than assumed.
     var n_squares_convex_governed := 0
     var band_cut_hist_straight := {}  ## cut -> squares, straight rule
@@ -928,6 +946,12 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     # `taper_m + half_diag` of a node may contain a point within `taper_m` of it,
     # which is what makes this the bound rather than a chosen radius.
     var half_diag := 0.5 * sqrt(2.0) * float(tile_m) * float(wu) / float(SUB)
+    # F1: the census, by the function that COUNTS the kinds
+    var census := SeamBlend.node_census(idx)
+    out.n_node_convex = int(census.get(SeamBlend.NodeKind.CONVEX, 0))
+    out.n_node_concave = int(census.get(SeamBlend.NodeKind.CONCAVE, 0))
+    out.n_node_pinch = int(census.get(SeamBlend.NodeKind.PINCH, 0))
+    out.n_node_straight = int(census.get(SeamBlend.NodeKind.STRAIGHT, 0))
     var swing := 0.0
     var cuts := {}
     for ck in collar:
@@ -1018,6 +1042,11 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     var t_guard := Time.get_ticks_usec()
     _check_faces_construction(out, collar, cuts, wu, on_u, on_v)
     out.band_guard_s = float(Time.get_ticks_usec() - t_guard) / 1000000.0
+    # ---- §2's CREASE SQUARES, so the emission can put an edge on each bisector
+    var creases := crease_squares(idx, wu)
+    for ck2 in creases:
+        if collar.has(ck2):
+            out.n_crease_squares += 1
     # ---- EMIT: the interior is each square's own cut, and every additional
     # ---- position belongs to the one face it arrives at ----
     var t_emit := Time.get_ticks_usec()
@@ -1059,6 +1088,9 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
         var emit_from := out.indices.size()
         var a_last := us.size() - 2
         var b_last := vs.size() - 2
+        # §2: does a bisector cross this square, and along which diagonal?
+        var has_crease := creases.has(sq)
+        var crease_main := bool(creases.get(sq, true))
         for a: int in range(us.size() - 1):
             for b: int in range(vs.size() - 1):
                 var ua := int(us[a])
@@ -1070,6 +1102,15 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                 var e_top: Array = _within(req_top, ua, ua1) if b == b_last else []
                 var e_lft: Array = _within(req_lft, vb, vb1) if a == 0 else []
                 var e_rgt: Array = _within(req_rgt, vb, vb1) if a == a_last else []
+                # ⚠ THE CELLS ON THE SQUARE'S DIAGONAL. A square at cut `n` has
+                # its diagonal as the union of `n` diagonal cells' diagonals, so
+                # those `n` cells need the alignment -- `a == b` for the main
+                # diagonal, `a + b == n - 1` for the anti.
+                var on_crease := false
+                if has_crease:
+                    on_crease = (a == b) if crease_main else (a + b == a_last)
+                if on_crease:
+                    out.n_crease_cells += 1
                 var ring := _cell_ring(ua, ua1, vb, vb1, e_lft, e_top, e_rgt, e_bot)
                 var vix: Array = []
                 var refused := false
@@ -1113,8 +1154,26 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                     # floored midpoint has three units of margin either side, not
                     # the bare one that "span >= 2" would leave. Chain spans:
                     # 504, 252, 126, 63, 21, 7, 1 -- only cut 504 is unsplittable.
-                    var cu := ua + (ua1 - ua) / 2
-                    var cv := vb + (vb1 - vb) / 2
+                    # ⚠⚠ THE APEX GOES ON THE BISECTOR'S OWN DIAGONAL, and that
+                    # is §2's whole cost argument on its new ground. The apex is
+                    # ALREADY on the main diagonal at every parity, because its
+                    # two offsets are EQUAL -- the inventory's claim that it is
+                    # off the diagonal at cuts 8, 24 and 72 compared the offset
+                    # against the exact CENTRE, which is a different thing. For
+                    # an ANTI-diagonal crease the apex moves to
+                    # `(ua + k, vb1 - k)`, which lies on `(u-ua) + (v-vb) = span`
+                    # and is strictly interior for span >= 2. At span 63, k = 31
+                    # gives (ua+31, vb+32).
+                    #
+                    # With the apex ON the diagonal, every fan triangle holding a
+                    # corner also holds the apex, so corner-apex IS an edge: the
+                    # diagonal is a PATH OF TWO EDGES. No extra vertex, no extra
+                    # triangle.
+                    var k_half := (ua1 - ua) / 2
+                    var cu := ua + k_half
+                    var cv := vb + k_half
+                    if on_crease and not crease_main:
+                        cv = vb1 - k_half
                     var kc := _band_vertex(out, seen, cu, cv, centres, tile_m,
                             origin_x, origin_y, ox, oy, clip, zc, s_at, idx, taper_m)
                     if kc < 0:
@@ -1135,7 +1194,14 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
                 else:
                     # UNSPLIT, which is almost every cell: the same two triangles
                     # as before any of this, bit for bit.
-                    for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+                    # ⚠ THE DIAGONAL IS A CHOICE AND COSTS NOTHING. Fanning the
+                    # 4-ring from index 0 puts the edge on `p00-p11`, the MAIN
+                    # diagonal; from index 1 it puts it on `p01-p10`, the ANTI.
+                    # Two triangles either way.
+                    var splits: Array = [[0, 1, 2], [0, 2, 3]]
+                    if on_crease and not crease_main:
+                        splits = [[1, 2, 3], [1, 3, 0]]
+                    for tri: Array in splits:
                         var w0: Vector2i = ring[int(tri[0])]
                         var w1: Vector2i = ring[int(tri[1])]
                         var w2: Vector2i = ring[int(tri[2])]
@@ -1158,6 +1224,48 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     var t_meas := Time.get_ticks_usec()
     _band_measure(out, ox, oy, tile_m, clip, zc, s_at, idx, taper_m)
     out.band_measure_s = float(Time.get_ticks_usec() - t_meas) / 1000000.0
+
+
+## §2's CREASE SQUARES: every square a concave or pinch bisector crosses, and
+## WHICH DIAGONAL of it the bisector runs along. `true` = the MAIN diagonal (low
+## corner to high corner), `false` = the ANTI diagonal.
+##
+## ⚠ EACH BISECTOR CROSSES EXACTLY ONE SQUARE, re-derived rather than carried.
+## On a concave bisector the two nearest edges are equidistant, so at ray-distance
+## `r` from the node `s = r/sqrt(2)`; `s = taper_m` at `r = taper_m*sqrt(2)` =
+## 14.142 m. A 45-degree ray crosses one 10 m square corner to corner over
+## `10*sqrt(2)` = 14.142 m. So the ray enters at the node -- which IS a square
+## corner, since a node sits at `sq = n*per - per/2` -- and leaves at that
+## square's far corner EXACTLY where `s = taper_m`. §2 said "about 10 squares per
+## concave corner"; it is ONE.
+##
+## ⚠ WHICH SQUARE AND WHICH DIAGONAL. A node is the corner of four squares. The
+## bisector goes into the EMPTY quadrant, so the square is the one in that
+## quadrant and the diagonal is the one through the node's own corner: the MAIN
+## diagonal for the `(+,+)` and `(-,-)` quadrants, the ANTI for `(+,-)` and
+## `(-,+)`. A CONCAVE node has exactly one empty quadrant; a PINCH has two.
+static func crease_squares(idx: Dictionary, wu: int) -> Dictionary:
+    var per := SUB / wu
+    var nodes := {}
+    for k in idx:
+        var gi: Vector2i = k
+        for dx: int in 2:
+            for dy: int in 2:
+                nodes[Vector2i(gi.x + dx, gi.y + dy)] = true
+    var out := {}
+    for nk in nodes:
+        var n: Vector2i = nk
+        var cls := SeamBlend.node_class(n.x, n.y, idx)
+        if cls != SeamBlend.NodeKind.CONCAVE and cls != SeamBlend.NodeKind.PINCH:
+            continue
+        for qx: int in 2:
+            for qy: int in 2:
+                if idx.has(Vector2i(n.x - 1 + qx, n.y - 1 + qy)):
+                    continue
+                var sx := n.x * per - per / 2 - (1 - qx)
+                var sy := n.y * per - per / 2 - (1 - qy)
+                out[Vector2i(sx, sy)] = qx == qy
+    return out
 
 
 ## The members of a sorted array strictly between `lo` and `hi`.
@@ -1352,6 +1460,17 @@ static func _compare_face(out: Built, a: Array, b: Array, sa: Vector2i, sb: Vect
                 + "area exactly")
 
 
+## Does an integer multiple of `SUB` lie STRICTLY between `lo` and `hi`? That is
+## a cell line CROSSED, as distinct from touched.
+##
+## The smallest multiple strictly above `lo` is `(floor(lo/SUB) + 1) · SUB`;
+## the span crosses one iff that is strictly below `hi`. Worked: `[24696, 25200]`
+## gives `25200`, which is NOT below `25200`, so a square whose face IS the line
+## does not cross it. A planted straddle `[25100, 25300]` does.
+static func _crosses_cell_line(lo: int, hi: int) -> bool:
+    return (_cell_of(lo) + 1) * SUB < hi
+
+
 ## The cell a lattice coordinate falls in. An integer cell coordinate is a
 ## multiple of `SUB`, so this is the floor of the division -- and it must FLOOR,
 ## not truncate, because lattice coordinates go negative.
@@ -1441,6 +1560,8 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
     var near_t := {}
     var near_dir := {}
     var near_pt := {}
+    var near_ax := {}
+    var near_ties := {}
     var seen_v := {}
     for i: int in range(out.band_index_start, out.indices.size()):
         var vi := int(out.indices[i])
@@ -1456,6 +1577,12 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         # at `s = 0` the vertex IS its nearest point and the direction is
         # undefined; ZERO marks that and the test skips such a vertex.
         near_dir[vi] = off.normalized() if off.length() > 1e-9 else Vector2.ZERO
+        # WHICH COORDINATE WAS CLAMPED: 1 = x only, 2 = y only, 0 = both (a
+        # CORNER) or neither (inside). Only 1-against-2 is a crease.
+        var cx := absf(npv.x - vw.x) > 1e-9
+        var cy := absf(npv.y - vw.y) > 1e-9
+        near_ax[vi] = 1 if (cx and not cy) else (2 if (cy and not cx) else 0)
+        near_ties[vi] = int(nr["ties"])
         var da := absf(float(out.vertices[vi].y) - float(out.heights[vi]))
         n_v += 1
         if da > out.band_max_vertex:
@@ -1485,9 +1612,21 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
             var ta: Vector2i = near_t[ia]
             if (near_t[ib] as Vector2i) != ta or (near_t[ic] as Vector2i) != ta:
                 out.n_tri_tile_seam += 1
-        # and the CREASE: directions disagreeing beyond 30 degrees AND the nearest
-        # points differing. A concave corner turns the direction by 90; a straight
-        # run turns it by 0; a convex corner turns it without moving the point.
+        # ---- THE EXACT CREASE TEST: EDGE-INTERIOR ON NON-PARALLEL EDGES ----
+        # ⚠⚠ THE ANGLE TEST IT REPLACES WAS A HEURISTIC AND OVER-COUNTED TWICE.
+        # The nearest point is the query point CLAMPED to the nearest tile's box:
+        # BOTH coordinates clamped means it is a CORNER, exactly ONE clamped means
+        # EDGE-INTERIOR and the clamped AXIS names the edge. A crease is where the
+        # nearest FEATURE switches between two NON-PARALLEL edges, so:
+        #
+        #   straight run, one edge      edge-y vs edge-y   same axis -> no crease
+        #   straight run, a TILE SEAM   edge-y vs edge-y   same axis -> no crease
+        #   convex transition           edge-x vs CORNER   not interior -> no crease
+        #   concave bisector            edge-x vs edge-y   -> CREASE
+        #
+        # ⚠ AND IT CATCHES A BAND-CLIPPED CONCAVE CORNER, whose turn can be under
+        # 90 degrees: still edge-x against edge-y. The angle test could miss that,
+        # so this is strictly better and not merely tidier.
         var creased := false
         var worst_ang := 0.0
         var tri_i := [ia, ib, ic]
@@ -1495,18 +1634,31 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
             for k2: int in range(k + 1, 3):
                 var va := int(tri_i[k])
                 var vb2 := int(tri_i[k2])
-                if not near_dir.has(va) or not near_dir.has(vb2):
+                if not near_ax.has(va) or not near_ax.has(vb2):
                     continue
-                var da: Vector2 = near_dir[va]
-                var db2: Vector2 = near_dir[vb2]
-                if da == Vector2.ZERO or db2 == Vector2.ZERO:
-                    continue
-                var ang := rad_to_deg(absf(da.angle_to(db2)))
-                if ang > worst_ang:
-                    worst_ang = ang
-                if ang > 30.0 and (near_pt[va] as Vector2).distance_to(
-                        near_pt[vb2] as Vector2) > 1e-6:
+                var axa := int(near_ax[va])
+                var axb := int(near_ax[vb2])
+                # 1 = clamped in x only, 2 = clamped in y only, 0 = a corner or
+                # interior. Non-parallel edge-interior pairs are 1 against 2.
+                # ⚠⚠ A VERTEX WITH TWO OR MORE TIED NEAREST TILES IS **ON** THE
+                # CREASE, not across it. Once §2's edges are placed the crease
+                # RUNS ALONG a triangle edge, so its two endpoints tie -- and
+                # `nearest_of` breaks the tie by lowest key, giving them ONE axis
+                # arbitrarily. Without this exclusion such a pair reads
+                # 1-against-2 and the triangle is flagged CROSSED on a CORRECT
+                # fix, so the count could never reach zero. The crease touching
+                # the boundary is not the crease crossing the interior.
+                var on_a := int(near_ties.get(va, 1)) >= 2
+                var on_b := int(near_ties.get(vb2, 1)) >= 2
+                if axa > 0 and axb > 0 and axa != axb and not on_a and not on_b:
                     creased = true
+                if near_dir.has(va) and near_dir.has(vb2):
+                    var da: Vector2 = near_dir[va]
+                    var db2: Vector2 = near_dir[vb2]
+                    if da != Vector2.ZERO and db2 != Vector2.ZERO:
+                        var ang := rad_to_deg(absf(da.angle_to(db2)))
+                        if ang > worst_ang:
+                            worst_ang = ang
         if creased:
             out.n_tri_crease_crossed += 1
         # 2. obtuse: at each vertex, the dot of the two edge vectors. Negative is
@@ -1533,7 +1685,14 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         var lu_hi := maxi(maxi(int(lus[0]), int(lus[1])), int(lus[2]))
         var lv_lo := mini(mini(int(lvs[0]), int(lvs[1])), int(lvs[2]))
         var lv_hi := maxi(maxi(int(lvs[0]), int(lvs[1])), int(lvs[2]))
-        if _cell_of(lu_lo) != _cell_of(lu_hi) or _cell_of(lv_lo) != _cell_of(lv_hi):
+        # ⚠⚠ STRICTLY BETWEEN, NOT A FLOOR COMPARISON. `floor(lo/SUB) !=
+        # floor(hi/SUB)` reads a TOUCH as a crossing: square sq.x = 49 spans
+        # [24696, 25200] and 25200 IS the cell line, so floor puts the boundary
+        # point in the next cell. That is why the diagnostic measured 798 / 792 /
+        # 7,712 / 68,153 where §5 argues ZERO -- about 19% of squares have a face
+        # on a cell line, at roughly 1.1 triangles each. §5 is right and the test
+        # was wrong.
+        if _crosses_cell_line(lu_lo, lu_hi) or _crosses_cell_line(lv_lo, lv_hi):
             out.n_tri_cell_line_crossed += 1
         for e: int in 3:
             var j := (e + 1) % 3
