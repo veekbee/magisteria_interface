@@ -236,6 +236,14 @@ class Built extends RefCounted:
     ## the honest form; calling it the count would be a figure that cannot be
     ## wrong.
     var n_tri_crease_crossed := 0     ## by the node-classified test: EXACT here
+    ## ⚠⚠ THE NARROWING MECHANISM'S THREE FIELDS. `lat_disagree` is staked at
+    ## 0 and `narrow_would_differ` ABOVE 0 -- see `_check_no_narrowing` for why a
+    ## control is not optional here.
+    var n_band_lat_checked := 0
+    var n_band_lat_disagree := 0
+    var n_band_narrow_would_differ := 0
+    var band_narrow_named: Array = []
+    var band_narrow_s := 0.0
     var n_pair_unclassified := 0      ## a non-parallel pair whose shared node is neither
                                       ## concave/pinch nor convex. STAKED AT 0: the
                                       ## reasoning says it cannot occur, and a count is
@@ -910,7 +918,7 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     # ---- THE SET, and its closure, built by a function the suite can call ----
     out.band_index_start = out.indices.size()
     var t_collar := Time.get_ticks_usec()
-    var cl := collar_of(idx, wu, tile_m, ox, oy, taper_m)
+    var cl := collar_of(idx, wu, tile_m, taper_m)
     var collar: Dictionary = cl["squares"]
     var zc := {}
     out.n_collar_squares = collar.size()
@@ -935,8 +943,11 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     # square 10 m across; it under-reads the swing wherever the surface turns
     # inside the square, and every count run (i) reported is a FLOOR for that
     # reason. A max over five can only RAISE a cut, never lower it.
-    var fus := [0.0, 1.0, 0.0, 1.0, 0.5]
-    var fvs := [0.0, 0.0, 1.0, 1.0, 0.5]
+    # ⚠ TWICE the fraction, as integers: every probe the band asks for is a
+    # half-step, so `_square_lat` places all five on the EXACT integer lattice and
+    # no absolute coordinate is narrowed to find them. Gate 30's defect.
+    var fus := [0, 2, 0, 2, 1]
+    var fvs := [0, 0, 2, 2, 1]
     # ---- THE CONVEX NODES, for the corner rule's sqrt(5) ----
     # ⚠ `idx`, keyed by Vector2i, NOT `surface`, which is keyed by the tile KEY
     # STRING. `node_class` takes the index. The instrument that first measured
@@ -967,9 +978,11 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
         var sq: Vector2i = ck
         var d_max := -1.0
         for i: int in 5:
-            var p := _square_point(sq, wu, tile_m, ox, oy, float(fus[i]), float(fvs[i]))
-            var h := CitySurface.h_at(p.x, p.y, ox, oy, tile_m, clip, zc, out.problems)
-            var sh: float = s_at.call(p)
+            var pl := _square_lat(sq, wu, int(fus[i]), int(fvs[i]))
+            var px := _lattice_world_x(pl.x, ox, tile_m)
+            var py := _lattice_world_y(pl.y, oy, tile_m)
+            var h := CitySurface.h_at(px, py, ox, oy, tile_m, clip, zc, out.problems)
+            var sh: float = s_at.call(px, py)
             if not is_nan(h) and not is_nan(sh):
                 d_max = maxf(d_max, absf(sh - h))
         if d_max < 0.0:
@@ -1497,25 +1510,36 @@ static func _cell_of(lat: int) -> int:
 ## figure makes that readable: everything here sits on the integer sub-lattice, so
 ## a true tie is exact in integers and only the float path can blur it.
 static func _note_crease_pair(out: Built, va: int, vb: int, nd: Vector2i, nc: int,
-        axa: int, axb: int, pa: Vector2, pb: Vector2, ties: Dictionary,
+        axa: int, axb: int, pa: Vector2i, pb: Vector2i, ties: Dictionary,
         d1: Dictionary, d2: Dictionary, idx: Dictionary, tile_m: int,
-        ox: float, oy: float, lu: PackedInt64Array, lv: PackedInt64Array) -> void:
+        lu: PackedInt64Array, lv: PackedInt64Array) -> void:
     if out.band_crease_pairs.size() >= 20:
         return
     # the node's EMPTY quadrant gives the bisector direction, and the cross
     # product says which side of it each vertex lies on. Same side means the
     # bisector does NOT separate them, whatever the node classifies as.
-    var bis := Vector2.ZERO
+    # ⚠⚠ EXACT INTEGERS, AND GATE 30 SAID WHY. This read
+    # `wa - Vector2(nwx, nwy)`, where BOTH operands were absolute coordinates
+    # narrowed to 32 bits before the subtraction -- the one order
+    # `dressing_centres.gd`'s header forbids. The cross product of two
+    # doubly-narrowed vectors is how `side` came back EXACTLY 0 on 56 of 60
+    # rows: not vertices lying on the bisector, but a difference destroyed.
+    # The node is at lat `n * SUB - SUB / 2` and the vertices are at integer
+    # lat, so the offsets and the cross product are integers and the sign is
+    # the sign.
+    var biu := 0
+    var biv := 0
     for qx: int in 2:
         for qy: int in 2:
             if not idx.has(Vector2i(nd.x - 1 + qx, nd.y - 1 + qy)):
-                bis = Vector2(float(qx) * 2.0 - 1.0, float(qy) * 2.0 - 1.0).normalized()
-    var nwx := ox + float(nd.x) * float(tile_m)
-    var nwy := oy + float(nd.y) * float(tile_m)
-    var wa := _lattice_world(int(lu[va]), int(lv[va]), ox, oy, tile_m)
-    var wb := _lattice_world(int(lu[vb]), int(lv[vb]), ox, oy, tile_m)
-    var ra := wa - Vector2(nwx, nwy)
-    var rb := wb - Vector2(nwx, nwy)
+                biu = qx * 2 - 1
+                biv = qy * 2 - 1
+    var nlu := nd.x * SUB - SUB / 2
+    var nlv := nd.y * SUB - SUB / 2
+    var rau := int(lu[va]) - nlu
+    var rav := int(lv[va]) - nlv
+    var rbu := int(lu[vb]) - nlu
+    var rbv := int(lv[vb]) - nlv
     var per_m := float(SUB) / float(tile_m)
     # ⚠⚠ THE TWO FRAMES, READ AS QUANTITIES THAT CAN DISAGREE. Three
     # derivations off the gate-29 dump all failed to reproduce its residue of
@@ -1546,10 +1570,6 @@ static func _note_crease_pair(out: Built, va: int, vb: int, nd: Vector2i, nc: in
     # expression, so their difference is zero by construction and would certify
     # nothing whatever it printed. A stake that cannot fail is the defect B1
     # already cost a landing once.
-    var f64ax := ox + (float(lu[va]) / float(SUB) + 0.5) * float(tile_m)
-    var f64ay := oy + (float(lv[va]) / float(SUB) + 0.5) * float(tile_m)
-    var f64bx := ox + (float(lu[vb]) / float(SUB) + 0.5) * float(tile_m)
-    var f64by := oy + (float(lv[vb]) / float(SUB) + 0.5) * float(tile_m)
     out.band_crease_pairs.append({
         "node": nd, "cls": nc,
         "ax": "%d/%d" % [axa, axb],
@@ -1558,17 +1578,20 @@ static func _note_crease_pair(out: Built, va: int, vb: int, nd: Vector2i, nc: in
         "d_b": float(d1.get(vb, -1.0)), "gap_b": float(d2.get(vb, INF)) - float(d1.get(vb, 0.0)),
         "gap_a_sub": (float(d2.get(va, INF)) - float(d1.get(va, 0.0))) * per_m,
         "gap_b_sub": (float(d2.get(vb, INF)) - float(d1.get(vb, 0.0))) * per_m,
-        "side_a": signf(ra.cross(bis)), "side_b": signf(rb.cross(bis)),
+        "side_a": float(signi(rau * biv - rav * biu)),
+        "side_b": float(signi(rbu * biv - rbv * biu)),
         "lat_a": Vector2i(int(lu[va]), int(lv[va])),
         "lat_b": Vector2i(int(lu[vb]), int(lv[vb])),
-        "dw_a_x": f64ax - float(wa.x), "dw_a_y": f64ay - float(wa.y),
-        "dw_b_x": f64bx - float(wb.x), "dw_b_y": f64by - float(wb.y),
         "d_a_sub": float(d1.get(va, -1.0)) * per_m,
         "d_b_sub": float(d1.get(vb, -1.0)) * per_m,
-        "dlat_a_u": float(lu[va]) - ((float(pa.x) - ox) / float(tile_m) - 0.5) * float(SUB),
-        "dlat_a_v": float(lv[va]) - ((float(pa.y) - oy) / float(tile_m) - 0.5) * float(SUB),
-        "dlat_b_u": float(lu[vb]) - ((float(pb.x) - ox) / float(tile_m) - 0.5) * float(SUB),
-        "dlat_b_v": float(lv[vb]) - ((float(pb.y) - oy) / float(tile_m) - 0.5) * float(SUB),
+        # ⚠ `dlat` IS NOW EXACT BY TYPE, and that is the point of the fix, not a
+        # check: `pa`/`pb` are lat integers, so these are integers. The check that
+        # CAN fail is `_check_no_narrowing`, which compares the exact path against
+        # a float64 recomputation and proves, with a control, that the narrowed
+        # path would still disagree. A field that cannot be wrong is evidence of
+        # the construction, not of the run.
+        "dlat_a_u": float(int(lu[va]) - pa.x), "dlat_a_v": float(int(lv[va]) - pa.y),
+        "dlat_b_u": float(int(lu[vb]) - pb.x), "dlat_b_v": float(int(lv[vb]) - pb.y),
     })
 
 
@@ -1593,24 +1616,107 @@ static func _note_b(out: Built, d: float, kind: String, at: int, lu: int, lv: in
 ## One world position from an exact integer lattice coordinate. The band's own
 ## conversion, in one place, so a measurement and an emission cannot disagree
 ## about where a vertex is.
-static func _lattice_world(lu: int, lv: int, ox: float, oy: float,
-        tile_m: int) -> Vector2:
-    return Vector2(ox + (float(lu) / float(SUB) + 0.5) * float(tile_m),
-            oy + (float(lv) / float(SUB) + 0.5) * float(tile_m))
+## A lattice position in world metres, AS TWO float64 SCALARS.
+##
+## ⚠⚠ NOT A `Vector2`, AND THAT IS THE WHOLE POINT. This returned one
+## until gate 30 measured what it cost: a `Vector2` carries 32-bit components in
+## a standard build, and the loss was
+## dw = (-0.04280216828919947, -0.04555916087701917) m -- which IS the crease
+## dump's entire residue, `|dw_x| + |dw_y|` in sub units to every digit printed.
+## `dressing_centres.gd`'s header had already forbidden narrowing "on the
+## absolute EPSG:5070 coordinate" and put the cost at "about 0.125 m". This path
+## did it anyway, because nothing enforced the rule. `_check_no_narrowing` is now
+## the mechanism, and it fails if any narrowing returns to the measured path.
+static func _lattice_world_x(lu: int, ox: float, tile_m: int) -> float:
+    return ox + (float(lu) / float(SUB) + 0.5) * float(tile_m)
+
+
+static func _lattice_world_y(lv: int, oy: float, tile_m: int) -> float:
+    return oy + (float(lv) / float(SUB) + 0.5) * float(tile_m)
+
+
+## A square's LATTICE coordinate at half-step fractions, in exact integers.
+## `fu2`/`fv2` are TWICE the fraction: 0, 1 or 2 for the low corner, the midpoint
+## and the far corner, which is every fraction the band asks for.
+##
+## `(2 * sq + f) * wu / 2` is EXACT, so no probe point needs a world coordinate
+## formed before its lattice one. Why, precisely, because the two cases differ:
+## for `f = 0` and `f = 2` it reduces to `sq * wu` and `(sq + 1) * wu` and holds
+## at ANY `wu`; only the midpoint `f = 1` needs `wu` even, and `_band`'s chain
+## guard already refuses an odd one, since `CUT_CHAIN` contains 2 and every member
+## must divide `wu`. The ordering works out: `_least_s` runs BEFORE that guard but
+## asks only for corners, and the five-point probe, which asks for the centre,
+## runs after it.
+static func _square_lat(sq: Vector2i, wu: int, fu2: int, fv2: int) -> Vector2i:
+    return Vector2i((2 * sq.x + fu2) * wu / 2, (2 * sq.y + fv2) * wu / 2)
 
 
 ## `G*` at an arbitrary world point, or NAN where `H` or `S` refuses. The same
 ## composition `_band_vertex` uses, so (b) is measured against the field the
 ## vertices were built from and not a second derivation of it.
-static func _g_star_at(wp: Vector2, ox: float, oy: float, tile_m: int,
+## ⚠ TWO float64 SCALARS, NOT A `Vector2`. A midpoint and a centroid are not
+## on the integer lattice, so they cannot use the exact integer path -- but they
+## can at least avoid being narrowed on the way in. See `_lattice_world_x`.
+static func _g_star_at(wx: float, wy: float, ox: float, oy: float, tile_m: int,
         clip: DemClip, zc: Dictionary, s_at: Callable, idx: Dictionary,
         taper_m: float, out: Built) -> float:
-    var h := CitySurface.h_at(wp.x, wp.y, ox, oy, tile_m, clip, zc, out.problems)
-    var sh: float = s_at.call(wp)
+    var h := CitySurface.h_at(wx, wy, ox, oy, tile_m, clip, zc, out.problems)
+    var sh: float = s_at.call(wx, wy)
     if is_nan(h) or is_nan(sh):
         return NAN
-    var sd := SeamBlend.distance_to_domain(wp.x, wp.y, ox, oy, tile_m, idx, 2)
+    var sd := SeamBlend.distance_to_domain(wx, wy, ox, oy, tile_m, idx, 2)
     return SeamBlend.g_star(h, sh, sd, taper_m)
+
+
+## THE MECHANISM, because the rule on its own was not one.
+##
+## `dressing_centres.gd`'s header has forbidden narrowing an absolute coordinate
+## since before the band existed, and named the cost: "about 0.125 m". Gate 30
+## found the band doing it anyway, at nine sites, and the reason it could is that
+## the rule was PROSE. Nothing refused a `Vector2` built from a world position.
+## This is that rule as a check.
+##
+## For every vertex the measurement uses, the exact integer result is compared
+## against an INDEPENDENT float64 recomputation of the same geometry: different
+## arithmetic, same answer required. `n_band_lat_disagree` is staked at 0.
+## Prediction on the record before the run: 0. If it is not, the likeliest cause
+## is a near-tie where the float path's own rounding picks the other tile, which
+## is a finding about the float path and not about this one.
+##
+## ⚠⚠ AND A CONTROL, WITHOUT WHICH THE CHECK CERTIFIES NOTHING. On the fixed
+## path `dlat` is an integer BY TYPE, so "dlat is an integer" cannot fail and is
+## not evidence of anything. So every vertex also goes through the path AS IT WAS
+## -- the world point narrowed through a `Vector2`, exactly as `_lattice_world`
+## used to return one -- and `n_band_narrow_would_differ` counts where that
+## disagrees. It is staked ABOVE ZERO. If it ever reads 0 then this check has
+## stopped being able to see the defect it exists for, whether because the engine
+## gained double precision or because someone changed the control. A check that
+## cannot fail and a control that cannot fire are the same defect.
+static func _check_no_narrowing(out: Built, lu: int, lv: int, ox: float, oy: float,
+        tile_m: int, idx: Dictionary, exact: Dictionary) -> void:
+    var t0 := Time.get_ticks_usec()
+    out.n_band_lat_checked += 1
+    var wx := _lattice_world_x(lu, ox, tile_m)
+    var wy := _lattice_world_y(lv, oy, tile_m)
+    # float64 in, float64 out. `nearest_of`'s parameters were ALWAYS 64-bit; it
+    # was only ever the callers that narrowed, which is why the defect survived a
+    # reading of that function.
+    var f := SeamBlend.nearest_of(wx, wy, ox, oy, tile_m, idx, 2)
+    if (f["tile"] as Vector2i) != (exact["tile"] as Vector2i) \
+            or absf(float(f["d"]) - float(exact["d_m"])) > 0.000001:
+        out.n_band_lat_disagree += 1
+        if out.band_narrow_named.size() < 10:
+            out.band_narrow_named.append(("lattice (%d, %d): exact tile %s d %.9f, "
+                    % [lu, lv, str(exact["tile"]), float(exact["d_m"])])
+                    + "float64 tile %s d %.9f" % [str(f["tile"]), float(f["d"])])
+    # THE CONTROL: the pre-fix path. A `Vector2` holds the world point, exactly as
+    # before, and its components come back 32-bit.
+    var nv := Vector2(wx, wy)
+    var n := SeamBlend.nearest_of(nv.x, nv.y, ox, oy, tile_m, idx, 2)
+    if int(n["ties"]) != int(exact["ties"]) \
+            or absf(float(n["d"]) - float(exact["d_m"])) > 0.000000001:
+        out.n_band_narrow_would_differ += 1
+    out.band_narrow_s += float(Time.get_ticks_usec() - t0) / 1000000.0
 
 
 ## 2.6's CLAUSES (a) AND (b), ON THE BAND AS EMITTED. Fills `band_max_vertex`,
@@ -1664,23 +1770,31 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         if seen_v.has(vi):
             continue
         seen_v[vi] = true
-        var vw := _lattice_world(int(out.lat_u[vi]), int(out.lat_v[vi]), ox, oy, tile_m)
-        var nr := SeamBlend.nearest_of(vw.x, vw.y, ox, oy, tile_m, idx, 2)
+        var vlu := int(out.lat_u[vi])
+        var vlv := int(out.lat_v[vi])
+        # ⚠⚠ THE EXACT INTEGER PATH, and gate 30 is why. See
+        # `SeamBlend.nearest_of_lat`: the argmin and the TIE COUNT are decided in
+        # integers, so a tie is a tie and `ties >= 2` can fire.
+        var nr := SeamBlend.nearest_of_lat(vlu, vlv, SUB, tile_m, idx, 2)
         near_t[vi] = nr["tile"]
-        var npv: Vector2 = nr["np"]
-        near_pt[vi] = npv
-        var off := vw - npv
+        var npl: Vector2i = nr["np"]
+        near_pt[vi] = npl
+        var offu := vlu - npl.x
+        var offv := vlv - npl.y
         # at `s = 0` the vertex IS its nearest point and the direction is
-        # undefined; ZERO marks that and the test skips such a vertex.
-        near_dir[vi] = off.normalized() if off.length() > 1e-9 else Vector2.ZERO
+        # undefined; ZERO marks that and the test skips such a vertex. The
+        # DIRECTION may be narrowed: it is a small offset, not an absolute
+        # coordinate, and `dressing_centres.gd`'s rule is about the latter.
+        near_dir[vi] = (Vector2(float(offu), float(offv)).normalized()
+                if (offu != 0 or offv != 0) else Vector2.ZERO)
         # WHICH COORDINATE WAS CLAMPED: 1 = x only, 2 = y only, 0 = both (a
-        # CORNER) or neither (inside). Only 1-against-2 is a crease.
-        var cx := absf(npv.x - vw.x) > 1e-9
-        var cy := absf(npv.y - vw.y) > 1e-9
-        near_ax[vi] = 1 if (cx and not cy) else (2 if (cy and not cx) else 0)
+        # CORNER) or neither (inside). Only 1-against-2 is a crease. EXACT now:
+        # these were `absf(...) > 1e-9` against narrowed floats.
+        near_ax[vi] = 1 if (offu != 0 and offv == 0) else (2 if (offv != 0 and offu == 0) else 0)
         near_ties[vi] = int(nr["ties"])
-        near_d[vi] = float(nr["d"])
-        near_d2[vi] = float(nr["d2"])
+        near_d[vi] = float(nr["d_m"])
+        near_d2[vi] = float(nr["d2_m"])
+        _check_no_narrowing(out, vlu, vlv, ox, oy, tile_m, idx, nr)
         var da := absf(float(out.vertices[vi].y) - float(out.heights[vi]))
         n_v += 1
         if da > out.band_max_vertex:
@@ -1697,9 +1811,14 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         var ic := int(out.indices[tri + 2])
         var at := tri
         tri += 3
-        var ps := [_lattice_world(int(out.lat_u[ia]), int(out.lat_v[ia]), ox, oy, tile_m),
-                _lattice_world(int(out.lat_u[ib]), int(out.lat_v[ib]), ox, oy, tile_m),
-                _lattice_world(int(out.lat_u[ic]), int(out.lat_v[ic]), ox, oy, tile_m)]
+        var pxs := PackedFloat64Array([
+                _lattice_world_x(int(out.lat_u[ia]), ox, tile_m),
+                _lattice_world_x(int(out.lat_u[ib]), ox, tile_m),
+                _lattice_world_x(int(out.lat_u[ic]), ox, tile_m)])
+        var pys := PackedFloat64Array([
+                _lattice_world_y(int(out.lat_v[ia]), oy, tile_m),
+                _lattice_world_y(int(out.lat_v[ib]), oy, tile_m),
+                _lattice_world_y(int(out.lat_v[ic]), oy, tile_m)])
         var hs := [float(out.heights[ia]), float(out.heights[ib]), float(out.heights[ic])]
         # ---- §5's THREE POPULATIONS, for this triangle ----
         var lus := [int(out.lat_u[ia]), int(out.lat_u[ib]), int(out.lat_u[ic])]
@@ -1779,17 +1898,27 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                     # two features within `2 * taper` = 20 m of each other, which on
                     # a 100 m lattice happens only at a concave or pinch node -- where
                     # the bisector already is.
-                    var pa: Vector2 = near_pt[va]
-                    var pb3: Vector2 = near_pt[vb2]
+                    var pa: Vector2i = near_pt[va]
+                    var pb3: Vector2i = near_pt[vb2]
                     var ex := pa.x if axa == 1 else pb3.x
                     var ey := pb3.y if axb == 2 else pa.y
-                    var nd := Vector2i(int(round((ex - ox) / float(tile_m))),
-                            int(round((ey - oy) / float(tile_m))))
+                    # ⚠⚠ EXACT, AND THE OLD FORM ROUNDED A NARROWED
+                    # COORDINATE. Gate 30: the node index itself was derived from
+                    # `np` after `np` had been through a `Vector2`. A box edge is
+                    # at lat `g * SUB - SUB / 2`, so `(e + SUB / 2) / SUB` is the
+                    # node index with no rounding at all -- and because `axa`/`axb`
+                    # say which axis was CLAMPED, both `ex` and `ey` are box edges
+                    # by construction. REFUSED rather than rounded if one is not,
+                    # because that would mean the axis bookkeeping is wrong.
+                    if (ex + SUB / 2) % SUB != 0 or (ey + SUB / 2) % SUB != 0:
+                        out.n_pair_unclassified += 1
+                        continue
+                    var nd := Vector2i((ex + SUB / 2) / SUB, (ey + SUB / 2) / SUB)
                     var nc := SeamBlend.node_class(nd.x, nd.y, idx)
                     if nc == SeamBlend.NodeKind.CONCAVE or nc == SeamBlend.NodeKind.PINCH:
                         creased = true
                         _note_crease_pair(out, va, vb2, nd, nc, axa, axb, pa, pb3,
-                                near_ties, near_d, near_d2, idx, tile_m, ox, oy,
+                                near_ties, near_d, near_d2, idx, tile_m,
                                 out.lat_u, out.lat_v)
                     elif nc != SeamBlend.NodeKind.CONVEX:
                         out.n_pair_unclassified += 1
@@ -1837,10 +1966,9 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
             out.n_tri_cell_line_crossed += 1
         for e: int in 3:
             var j := (e + 1) % 3
-            var p0: Vector2 = ps[e]
-            var p1: Vector2 = ps[j]
-            var mp := (p0 + p1) * 0.5
-            var g := _g_star_at(mp, ox, oy, tile_m, clip, zc, s_at, idx, taper_m, out)
+            var mx := (pxs[e] + pxs[j]) * 0.5
+            var my := (pys[e] + pys[j]) * 0.5
+            var g := _g_star_at(mx, my, ox, oy, tile_m, clip, zc, s_at, idx, taper_m, out)
             if is_nan(g):
                 out.n_band_measure_refused += 1
                 continue
@@ -1852,9 +1980,9 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
             if d > worst:
                 worst = d
                 worst_at = "midpoint of edge %d of the band triangle at index %d" % [e, at]
-        var cp: Vector2 = ((ps[0] as Vector2) + (ps[1] as Vector2)
-                + (ps[2] as Vector2)) / 3.0
-        var gc := _g_star_at(cp, ox, oy, tile_m, clip, zc, s_at, idx, taper_m, out)
+        var cpx := (pxs[0] + pxs[1] + pxs[2]) / 3.0
+        var cpy := (pys[0] + pys[1] + pys[2]) / 3.0
+        var gc := _g_star_at(cpx, cpy, ox, oy, tile_m, clip, zc, s_at, idx, taper_m, out)
         if is_nan(gc):
             out.n_band_measure_refused += 1
         else:
@@ -1882,7 +2010,7 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
 ## that omits a convex corner; closure asks of every square EDGE-ADJACENT to the
 ## set and outside the domain whether its least `s` is greater than the taper. If
 ## one is not, part of the taper is outside the collar, and that is named.
-static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: float,
+static func collar_of(idx: Dictionary, wu: int, tile_m: int,
         taper_m: float) -> Dictionary:
     var per := SUB / wu
     # ---- THE CANDIDATE RING, DERIVED FROM THE CONTRACT AND NOT A LITERAL ----
@@ -1912,7 +2040,7 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: floa
     var squares := {}
     for ck in cand:
         var sq: Vector2i = ck
-        if _collar_has(sq, wu, idx, ox, oy, tile_m, taper_m):
+        if _collar_has(sq, wu, idx, tile_m, taper_m):
             squares[sq] = true
     var open_n := 0
     var open_named: Array = []
@@ -1922,7 +2050,7 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: floa
             var nb: Vector2i = sq + (d as Vector2i)
             if squares.has(nb) or _square_tile(nb, wu) in idx:
                 continue
-            var ls := _least_s(nb, wu, idx, ox, oy, tile_m)
+            var ls := _least_s(nb, wu, idx, tile_m)
             if ls <= taper_m:
                 open_n += 1
                 if open_named.size() < 20:
@@ -1933,11 +2061,11 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int, ox: float, oy: floa
 
 
 ## A collar square's membership: outside the domain, and within the taper.
-static func _collar_has(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: float,
+static func _collar_has(sq: Vector2i, wu: int, idx: Dictionary,
         tile_m: int, taper_m: float) -> bool:
     if _square_tile(sq, wu) in idx:
         return false
-    return _least_s(sq, wu, idx, ox, oy, tile_m) <= taper_m
+    return _least_s(sq, wu, idx, tile_m) <= taper_m
 
 
 ## The tile a collar square lies in. A square never straddles a tile boundary,
@@ -1950,7 +2078,7 @@ static func _square_tile(sq: Vector2i, wu: int) -> Vector2i:
 
 ## The least `s` over a square, as the minimum over its four corners. See the
 ## band's header for why a corner suffices at this ratio of sizes.
-static func _least_s(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: float,
+static func _least_s(sq: Vector2i, wu: int, idx: Dictionary,
         tile_m: int) -> float:
     # ⚠⚠ THE CORNERS ARE ASKED FOR AS CORNERS. This used to take
     # `_square_world(f = 0)` and rebuild the other three by adding a width on
@@ -1964,11 +2092,18 @@ static func _least_s(sq: Vector2i, wu: int, idx: Dictionary, ox: float, oy: floa
     # to get the wrong way round. Found when
     # `test_the_seam_collar_is_a_set_that_closes_round_every_corner` failed on
     # its author's own construction.
+    # ⚠ EXACT, and the four corners are lattice points so nothing is narrowed
+    # to reach them -- AND THE ORIGIN IS GONE FROM THE SIGNATURE, which is the
+    # structural form of the claim: collar membership is decided without an
+    # absolute coordinate existing anywhere in the call. It cannot be narrowed
+    # because it is never formed. Dead parameters would have been the other
+    # defect this repo has paid for: a path the suite still passes arguments to.
     var best := INF
     for cu: int in 2:
         for cv: int in 2:
-            var p := _square_point(sq, wu, tile_m, ox, oy, float(cu), float(cv))
-            best = minf(best, SeamBlend.distance_to_domain(p.x, p.y, ox, oy, tile_m, idx, 2))
+            var pl := _square_lat(sq, wu, cu * 2, cv * 2)
+            best = minf(best, SeamBlend.distance_to_domain_lat(
+                    pl.x, pl.y, SUB, tile_m, idx, 2))
     return best
 
 
@@ -2118,18 +2253,20 @@ static func _band_vertex(out: Built, seen: Dictionary, lu: int, lv: int,
         # is exactly 0 and `G* = H` by the blend's arithmetic.
         out.n_vertex_reuses += 1
         return int(seen[key])
-    var wp := Vector2(ox + (float(lu) / float(SUB) + 0.5) * float(tile_m),
-            oy + (float(lv) / float(SUB) + 0.5) * float(tile_m))
-    var h := CitySurface.h_at(wp.x, wp.y, ox, oy, tile_m, clip, zc, out.problems)
-    var s_height: float = s_at.call(wp)
+    var wx := _lattice_world_x(lu, ox, tile_m)
+    var wy := _lattice_world_y(lv, oy, tile_m)
+    var h := CitySurface.h_at(wx, wy, ox, oy, tile_m, clip, zc, out.problems)
+    var s_height: float = s_at.call(wx, wy)
     if is_nan(h) or is_nan(s_height):
         out.n_band_no_s += 1
         if out.band_refused_named.size() < 20:
             out.band_refused_named.append(("lattice (%d, %d) at (%.3f, %.3f): H %s, S %s"
-                    % [lu, lv, wp.x, wp.y, "NaN" if is_nan(h) else "ok",
+                    % [lu, lv, wx, wy, "NaN" if is_nan(h) else "ok",
                        "NaN" if is_nan(s_height) else "ok"]))
         return -1
-    var s_dist := SeamBlend.distance_to_domain(wp.x, wp.y, ox, oy, tile_m, idx, 2)
+    # ⚠ THE EXACT INTEGER PATH. A band vertex IS a lattice point, so `s` is
+    # decided without an absolute coordinate ever being formed, let alone narrowed.
+    var s_dist := SeamBlend.distance_to_domain_lat(lu, lv, SUB, tile_m, idx, 2)
     # ⚠⚠ THE NO-OVERLAP CLAIM'S NEW HOME, and it is the retired outward half's
     # test moved to a denser and corner-complete point set. ONE-SIDED, by the
     # contract's own `s`: a vertex in the collar is at most `taper_m` from the

@@ -258,6 +258,104 @@ static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
             "d2": second}
 
 
+## Integer floor division. GDScript's `/` on two ints truncates toward zero, so
+## `-1 / 5040` is 0 where the lattice needs -1.
+static func _floor_div(a: int, b: int) -> int:
+    var q: int = a / b
+    if (a % b) != 0 and ((a < 0) != (b < 0)):
+        q -= 1
+    return q
+
+
+## THE NEAREST DOMAIN TILE TO A POINT ON THE INTEGER SUB-LATTICE, IN EXACT
+## INTEGER ARITHMETIC.
+##
+## ⚠⚠ WHY THIS EXISTS RATHER THAN A FIX INSIDE `nearest_of`. Gate 30
+## MEASURED the defect. `nearest_of` takes world metres, and every band caller
+## reached it through a `Vector2`, whose components are 32-bit in a standard
+## build -- and this engine is one, `4.7.2.stable.official.ed1daf0bf`, with no
+## `double` tag. At this basin's magnitude that is an ulp of 0.125 m in x and
+## 0.25 m in y against a sub-lattice step of 0.019841270 m. The measured loss was
+## dw = (-0.04280216828919947, -0.04555916087701917) m, and the crease dump's
+## unexplained residue was EXACTLY `|dw_x| + |dw_y|` in sub units, to every digit
+## printed, with the difference reading 0.000e+00.
+##
+## What that cost was not accuracy. It was EXACTNESS. Two vertices that truly
+## tie -- a pair lying ON the crease, which is the one case `ties >= 2` exists to
+## exclude -- came back 4.453410989977419 sub apart, so `ties` read 1 and the
+## exclusion could never fire. 216, 193 and 1,875 triangles were flagged for it.
+## WIDENING TO float64 WOULD NOT HAVE FIXED THIS: it makes the error small and
+## leaves the tie INEXACT, and inexact is the one thing the exclusion cannot use.
+##
+## So the geometry is integers and there is nothing to narrow. A vertex is at an
+## integer `(lu, lv)`. Tile `gx` spans `[ox + gx * tile_m, ox + (gx + 1) * tile_m]`
+## in world metres, which is `[gx * sub - sub / 2, gx * sub + sub / 2]` in lat
+## units -- integers, since `sub` is even. THE ORIGIN DOES NOT APPEAR: it cancels,
+## which is the entire point, and `dressing_centres.gd`'s header has said so since
+## before this function ("never on the absolute EPSG:5070 coordinate").
+##
+## Returns, with every distance SQUARED in lat^2 units and exact:
+##   `sq`      -- the least squared distance, or -1 when no tile is in reach
+##   `second`  -- the next DISTINCT squared distance, or -1 when there is none
+##   `ties`    -- how many tiles attain `sq`. An exact count: no epsilon, so a
+##                tie is a tie
+##   `tile`    -- the lowest key attaining `sq`, matching `nearest_of`'s rule
+##   `np`      -- the nearest point, `Vector2i` IN LAT UNITS
+##   `d_m`, `d2_m` -- those two distances in metres, FOR REPORTING ONLY. The
+##                argmin and the tie count are decided before either is formed.
+static func nearest_of_lat(lu: int, lv: int, sub: int, tile_m: int,
+        surface_idx: Dictionary, reach: int) -> Dictionary:
+    var half: int = sub / 2
+    var cx := _floor_div(lu + half, sub)
+    var cy := _floor_div(lv + half, sub)
+    var best: int = -1
+    var second: int = -1
+    var ties: int = 0
+    var best_tile := Vector2i(0, 0)
+    for gx: int in range(cx - reach, cx + reach + 1):
+        for gy: int in range(cy - reach, cy + reach + 1):
+            var key := Vector2i(gx, gy)
+            if not surface_idx.has(key):
+                continue
+            var lo_u: int = gx * sub - half
+            var lo_v: int = gy * sub - half
+            var du: int = maxi(maxi(lo_u - lu, 0), lu - (lo_u + sub))
+            var dv: int = maxi(maxi(lo_v - lv, 0), lv - (lo_v + sub))
+            var sq: int = du * du + dv * dv
+            if best < 0 or sq < best:
+                second = best
+                best = sq
+                best_tile = key
+                ties = 1
+            elif sq == best:
+                ties += 1
+                if key < best_tile:
+                    best_tile = key
+            elif second < 0 or sq < second:
+                second = sq
+    if best < 0:
+        return {"sq": -1, "second": -1, "ties": 0, "tile": Vector2i(0, 0),
+                "np": Vector2i(0, 0), "d_m": INF, "d2_m": INF}
+    var bu: int = best_tile.x * sub - half
+    var bv: int = best_tile.y * sub - half
+    var per := float(tile_m) / float(sub)
+    return {"sq": best, "second": second, "ties": ties, "tile": best_tile,
+            "np": Vector2i(clampi(lu, bu, bu + sub), clampi(lv, bv, bv + sub)),
+            "d_m": sqrt(float(best)) * per,
+            "d2_m": (sqrt(float(second)) * per) if second >= 0 else INF}
+
+
+## `distance_to_domain` for a point ON the integer sub-lattice, decided in exact
+## integers and converted to metres once, at the end. Same contract as the float
+## version otherwise. See `nearest_of_lat` for why this is not an optimisation.
+static func distance_to_domain_lat(lu: int, lv: int, sub: int, tile_m: int,
+        surface_idx: Dictionary, reach: int) -> float:
+    var r := nearest_of_lat(lu, lv, sub, tile_m, surface_idx, reach)
+    if int(r["sq"]) < 0:
+        return INF
+    return float(r["d_m"])
+
+
 ## THE SEAM'S ON-EDGE SAMPLE POINTS. The outward half is retired: see the class
 ## header, and `CityGround`'s band for where the seam is measured now.
 ##

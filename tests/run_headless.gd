@@ -414,6 +414,7 @@ func _initialize() -> void:
     _run(test_the_seam_mismatch_is_H_against_S_at_every_edge_point, "test_the_seam_mismatch_is_H_against_S_at_every_edge_point")
     _run(test_the_seam_collar_is_a_set_that_closes_round_every_corner, "test_the_seam_collar_is_a_set_that_closes_round_every_corner")
     _run(test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face, "test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face")
+    _run(test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys, "test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys")
     _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
@@ -26636,8 +26637,12 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
     # that differs from the 100 m lattice by many metres. Heading 2.4 says finest
     # level, so the pyramid is the only right base, and the check below makes the
     # difference between the two a MEASURED non-zero rather than a note.
-    var s0 := func(p: Vector2) -> float:
-        return pf.height_at_world(p.x, p.y)
+    # ⚠ TWO float64 SCALARS, NOT A `Vector2`. Gate 30 measured what the
+    # `Vector2` cost on the way in: dw = (-0.04280216828919947,
+    # -0.04555916087701917) m, the crease dump's whole residue. S0 is the surface
+    # (b) is compared against, so it is narrowed at its own door or nowhere.
+    var s0 := func(x: float, y: float) -> float:
+        return pf.height_at_world(x, y)
     # ---- OPTION B: THE THREE SMALLER CITY-YEARS ARE GATED EVERY RUN ----
     # ⚠ ga-1503010406 2039 is NOT here. It costs 362 s of the 399 s the four take
     # together, and it is declared from a committed measurement instead, with the
@@ -26729,6 +26734,35 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
         # never built until now. ⚠ Reported, NOT asserted: §5 says a measured zero
         # over a real population is the legal shape and an asserted one is not -- so
         # cell-line-crossed is counted even though the argument says it must be 0.
+        # ---- THE NARROWING MECHANISM, AND ITS CONTROL ----
+        # ⚠⚠ THIS IS THE STAKE THAT MAKES THE CREASE COUNT BELOW MEAN
+        # SOMETHING. Gate 30 measured the band narrowing every world coordinate
+        # through a `Vector2` -- 32-bit in this build -- losing
+        # dw = (-0.04280216828919947, -0.04555916087701917) m, which WAS the
+        # crease dump's entire residue: `|dw_x| + |dw_y|` in sub units, to every
+        # digit, difference 0.000e+00. Two vertices that truly tied read
+        # 4.453410989977419 sub apart, so `ties` never reached 2 and the
+        # exclusion for a pair lying ON the crease could not fire.
+        check(b.n_band_lat_checked > 0,
+                ("%s: the no-narrowing check ran on NO vertex, so the two stakes below "
+                        % label) + "are vacuous whatever they read")
+        check(b.n_band_lat_disagree == 0,
+                ("%s: the exact integer path and an INDEPENDENT float64 recomputation "
+                        % label) + ("disagree on %d of %d band vertices. First: %s"
+                                % [b.n_band_lat_disagree, b.n_band_lat_checked,
+                                   str(b.band_narrow_named[0]) if not b.band_narrow_named.is_empty()
+                                           else "(none named)"]))
+        # ⚠ THE CONTROL, STAKED ABOVE ZERO AND NOT AT IT. On the fixed path
+        # `dlat` is an integer BY TYPE, so that cannot fail and is not evidence.
+        # This asks whether the PRE-FIX path would still disagree -- if it would
+        # not, the check above has stopped being able to see the defect it exists
+        # for, and a control that cannot fire is a check that cannot fail.
+        check(b.n_band_narrow_would_differ > 0,
+                ("%s: the narrowed control disagreed with the exact path on ZERO of %d "
+                        % [label, b.n_band_lat_checked])
+                        + "vertices, so this check can no longer see the defect it exists "
+                        + "for. Either the engine gained double precision -- read its "
+                        + "version string -- or the control stopped narrowing")
         # ---- §2's EDGES PLACED: crease-crossed must now read EXACTLY 0 ----
         # ⚠ STAKED AT 0, NOT "near 0". With an edge on every bisector no triangle
         # has its vertices separated by a crease, so anything above 0 is a
@@ -26791,13 +26825,15 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                 # sub units and `dlat` the per-axis vertex-to-box-edge distance: both
                 # are whole numbers if and only if the frames agree, because every
                 # vertex and every box edge is at an integer sub coordinate.
-                print("         A  d %.17f sub   dlat (%.17f, %.17f) sub   dw (%.17f, %.17f) m"
-                        % [float(r["d_a_sub"]), float(r["dlat_a_u"]), float(r["dlat_a_v"]),
-                           float(r["dw_a_x"]), float(r["dw_a_y"])])
-                print("         B  d %.17f sub   dlat (%.17f, %.17f) sub   dw (%.17f, %.17f) m"
-                        % [float(r["d_b_sub"]), float(r["dlat_b_u"]), float(r["dlat_b_v"]),
-                           float(r["dw_b_x"]), float(r["dw_b_y"])])
+                print("         A  d %.17f sub   dlat (%.17f, %.17f) sub"
+                        % [float(r["d_a_sub"]), float(r["dlat_a_u"]), float(r["dlat_a_v"])])
+                print("         B  d %.17f sub   dlat (%.17f, %.17f) sub"
+                        % [float(r["d_b_sub"]), float(r["dlat_b_u"]), float(r["dlat_b_v"])])
                 print("         lat A %s  lat B %s" % [str(r["lat_a"]), str(r["lat_b"])])
+        print(("     817 band   no-narrowing: %d vertices, %d disagree with float64, "
+                % [b.n_band_lat_checked, b.n_band_lat_disagree])
+                + ("%d WOULD differ if narrowed (the control), %.3f s"
+                        % [b.n_band_narrow_would_differ, b.band_narrow_s]))
         print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
                 % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
                    (b.indices.size() - b.band_index_start) / 3])
@@ -26997,7 +27033,7 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                         + "check would have had nowhere to stand")
         if have_probe:
             var centre := CityGround._square_point(probe_sq, wu_band, tile_m, oxx, oyy, 0.5, 0.5)
-            var s0_here: float = s0.call(centre)
+            var s0_here: float = s0.call(centre.x, centre.y)
             var ov := df.height_at(centre) - df.detail_at(centre)
             # FINITENESS FIRST, with its own message, so a NaN can never again reach
             # the comparison and be read as a failure of the thing being compared.
@@ -27113,6 +27149,77 @@ func _fan_degenerate(ring: Array, apex: int) -> int:
     return zero
 
 
+## `SeamBlend.nearest_of_lat`: AN EXACT TIE, AND THE FLOAT PATH LOSING IT.
+##
+## ⚠⚠ NOTHING HERE TOUCHES A CITY. The whole point of the integer path is
+## that the origin cancels, so this test can place tiles by index and assert
+## distances in sub units with no artefact and no DEM.
+##
+## The configuration is the one gate 30 was about: a CONCAVE node with three
+## tiles present and the fourth absent, and a query point on the 45-degree
+## bisector in the empty quadrant. Such a point is EXACTLY equidistant from two
+## tiles, so `ties` must read 2 -- and `ties >= 2` is what excludes a pair lying
+## ON the crease. Gate 30 measured 60 of 60 flagged rows reading `ties 1/1`
+## because the query point had been narrowed through a `Vector2` first.
+func test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys() -> void:
+    var S := CityGround.SUB
+    var tile_m := 100
+    # tile `g` spans lat `[g * SUB - SUB / 2, g * SUB + SUB / 2]`, so node (1, 1)
+    # -- the corner all four share -- is at lat (SUB / 2, SUB / 2).
+    var idx := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true}
+    var k := 311          # any offset inside the taper; 311 sub is 6.170635 m
+    var nlu := S / 2
+    var r := SeamBlend.nearest_of_lat(nlu + k, nlu + k, S, tile_m, idx, 2)
+    check(int(r["ties"]) == 2,
+            ("on the bisector of a concave node the point is EXACTLY equidistant from "
+                    + "tiles (1,0) and (0,1), so ties must read 2, not %d. This is the "
+                            % int(r["ties"]))
+                    + "exclusion the crease test needs, and the float path could not "
+                    + "deliver it: gate 30 read ties 1/1 on 60 of 60 flagged rows")
+    check(int(r["sq"]) == k * k,
+            "the squared distance on the bisector is not k^2 = %d but %d" % [k * k, int(r["sq"])])
+    check(int(r["second"]) == k * k * 2,
+            ("the SECOND distinct squared distance should be the diagonal tile (0,0) at "
+                    + "2k^2 = %d, not %d" % [k * k * 2, int(r["second"])]))
+    # ---- OFF the bisector there is NO tie, so the test above is not vacuous ----
+    var r2 := SeamBlend.nearest_of_lat(nlu + k, nlu + k + 7, S, tile_m, idx, 2)
+    check(int(r2["ties"]) == 1,
+            ("7 sub off the bisector the two distances differ by 7 sub and ties must be "
+                    + "1, not %d -- otherwise the tie above says nothing" % int(r2["ties"])))
+    # ---- NEGATIVE lat: `_floor_div`, which plain `/` gets wrong ----
+    # a point one sub left of tile (0,0)'s low edge is at lat -SUB / 2 - 1, which
+    # is NEGATIVE, and truncating division would put it in cell 0 instead of -1.
+    var neg := SeamBlend.nearest_of_lat(-S / 2 - 1, 0, S, tile_m, {Vector2i(0, 0): true}, 2)
+    check(int(neg["sq"]) == 1,
+            ("one sub outside the low edge the squared distance is 1, not %d. A plain "
+                    % int(neg["sq"]))
+                    + "integer division truncates toward zero and would name the wrong cell")
+    # ---- THE CONTROL: the narrowed path at a REAL basin origin loses the tie ----
+    # ⚠ This is the defect reproduced, not a repetition of the check above. The
+    # origin is the pinned corner, where x lands in binade 2^20 and y in 2^21, so
+    # a `Vector2` carries ulps of 0.125 m and 0.25 m against a 0.019841270 m step.
+    var ox := -1809292.9365744274
+    var oy := 2356726.304046243
+    var big := 5300 * S + nlu + k      # the same geometry, far from the origin
+    var bigv := 3078 * S + nlu + k
+    var bidx := {}
+    for g: Vector2i in idx:
+        bidx[Vector2i(5300 + g.x, 3078 + g.y)] = true
+    var ex := SeamBlend.nearest_of_lat(big, bigv, S, tile_m, bidx, 2)
+    var wx := CityGround._lattice_world_x(big, ox, tile_m)
+    var wy := CityGround._lattice_world_y(bigv, oy, tile_m)
+    var nv := Vector2(wx, wy)
+    var narrowed := SeamBlend.nearest_of(nv.x, nv.y, ox, oy, tile_m, bidx, 2)
+    check(int(ex["ties"]) == 2,
+            "the exact path lost the tie at a real basin origin, reading %d" % int(ex["ties"]))
+    check(int(narrowed["ties"]) < 2,
+            ("the NARROWED path still reports a tie of %d at a real basin origin, so this "
+                    % int(narrowed["ties"]))
+                    + "control can no longer reproduce gate 30's defect and the exact "
+                    + "path's tie proves nothing by comparison. Check the engine's version "
+                    + "string for a `double` build")
+
+
 func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face() -> void:
     """§25 817: THE PER-SQUARE CUT, AND EVERY CLAIM IT RESTS ON, WITH A PLANTED
     CASE FOR EACH SO THE FAILURE CONDITION IS SHOWN TO FIRE RATHER THAN ARGUED.
@@ -27226,13 +27333,13 @@ func test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_fac
     # SECOND call is the planted case that shows the formula is live arithmetic
     # and not a constant: a public caller passing a taper three square-widths
     # wide must get a ring of 4.
-    var cr := CityGround.collar_of({Vector2i(0, 0): true}, wu, tile_m, 0.0, 0.0, taper)
+    var cr := CityGround.collar_of({Vector2i(0, 0): true}, wu, tile_m, taper)
     check(int(cr["ring"]) == 2,
             ("the derived candidate ring is %d, not 2, at the contract's own taper. `wu` is "
                     % int(cr["ring"]))
                     + "derived from taper_m and refused unless exact, so sq_w == taper_m and "
                     + "floor(taper/sq_w) + 1 is 2")
-    var cr3 := CityGround.collar_of({Vector2i(0, 0): true}, wu, tile_m, 0.0, 0.0, taper * 3.0)
+    var cr3 := CityGround.collar_of({Vector2i(0, 0): true}, wu, tile_m, taper * 3.0)
     check(int(cr3["ring"]) == 4,
             ("a taper of %.6f m over a %.6f m square must derive a ring of 4 and derived %d. "
                     % [taper * 3.0, side, int(cr3["ring"])])
@@ -27471,7 +27578,7 @@ func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
     var wu := int(round(float(CityGround.SUB) * taper / float(tile_m)))
     # ---- A CONVEX CORNER: one tile, so all four of its corners are convex ----
     var one := {Vector2i(0, 0): true}
-    var c1 := CityGround.collar_of(one, wu, tile_m, 0.0, 0.0, taper)
+    var c1 := CityGround.collar_of(one, wu, tile_m, taper)
     var sq1: Dictionary = c1["squares"]
     var per := CityGround.SUB / wu
     var diag := [Vector2i(-per / 2 - 1, -per / 2 - 1), Vector2i(per / 2, -per / 2 - 1),
@@ -27524,7 +27631,7 @@ func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
                     + "blind to it, because it asks `_least_s` the same question")
     # ---- A CONCAVE CORNER: an L of three tiles, with the notch outside ----
     var ell := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true}
-    var c2 := CityGround.collar_of(ell, wu, tile_m, 0.0, 0.0, taper)
+    var c2 := CityGround.collar_of(ell, wu, tile_m, taper)
     var sq2: Dictionary = c2["squares"]
     var notch := Vector2i(per / 2, per / 2)
     check(sq2.has(notch),
@@ -27539,10 +27646,10 @@ func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
     # the whole tile here: at 100 m, 2 x taper is 200 m against a 100 m gap.
     var big := 100.0
     var wb := int(round(float(CityGround.SUB) * big / float(tile_m)))
-    var a_only := CityGround.collar_of({Vector2i(0, 0): true}, wb, tile_m, 0.0, 0.0, big)
-    var b_only := CityGround.collar_of({Vector2i(2, 0): true}, wb, tile_m, 0.0, 0.0, big)
+    var a_only := CityGround.collar_of({Vector2i(0, 0): true}, wb, tile_m, big)
+    var b_only := CityGround.collar_of({Vector2i(2, 0): true}, wb, tile_m, big)
     var both := CityGround.collar_of({Vector2i(0, 0): true, Vector2i(2, 0): true},
-            wb, tile_m, 0.0, 0.0, big)
+            wb, tile_m, big)
     var n_a := (a_only["squares"] as Dictionary).size()
     var n_b := (b_only["squares"] as Dictionary).size()
     var n_both := (both["squares"] as Dictionary).size()
