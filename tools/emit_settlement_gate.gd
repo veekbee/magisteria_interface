@@ -450,7 +450,21 @@ func _init() -> void:
         for y in years_sorted:
             var r: Dictionary = (d["years"] as Dictionary).get(str(y), {})
             var cj = r.get("conjunction")
-            line += "  %d=%s" % [int(y), ("false" if cj == false else "null")]
+            # ⚠⚠ THREE VALUES, NOT TWO. This read `"false" if cj == false else "null"`,
+            # written when the conjunction could only be false or null because
+            # condition 2 was held everywhere. When `true` became possible it fell
+            # through to "null", so the first flip's emit PRINTED
+            # "1890=null 2039=null" for the ga-* dressings while the FILE carried
+            # true — and I nearly reported the flip as broken on the strength of
+            # it. A diagnostic whose vocabulary is narrower than its data
+            # MISREPORTS rather than fails, which is worse than crashing: it
+            # produces a confident wrong answer in the shape of a right one.
+            var cj_text := "null"
+            if cj == true:
+                cj_text = "true"
+            elif cj == false:
+                cj_text = "false"
+            line += "  %d=%s" % [int(y), cj_text]
         print(line)
     quit(0)
 
