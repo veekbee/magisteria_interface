@@ -26764,6 +26764,24 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                 % [b.n_node_convex, b.n_node_concave, b.n_node_pinch, b.n_node_straight])
         print("     817 band   §2: %d crease squares, %d crease cells; unclassified pairs %d"
                 % [b.n_crease_squares, b.n_crease_cells, b.n_pair_unclassified])
+        # ---- THE FLAGGED PAIRS, PRINTED. A diagnostic, not a check. ----
+        # Four forms of the crease test each removed one real population and left
+        # another; only the data says which is left. `gap` is d2 - d, the margin
+        # by which the nearest tile won -- a tiny non-zero there means a TIE that
+        # failed to register, which is candidate (a). `side` is which side of the
+        # node's bisector the vertex lies on: the SAME side on both means the
+        # bisector does not separate them, which is candidate (b).
+        if not b.band_crease_pairs.is_empty():
+            print("     817 band   FLAGGED CREASE PAIRS (first %d), %s:"
+                    % [b.band_crease_pairs.size(), label])
+            for cp in b.band_crease_pairs:
+                var r: Dictionary = cp
+                print(("       node %-14s cls %d ax %-5s ties %-5s side %+.0f/%+.0f  "
+                        % [str(r["node"]), int(r["cls"]), str(r["ax"]), str(r["ties"]),
+                           float(r["side_a"]), float(r["side_b"])])
+                        + ("gap_a %.3e m (%.3e sub)  gap_b %.3e m (%.3e sub)"
+                                % [float(r["gap_a"]), float(r["gap_a_sub"]),
+                                   float(r["gap_b"]), float(r["gap_b_sub"])]))
         print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
                 % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
                    (b.indices.size() - b.band_index_start) / 3])

@@ -227,6 +227,7 @@ static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
     if not found:
         return {"d": INF, "tile": Vector2i(0, 0), "ties": 0, "np": Vector2.ZERO}
     var ties := 0
+    var second := INF
     for gx in range(cx - reach, cx + reach + 1):
         for gy in range(cy - reach, cy + reach + 1):
             var key2 := Vector2i(gx, gy)
@@ -236,8 +237,16 @@ static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
             var y1 := origin_y + float(gy) * t
             var ex := maxf(maxf(x1 - px, 0.0), px - (x1 + t))
             var ey := maxf(maxf(y1 - py, 0.0), py - (y1 + t))
-            if absf(sqrt(ex * ex + ey * ey) - best) <= tie_eps:
+            var dd := sqrt(ex * ex + ey * ey)
+            if absf(dd - best) <= tie_eps:
                 ties += 1
+            elif dd < second and key2 != best_tile:
+                # ⚠ THE SECOND-NEAREST DISTANCE, so a NEAR-tie shows by value. At
+                # world coordinates of 1.6e6 float64 carries ~3.5e-10 of absolute
+                # error, against a `tie_eps` of 1e-9 -- a margin of 1.4x, which is
+                # no margin at all. Reporting `d2 - d` is how a tie that failed to
+                # register as one becomes visible instead of silent.
+                second = dd
     # THE NEAREST POINT on the best tile: the query point clamped to that tile's
     # box. Needed because the DIRECTION to it is what says whether `s` is creased,
     # and the tile's identity does not. See `_band_measure`'s crease test.
@@ -245,7 +254,8 @@ static func nearest_of(px: float, py: float, origin_x: float, origin_y: float,
     var by := origin_y + float(best_tile.y) * t
     var npx := clampf(px, bx, bx + t)
     var npy := clampf(py, by, by + t)
-    return {"d": best, "tile": best_tile, "ties": ties, "np": Vector2(npx, npy)}
+    return {"d": best, "tile": best_tile, "ties": ties, "np": Vector2(npx, npy),
+            "d2": second}
 
 
 ## THE SEAM'S ON-EDGE SAMPLE POINTS. The outward half is retired: see the class

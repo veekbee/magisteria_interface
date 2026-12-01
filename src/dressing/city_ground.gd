@@ -248,6 +248,11 @@ class Built extends RefCounted:
     ## Reporting only -- nothing is asserted on it.
     var band_worst_b: Array = []
 
+    ## ⚠ A PRINT, NOT A CHECK. The first 20 flagged crease pairs with everything
+    ## needed to say WHICH population is left, after four forms of the test each
+    ## removed one and left another. Nothing is asserted on it.
+    var band_crease_pairs: Array = []
+
     ## §2's CREASE EDGES. A concave or pinch bisector crosses exactly one collar
     ## square, along one of its diagonals, and the emission is made to put an edge
     ## there -- a diagonal choice in an unfanned cell, an apex choice in a fanned
@@ -1482,6 +1487,50 @@ static func _cell_of(lat: int) -> int:
     return int(floor(float(lat) / float(SUB)))
 
 
+## THE FIRST 20 FLAGGED CREASE PAIRS, with everything needed to name which
+## population is left. A PRINT, NOT A CHECK.
+##
+## ⚠ `d2 - d` IS THE POINT OF IT. At world coordinates of 1.6e6, float64 carries
+## about 3.5e-10 of absolute error, against a `tie_eps` of 1e-9 -- a 1.4x margin,
+## which is no margin. If a vertex is ON a crease and its tie failed to register,
+## `d2 - d` will be a tiny non-zero rather than exactly zero, and the sub-lattice
+## figure makes that readable: everything here sits on the integer sub-lattice, so
+## a true tie is exact in integers and only the float path can blur it.
+static func _note_crease_pair(out: Built, va: int, vb: int, nd: Vector2i, nc: int,
+        axa: int, axb: int, pa: Vector2, pb: Vector2, ties: Dictionary,
+        d1: Dictionary, d2: Dictionary, idx: Dictionary, tile_m: int,
+        ox: float, oy: float, lu: PackedInt64Array, lv: PackedInt64Array) -> void:
+    if out.band_crease_pairs.size() >= 20:
+        return
+    # the node's EMPTY quadrant gives the bisector direction, and the cross
+    # product says which side of it each vertex lies on. Same side means the
+    # bisector does NOT separate them, whatever the node classifies as.
+    var bis := Vector2.ZERO
+    for qx: int in 2:
+        for qy: int in 2:
+            if not idx.has(Vector2i(nd.x - 1 + qx, nd.y - 1 + qy)):
+                bis = Vector2(float(qx) * 2.0 - 1.0, float(qy) * 2.0 - 1.0).normalized()
+    var nwx := ox + float(nd.x) * float(tile_m)
+    var nwy := oy + float(nd.y) * float(tile_m)
+    var wa := _lattice_world(int(lu[va]), int(lv[va]), ox, oy, tile_m)
+    var wb := _lattice_world(int(lu[vb]), int(lv[vb]), ox, oy, tile_m)
+    var ra := wa - Vector2(nwx, nwy)
+    var rb := wb - Vector2(nwx, nwy)
+    var per_m := float(SUB) / float(tile_m)
+    out.band_crease_pairs.append({
+        "node": nd, "cls": nc,
+        "ax": "%d/%d" % [axa, axb],
+        "ties": "%d/%d" % [int(ties.get(va, -1)), int(ties.get(vb, -1))],
+        "d_a": float(d1.get(va, -1.0)), "gap_a": float(d2.get(va, INF)) - float(d1.get(va, 0.0)),
+        "d_b": float(d1.get(vb, -1.0)), "gap_b": float(d2.get(vb, INF)) - float(d1.get(vb, 0.0)),
+        "gap_a_sub": (float(d2.get(va, INF)) - float(d1.get(va, 0.0))) * per_m,
+        "gap_b_sub": (float(d2.get(vb, INF)) - float(d1.get(vb, 0.0))) * per_m,
+        "side_a": signf(ra.cross(bis)), "side_b": signf(rb.cross(bis)),
+        "lat_a": Vector2i(int(lu[va]), int(lv[va])),
+        "lat_b": Vector2i(int(lu[vb]), int(lv[vb])),
+    })
+
+
 ## Keep the 20 largest (b) readings with their context. Reporting only; nothing
 ## is asserted on this, and it exists to LOCATE a kerb failure rather than to
 ## detect one.
@@ -1566,6 +1615,8 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
     var near_pt := {}
     var near_ax := {}
     var near_ties := {}
+    var near_d := {}
+    var near_d2 := {}
     var seen_v := {}
     for i: int in range(out.band_index_start, out.indices.size()):
         var vi := int(out.indices[i])
@@ -1587,6 +1638,8 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         var cy := absf(npv.y - vw.y) > 1e-9
         near_ax[vi] = 1 if (cx and not cy) else (2 if (cy and not cx) else 0)
         near_ties[vi] = int(nr["ties"])
+        near_d[vi] = float(nr["d"])
+        near_d2[vi] = float(nr["d2"])
         var da := absf(float(out.vertices[vi].y) - float(out.heights[vi]))
         n_v += 1
         if da > out.band_max_vertex:
@@ -1694,6 +1747,9 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                     var nc := SeamBlend.node_class(nd.x, nd.y, idx)
                     if nc == SeamBlend.NodeKind.CONCAVE or nc == SeamBlend.NodeKind.PINCH:
                         creased = true
+                        _note_crease_pair(out, va, vb2, nd, nc, axa, axb, pa, pb3,
+                                near_ties, near_d, near_d2, idx, tile_m, ox, oy,
+                                out.lat_u, out.lat_v)
                     elif nc != SeamBlend.NodeKind.CONVEX:
                         out.n_pair_unclassified += 1
                 if near_dir.has(va) and near_dir.has(vb2):
