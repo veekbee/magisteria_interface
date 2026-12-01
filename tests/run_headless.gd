@@ -26521,77 +26521,110 @@ func test_the_seam_mismatch_is_H_against_S_at_every_edge_point() -> void:
                     + "be declared with no statement of S's own encoding error. It is "
                     + "CONTEXT and is never subtracted, but a figure published without it "
                     + "invites the reader to take it as exact")
-    var dress := "res://assets/dressing/ga-1503010406/"
-    var centres := _city_centres(dress, GROUND_RENDERS)
-    var clip := DemClip.load_from("res://assets/dressing_dem/city/")
-    var rows := DressingFold.read_rows(dress + "tiles.jsonl")
-    if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
-        print("item 4 seam mismatch: SKIPPED -- an artefact of the city is absent")
-        return
-    var frows := DressingFold.read_rows(dress + "features.jsonl")
-    var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+    # ⚠⚠ BOTH ga-* DRESSINGS, parameterised rather than copied. This test
+    # hard-coded ga-1503010406, so `seam_mismatch_m` -- one of the EIGHT FIELDS
+    # §25 backlog 810's acceptance line asks for on BOTH ga-* dressings at 1890
+    # and 2039 -- existed for one of them. Seven of the eight were on all four
+    # pairs and the eighth on two, and the flip could not be asked for.
+    #
+    # ⚠ AND THE PRINT NAMED NO DRESSING, WHICH IS WHY THE GAP WAS INVISIBLE. It
+    # read "item 4 1890:" and "item 4 2039:", so two rows looked like the whole
+    # population. The dressing is named now. A figure printed without its subject
+    # cannot be audited for coverage, only for value.
+    var cities := [
+        ["ga-1503010406", "res://assets/dressing/ga-1503010406/",
+                "res://assets/dressing_renders/ga-1503010406/",
+                "res://assets/dressing_dem/city/"],
+        ["ga-1504000507", "res://assets/dressing/ga-1504000507/",
+                "res://assets/dressing_renders/ga-1504000507/",
+                "res://assets/dressing_dem/ga-1504000507/"],
+    ]
     var ran := 0
-    for year: int in [1890, 2039]:
-        var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
-        if surface.is_empty():
+    for c4: Array in cities:
+        var name4 := str(c4[0])
+        var dress := str(c4[1])
+        var centres := _city_centres(dress, str(c4[2]))
+        var clip := DemClip.load_from(str(c4[3]))
+        var rows := DressingFold.read_rows(dress + "tiles.jsonl")
+        if centres == null or not centres.is_bound() or not clip.present or rows.is_empty():
+            print("item 4 seam mismatch: SKIPPED for %s -- an artefact is absent" % name4)
             continue
-        var idx := CitySurface.indices_of(surface, centres)
-        var edges := CitySurface.domain_edges(idx)
-        var pts := CitySurface.edge_points(edges, tile_m)
-        check(not pts.is_empty(),
-                "%d: 2.8's point set is empty, so a maximum over it would be a maximum over "
-                        % year + "nothing")
-        if pts.is_empty():
-            continue
-        ran += 1
-        var before := pf.n_refused
-        var zc := {}
-        var problems: Array = []
-        var vals: Array = []
-        var n_h_nan := 0
-        for key in pts:
-            var pa: Array = pts[key]
-            var wx := centres.origin_m[0] + float(pa[0])
-            var wy := centres.origin_m[1] + float(pa[1])
-            var h := CitySurface.h_at(wx, wy, centres.origin_m[0], centres.origin_m[1],
-                    tile_m, clip, zc, problems)
-            var s_lat := pf.height_at_world(wx, wy)
-            if is_nan(h):
-                n_h_nan += 1
+        var frows := DressingFold.read_rows(dress + "features.jsonl")
+        var rrows := DressingFold.read_rows(dress + "routes.jsonl")
+        for year: int in [1890, 2039]:
+            var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
+            if surface.is_empty():
                 continue
-            if is_nan(s_lat):
+            var idx := CitySurface.indices_of(surface, centres)
+            var edges := CitySurface.domain_edges(idx)
+            var pts := CitySurface.edge_points(edges, tile_m)
+            check(not pts.is_empty(),
+                    "%d: 2.8's point set is empty, so a maximum over it would be a maximum over "
+                            % year + "nothing")
+            if pts.is_empty():
                 continue
-            vals.append(absf(h - (s_lat + df.detail_at(Vector2(wx, wy)))))
-        check(pf.n_refused == before,
-                ("%d: S refused %d of the %d edge points, first `%s`. THE DECLARATION IS "
-                        % [year, pf.n_refused - before, pts.size(),
-                           str(pf.refused_named[pf.refused_named.size() - 1])
-                                   if not pf.refused_named.is_empty() else ""])
-                        + "REFUSED while any point refuses: a maximum over the points that "
-                        + "happened to resolve is a figure about this clone's fetch state "
-                        + "wearing the name of a figure about the basin")
-        check(n_h_nan == 0,
-                "%d: `H` is NaN at %d of the %d edge points, so the two surfaces are not "
-                        % [year, n_h_nan, pts.size()] + "being compared over one domain")
-        check(vals.size() == pts.size(),
-                "%d: %d of %d points produced a value. The point set is 2.8's and every "
-                        % [year, vals.size(), pts.size()] + "point in it must be measured "
-                        + "or named as refused")
-        if vals.is_empty():
-            continue
-        vals.sort()
-        var worst := float(vals[vals.size() - 1])
-        check(worst >= 0.0 and not is_nan(worst),
-                "%d: the worst `|H - S|` is %s, which is not a distance" % [year,
-                        String.num_scientific(worst)])
-        print(("  item 4 %d: seam_mismatch_m max %.6f m, p50 %.6f, p90 %.6f over %d points "
-                % [year, worst, CitySurface.quantile(vals, 0.5),
-                   CitySurface.quantile(vals, 0.9), vals.size()])
-                + ("-- S's own encoding error is %.6f m, printed BESIDE and never "
-                        % enc_err)
-                + "subtracted")
+            ran += 1
+            var before := pf.n_refused
+            var zc := {}
+            var problems: Array = []
+            var vals: Array = []
+            var n_h_nan := 0
+            for key in pts:
+                var pa: Array = pts[key]
+                var wx := centres.origin_m[0] + float(pa[0])
+                var wy := centres.origin_m[1] + float(pa[1])
+                var h := CitySurface.h_at(wx, wy, centres.origin_m[0], centres.origin_m[1],
+                        tile_m, clip, zc, problems)
+                var s_lat := pf.height_at_world(wx, wy)
+                if is_nan(h):
+                    n_h_nan += 1
+                    continue
+                if is_nan(s_lat):
+                    continue
+                vals.append(absf(h - (s_lat + df.detail_at(Vector2(wx, wy)))))
+            check(pf.n_refused == before,
+                    ("%d: S refused %d of the %d edge points, first `%s`. THE DECLARATION IS "
+                            % [year, pf.n_refused - before, pts.size(),
+                               str(pf.refused_named[pf.refused_named.size() - 1])
+                                       if not pf.refused_named.is_empty() else ""])
+                            + "REFUSED while any point refuses: a maximum over the points that "
+                            + "happened to resolve is a figure about this clone's fetch state "
+                            + "wearing the name of a figure about the basin")
+            check(n_h_nan == 0,
+                    "%d: `H` is NaN at %d of the %d edge points, so the two surfaces are not "
+                            % [year, n_h_nan, pts.size()] + "being compared over one domain")
+            check(vals.size() == pts.size(),
+                    "%d: %d of %d points produced a value. The point set is 2.8's and every "
+                            % [year, vals.size(), pts.size()] + "point in it must be measured "
+                            + "or named as refused")
+            if vals.is_empty():
+                continue
+            vals.sort()
+            var worst := float(vals[vals.size() - 1])
+            check(worst >= 0.0 and not is_nan(worst),
+                    "%d: the worst `|H - S|` is %s, which is not a distance" % [year,
+                            String.num_scientific(worst)])
+            # ⚠⚠ 6.4's FORM, TAKEN FROM 6.4 AND NOT FROM THIS PRINT'S OLD SHAPE.
+            # A distribution there is `{count, p10, p50, p90, distinct}` with the
+            # quantile the LOWER NEAREST RANK, which `CitySurface.quantile` already
+            # is, and distances rounded to SIX PLACES. The old print carried max, p50
+            # and p90 only -- no p10 and no distinct -- so the declaration's shape
+            # could not have been filled from it.
+            var seen4 := {}
+            for v4 in vals:
+                seen4[snappedf(float(v4), 0.000001)] = true
+            print(("  item 4 %s %d: seam_mismatch_m max %.6f m, distribution {count %d, "
+                    % [name4, year, worst, vals.size()])
+                    + ("p10 %.6f, p50 %.6f, p90 %.6f, distinct %d}"
+                            % [CitySurface.quantile(vals, 0.1),
+                               CitySurface.quantile(vals, 0.5),
+                               CitySurface.quantile(vals, 0.9), seen4.size()])
+                    + (" -- S's own encoding error is %.6f m, printed BESIDE and never "
+                            % enc_err)
+                    + "subtracted. REPORTED, NOT GATED (owner ruling 2229): it enters no "
+                    + "conjunction and a large value here is not a breach")
     check(ran >= 1, "item 4 measured nothing: no year reached 2.8's point set, so a green "
-            + "result here would mean only that the loop ran")
+                + "result here would mean only that the loop ran")
 
 ## §25 backlog 810 item 3 (1 of 2): THE COLLAR AS A SET, and the two corner cases
 ## the first cut of it got wrong.

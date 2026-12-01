@@ -1,0 +1,74 @@
+#!/bin/bash
+# Every cheap pre-flight, each gated on ITS OWN PROCESS EXIT.
+#
+# Usage:  bash tools/preflight.sh && git commit ...
+#         bash tools/preflight.sh --selftest
+#
+# ⚠⚠ THIS EXISTS BECAUSE A WRITTEN-DOWN RULE FAILED TWICE IN ONE WINDOW. Both
+# times I ran a check and then committed on a NEW LINE, so the commit did not
+# depend on the check's exit. `e1ad30c` shipped a `%.3e` the format checker had
+# already caught, and `501ec2f` fixed it with the commands chained on `&&` and
+# the lesson spelled out; then `0cd2e06` shipped a parse error compile_check had
+# just reported, and `39dd1dd` fixed that. Written down both times, and it still
+# failed the second time. A rule that must be RECALLED at the moment of use will
+# sometimes fail, so the remedy is a form that makes the wrong one impossible
+# rather than a note saying not to use it.
+#
+# ⚠ AND IT READS EACH PROCESS'S EXIT, NOT ITS NARRATION. The first repair gated on
+# `compile_check | grep -qF "all N scripts load"`, which is GREP's exit and is
+# only right while that sentinel prints on success alone — if compile_check ever
+# printed it on a partial failure the gate would go blind. compile_check's own
+# exit was measured instead of assumed: 0 with every script loading, 1 with one
+# broken.
+#
+# ⚠ THE REPO ROOT COMES FROM THIS SCRIPT'S OWN LOCATION, never written
+# absolutely. The scratchpad draft of this file hardcoded a path under the
+# owner's home directory, which is exactly what must never reach a public
+# repository — `emit_settlement_gate.sh` carries the same warning because an
+# absolute path there once did.
+set -u
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 99
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
+LOG="$(mktemp -t preflight)"
+trap 'rm -f "$LOG"' EXIT
+fails=0
+
+run() {   # run <label> <command...>
+  local label="$1"; shift
+  "$@" >"$LOG" 2>&1
+  local rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf '  [ok %d] %s\n' "$rc" "$label"
+  else
+    printf '  [FAIL %d] %s -- last line: %s\n' "$rc" "$label" "$(tail -1 "$LOG")"
+    fails=$((fails + 1))
+  fi
+}
+
+# ⚠ THE SELFTEST IS THE CONTROL, AND IT SHIPS WITH THE TOOL rather than being a
+# thing someone ran once. It points `GODOT` at a path that cannot exist, so the
+# compile check must fail and this script must exit NON-ZERO. A pre-flight that
+# cannot fail is the defect it was written to prevent, one level up.
+if [ "${1:-}" = "--selftest" ]; then
+  out=$(GODOT=/nonexistent/godot-does-not-exist bash "${BASH_SOURCE[0]}" 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "PRE-FLIGHT FAILED"; then
+    echo "preflight --selftest: ok -- an unusable GODOT makes this script exit $rc"
+    exit 0
+  fi
+  echo "preflight --selftest: FAILED -- with an unusable GODOT it exited $rc and said:"
+  printf '%s\n' "$out"
+  exit 1
+fi
+
+run "format specifiers" python3 -I tools/check_format_specifiers.py
+run "compile (all scripts load, control caught)" \
+    "$GODOT" --headless --script res://tools/compile_check.gd
+run "contract" python3 -I tools/check_contract.py
+run "recut digests" python3 -I tools/recut_forbidden.py
+
+if [ "$fails" -ne 0 ]; then
+  echo "PRE-FLIGHT FAILED: $fails check(s). Nothing should be committed."
+  exit 1
+fi
+echo "PRE-FLIGHT CLEAN: 4 checks, each gated on its own process exit."
