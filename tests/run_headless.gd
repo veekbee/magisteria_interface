@@ -417,6 +417,7 @@ func _initialize() -> void:
     _run(test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys, "test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys")
     _run(test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are, "test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are")
     _run(test_g_at_a_point_is_the_built_meshs_height_and_not_h, "test_g_at_a_point_is_the_built_meshs_height_and_not_h")
+    _run(test_the_declared_2039_band_is_not_stale_and_meets_the_same_stakes, "test_the_declared_2039_band_is_not_stale_and_meets_the_same_stakes")
     _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
@@ -27293,6 +27294,165 @@ func _fan_degenerate(ring: Array, apex: int) -> int:
         if (q2.x - q0.x) * (q1.y - q0.y) - (q1.x - q0.x) * (q2.y - q0.y) == 0:
             zero += 1
     return zero
+
+
+## THE DECLARED BAND AT `ga-1503010406` 2039: NOT STALE, AND HELD TO THE SAME
+## STAKES AS THE THREE THE GATE BUILDS.
+##
+## That city-year costs 502 s to build, against the other three together in about
+## 10, so it is declared once by `tools/emit_band_2039.sh` and read here. The
+## declaration is therefore worth exactly what two things are worth: that its
+## DIGESTS still match this tree, and that its figures face the SAME `check(...)`
+## calls the live city-years face. A declaration can then be neither stale nor
+## wrong-shaped.
+##
+## ⚠⚠ WHAT THIS CANNOT CHECK, SAID PLAINLY, in the settlement gate's own words
+## because they are exactly right: A DIGEST ASSERTS SELF-CONSISTENCY, NEVER
+## PROVENANCE. A file hand-edited to agree with itself would pass here. The
+## defence is that the emitter REFUSES rather than defaults and that its wrapper
+## refuses a dirty tree -- not that this test can tell.
+##
+## ⚠ AND THE SKIP BELOW IS NOT A PASS. `tools/verify.sh` refuses the file's
+## absence by name, exactly as it does for `settlement_gate.json`, which is where
+## this skip is prevented from reading as a green. The two halves only work
+## together: without the refusal a clone's missing file would read as success.
+func test_the_declared_2039_band_is_not_stale_and_meets_the_same_stakes() -> void:
+    var path := "measurements/band_ga-1503010406_2039.json"
+    if not FileAccess.file_exists(path):
+        print("declared 2039 band: SKIPPED -- %s is absent. A CLONE MAY LACK IT AND A "
+                % path + "GATE MAY NOT: tools/verify.sh refuses its absence, which is "
+                + "where this skip is prevented from reading as a pass")
+        return
+    var parsed = JSON.parse_string(FileAccess.open(path, FileAccess.READ).get_as_text())
+    check(typeof(parsed) == TYPE_DICTIONARY, "the declared 2039 band is not a JSON object")
+    if typeof(parsed) != TYPE_DICTIONARY:
+        return
+    var doc: Dictionary = parsed
+    var dec: Dictionary = doc.get("declaration", {})
+    var digests: Dictionary = doc.get("digests", {})
+    check(not dec.is_empty() and not digests.is_empty(),
+            "the declaration or its digest set is empty, so there is nothing to compare "
+                    + "and nothing to stake")
+    if dec.is_empty() or digests.is_empty():
+        return
+
+    # ---- THE DRIFT REFUSAL, DERIVED LIVE ----
+    # ⚠ A DECLARED FILE THAT IS NOW ABSENT IS DRIFT, not an omission: the
+    # emitter refuses an absent member, so an absent one here means the input went
+    # away after the emit and every figure below is of a tree that no longer
+    # exists.
+    var drift := _digest_drift(digests)
+    check(drift.is_empty(),
+            ("the declared 2039 band is STALE: %d of %d digests have moved. First: %s"
+                    % [drift.size(), digests.size(),
+                       drift[0] if drift.size() > 0 else "(none)"])
+                    + ". Re-emit with tools/emit_band_2039.sh from a clean tree")
+    # ---- THE DRIFT CONTROL, IN THE SAME RUN AND THROUGH THE SAME CODE ----
+    # ⚠⚠ "NO DRIFT" ON ITS OWN IS NOT EVIDENCE, because a comparison that
+    # never reports anything reads identically to one that cannot. So one declared
+    # digest is mutated IN MEMORY and the SAME `_digest_drift` is asked again: it
+    # must report exactly that file. Mutating a copy rather than the committed
+    # declaration keeps the control free -- no second 700 s gate, no file on disk
+    # to forget to restore -- and it goes through the same code path, so a
+    # comparison broken for the real set is broken for this one too.
+    var first_key := ""
+    for k2 in digests:
+        first_key = str(k2)
+        break
+    var tampered := digests.duplicate()
+    tampered[first_key] = "sha256:" + "0".repeat(64)
+    var caught := _digest_drift(tampered)
+    check(caught.size() == 1 and str(caught[0]).begins_with(first_key),
+            ("the drift detector reported %d entries on a declaration with ONE digest "
+                    % caught.size())
+                    + ("mutated, and the first was %s. It must report exactly %s, or "
+                            % [str(caught[0]) if caught.size() > 0 else "(none)", first_key])
+                    + "the clean reading above says nothing")
+
+    # ---- THE SAME STAKES THE LIVE CITY-YEARS FACE ----
+    var kerb_m := float((doc.get("contract", {}) as Dictionary).get("kerb_m", 0.3))
+    check(float(dec.get("kerb_seam_max_m", INF)) <= kerb_m,
+            "declared 2039: kerb_seam_max_m %s m is over ground.kerb_m %.6f"
+                    % [String.num(float(dec.get("kerb_seam_max_m", INF)), 9), kerb_m])
+    check(int(dec.get("n_tri_crease_inside", -1)) == 0,
+            "declared 2039: %d crease crossings INSIDE the taper, where w is not 1 and "
+                    % int(dec.get("n_tri_crease_inside", -1)) + "G* does kink")
+    check(int(dec.get("n_collar_between", -1)) == 0,
+            "declared 2039: %d collar squares with least_s strictly between 0 and the "
+                    % int(dec.get("n_collar_between", -1)) + "taper, which the lattice "
+                    + "forbids")
+    check(int(dec.get("n_collar_at_zero", 0)) + int(dec.get("n_collar_at_taper", 0))
+                    == int(dec.get("n_collar_squares", -1)),
+            "declared 2039: the collar histogram does not sum to n_collar_squares")
+    check(int(dec.get("n_face_mismatch", -1)) == 0,
+            "declared 2039: the emission witness read %d disagreeing faces"
+                    % int(dec.get("n_face_mismatch", -1)))
+    check(int(dec.get("n_tri_cell_line_crossed", -1)) == 0,
+            "declared 2039: %d band triangles cross an H cell line"
+                    % int(dec.get("n_tri_cell_line_crossed", -1)))
+    check(int(dec.get("n_pair_unclassified", -1)) == 0,
+            "declared 2039: %d non-parallel pairs met an unclassifiable node"
+                    % int(dec.get("n_pair_unclassified", -1)))
+    check(int(dec.get("n_band_lat_disagree", -1)) == 0,
+            "declared 2039: the exact integer path and float64 disagreed on %d vertices"
+                    % int(dec.get("n_band_lat_disagree", -1)))
+    # ⚠ THE CONTROL TRAVELS WITH THE DECLARATION. On the fixed path `dlat` is an
+    # integer by type, so the narrowed comparison is the only thing that can show
+    # the defect is still visible -- staked ABOVE zero there and here.
+    check(int(dec.get("n_band_narrow_would_differ", 0)) > 0,
+            "declared 2039: the narrowed control disagreed on ZERO vertices, so the "
+                    + "no-narrowing check could no longer see the defect it exists for")
+    check(int(dec.get("n_crease_squares", -1))
+                    == int(dec.get("n_node_concave", 0)) + 2 * int(dec.get("n_node_pinch", 0)),
+            "declared 2039: %d crease squares against concave + 2 * pinch = %d"
+                    % [int(dec.get("n_crease_squares", -1)),
+                       int(dec.get("n_node_concave", 0)) + 2 * int(dec.get("n_node_pinch", 0))])
+    check(int(dec.get("band_area2", -1)) == int(dec.get("collar_area2", -2)),
+            "declared 2039: band_area2 %d != collar_area2 %d"
+                    % [int(dec.get("band_area2", -1)), int(dec.get("collar_area2", -2))])
+    # ---- DECISION 1040: A ZERO COUNT IS A REFUSAL, A ZERO MAXIMUM IS NOT ----
+    for kn: String in ["kerb_seam_n", "band_triangles", "n_collar_squares",
+            "n_crease_squares"]:
+        check(int(dec.get(kn, 0)) > 0,
+                "declared 2039: %s is %d. Decision 1040 refuses a zero COUNT as it "
+                        % [kn, int(dec.get(kn, 0))] + "refuses an absent field")
+    print(("     declared 2039 band: kerb_seam_max_m %s m (%.2fx kerb) over %d points, "
+            % [String.num(float(dec.get("kerb_seam_max_m", 0.0)), 9),
+               float(dec.get("kerb_seam_max_m", 0.0)) / kerb_m,
+               int(dec.get("kerb_seam_n", 0))])
+            + ("%d digests all current, measured at %s"
+                    % [digests.size(), str(doc.get("measured_at_commit", "?"))]))
+
+
+## Which declared digests no longer match this tree. ONE function, used for the
+## real declaration AND for the mutated control, so the control exercises the code
+## the stake depends on rather than a copy of its logic.
+##
+## ⚠ A DECLARED FILE THAT IS NOW ABSENT IS DRIFT, not an omission: the emitter
+## refuses an absent member, so an absent one here means the input went away after
+## the emit and every declared figure is of a tree that no longer exists.
+func _digest_drift(digests: Dictionary) -> PackedStringArray:
+    var drift: PackedStringArray = PackedStringArray()
+    for k in digests:
+        var p2 := str(k)
+        var want := str(digests[k])
+        var got := _sha256_prefixed(p2)
+        if got != want and drift.size() < 10:
+            drift.append("%s: declared %s, reads %s" % [p2, want,
+                    got if not got.is_empty() else "(absent)"])
+    return drift
+
+
+## sha256 of a file, prefixed as the declaration writes it. Empty when absent, so
+## a caller can tell "moved" from "gone" and report the difference.
+func _sha256_prefixed(path: String) -> String:
+    var fa := FileAccess.open(path, FileAccess.READ)
+    if fa == null:
+        return ""
+    var ctx := HashingContext.new()
+    ctx.start(HashingContext.HASH_SHA256)
+    ctx.update(fa.get_buffer(fa.get_length()))
+    return "sha256:" + ctx.finish().hex_encode()
 
 
 ## `G` AT A POINT IS THE BUILT MESH'S HEIGHT, AND IT IS NOT `H`.

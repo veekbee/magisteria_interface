@@ -171,6 +171,19 @@ if [ ! -f measurements/settlement_gate.json ]; then
   echo "   so a gate that allowed the skip would prove nothing about item 5."
   fail=1
 fi
+# `measurements/band_ga-1503010406_2039.json` IS THE SAME SHAPE OF PROBLEM. That
+# city-year costs 502 s to build against the other three together in about 10, so
+# it is DECLARED once and read. Its test skips and says so when the file is
+# absent, which is right for a clone and useless here: the gate would go green
+# having checked the largest city-year's band against nothing. Refused by name,
+# which is the half that stops the skip reading as a pass.
+if [ ! -f measurements/band_ga-1503010406_2039.json ]; then
+  echo "-- measurements/band_ga-1503010406_2039.json is absent. The band at that"
+  echo "   city-year is declared rather than built because it costs 502 s, and its"
+  echo "   test SKIPS without it -- so a gate that allowed the skip would prove"
+  echo "   nothing about the largest city-year, condition 2's seam field included."
+  fail=1
+fi
 # THE DRESSING IS REQUIRED TOO, and for the fixture's reason rather than the
 # pyramid's. G-9's identity check is the whole of window 1: if the bytes are
 # absent it SKIPS AND SAYS SO, which is correct behaviour for a clone and
