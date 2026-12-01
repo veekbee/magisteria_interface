@@ -285,8 +285,11 @@ func _init() -> void:
     # under a live field's name. A label that outruns its data misleads exactly as
     # much as a wrong number.
     var ranked := b.band_worst_b.duplicate()
-    ranked.sort_custom(func(x, y): return float((x as Dictionary)["d"])
-            > float((y as Dictionary)["d"]))
+    # the comparator is NAMED rather than inline: a wrapped inline lambda is a
+    # parse error, and that is what 0cd2e06 shipped.
+    var by_d := func(x, y) -> bool:
+        return float((x as Dictionary)["d"]) > float((y as Dictionary)["d"])
+    ranked.sort_custom(by_d)
     var shown := 0
     for w in ranked:
         if shown >= 5:
