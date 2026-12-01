@@ -26810,7 +26810,16 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
         # not the vertices alone -- and `kerb_seam_max_m` is the larger of (a),
         # (b) and the mesh-to-mesh gap. Named here because the field had no name
         # anywhere in the tree and a count of 0 is a refusal under decision 1040.
-        print("     817 band   kerb_seam_n %d points examined" % b.n_band_points)
+        # ⚠ `n_band_points` IS A DICTIONARY of vertex/midpoint/centroid, not an
+        # int -- `"%d" %` on it is what printed "a number is required" in gate 33.
+        # `kerb_seam_n` is the points examined, so it is their SUM.
+        var seam_n := (int(b.n_band_points.get("vertex", 0))
+                + int(b.n_band_points.get("midpoint", 0))
+                + int(b.n_band_points.get("centroid", 0)))
+        print("     817 band   kerb_seam_n %d points examined (vertex %d + midpoint %d + centroid %d)"
+                % [seam_n, int(b.n_band_points.get("vertex", 0)),
+                   int(b.n_band_points.get("midpoint", 0)),
+                   int(b.n_band_points.get("centroid", 0))])
         print("     817 band   (a) vertex %.9f m over %d; (b) midpoint %.6f m, centroid %.6f m"
                 % [b.band_max_vertex, int(b.n_band_points["vertex"]), b.band_max_midpoint,
                    b.band_max_centroid])
@@ -27312,6 +27321,30 @@ func test_g_at_a_point_is_the_built_meshs_height_and_not_h() -> void:
     g.indices = PackedInt32Array([0, 1, 2, 0, 2, 3])
     g.band_index_start = 6
     var by_cell := CityGround.domain_tris_by_cell(g)
+    # ⚠⚠ AND THE BAND-LESS SHAPE, WHICH IS THE PRODUCTION ONE AND WHICH THIS TEST
+    # ORIGINALLY HID. `band_index_start` defaults to -1 and is set only inside
+    # `_band`; item 2 builds the cut ground without a band, so -1 is what
+    # `domain_tris_by_cell` actually receives there. By assigning 6 above, this
+    # test supplied the value production does not have, and passed while gate 33
+    # refused every one of 510,560 corners. A fixture that fills in a field the
+    # caller leaves unset is testing the fixture.
+    var g_noband := CityGround.Built.new()
+    g_noband.lat_u = g.lat_u
+    g_noband.lat_v = g.lat_v
+    g_noband.heights = g.heights
+    g_noband.indices = g.indices
+    check(g_noband.band_index_start < 0,
+            "the band-less fixture has band_index_start %d, so it is not the shape this "
+                    % g_noband.band_index_start + "case exists to cover")
+    var nb_cells := CityGround.domain_tris_by_cell(g_noband)
+    check(nb_cells.size() == by_cell.size(),
+            ("with no band built the bucket map holds %d cells against %d with one, and "
+                    % [nb_cells.size(), by_cell.size()])
+                    + "the triangles are the same triangles. A -1 read as a length gives 0")
+    check(not is_nan(CityGround.mesh_height_at_lat(g_noband, nb_cells,
+            (S / 2) * CityGround.MUL, (S / 2) * CityGround.MUL)),
+            "the band-less mesh answered NAN at its own cell centre, which is gate 33's "
+                    + "defect exactly")
     check(by_cell.size() >= 1,
             "the domain triangles bucketed to no cell, so every lookup below would read NAN")
     # ---- the corners come back EXACTLY, which is what a barycentric read must do

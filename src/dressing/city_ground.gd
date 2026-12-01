@@ -2276,9 +2276,18 @@ static func mesh_height_at_lat(out: Built, by_cell: Dictionary, lu5: int, lv5: i
 ## A triangle is filed under every cell its three vertices touch, which is one
 ## cell for an interior triangle and at most a few on a boundary.
 static func domain_tris_by_cell(out: Built) -> Dictionary:
+    # ⚠⚠ `band_index_start` IS -1 WHEN NO BAND WAS BUILT, AND READING THAT AS A
+    # LENGTH REFUSED ALL 510,560 CORNERS IN GATE 33. Item 2 builds the cut ground
+    # with no `taper_m` and no `s_at`, so the sentinel stays negative, this loop
+    # never ran, and the map came back EMPTY -- and an empty map answers NAN for
+    # every point, which the refusal stake then reported as "the cut mesh does not
+    # cover 510560 box corners". A true statement about the map and a false one
+    # about the mesh. `_band_measure` already guards this same sentinel at its own
+    # entry, and I did not look before writing a second reader of the field.
+    var domain_end := out.band_index_start if out.band_index_start >= 0 else out.indices.size()
     var by_cell := {}
     var t := 0
-    while t + 2 < out.band_index_start:
+    while t + 2 < domain_end:
         var seen := {}
         for k: int in 3:
             var vi := int(out.indices[t + k])
