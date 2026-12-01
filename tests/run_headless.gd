@@ -26779,9 +26779,11 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
                 print(("       node %-14s cls %d ax %-5s ties %-5s side %+.0f/%+.0f  "
                         % [str(r["node"]), int(r["cls"]), str(r["ax"]), str(r["ties"]),
                            float(r["side_a"]), float(r["side_b"])])
-                        + ("gap_a %.3e m (%.3e sub)  gap_b %.3e m (%.3e sub)"
-                                % [float(r["gap_a"]), float(r["gap_a_sub"]),
-                                   float(r["gap_b"]), float(r["gap_b_sub"])]))
+                        + ("gap_a %s m (%s sub)  gap_b %s m (%s sub)"
+                                % [String.num_scientific(float(r["gap_a"])),
+                                   String.num_scientific(float(r["gap_a_sub"])),
+                                   String.num_scientific(float(r["gap_b"])),
+                                   String.num_scientific(float(r["gap_b_sub"]))]))
         print("     817 band   §5: crease AT LEAST %d, obtuse %d, cell-line %d, of %d tri"
                 % [b.n_tri_crease_crossed, b.n_tri_obtuse, b.n_tri_cell_line_crossed,
                    (b.indices.size() - b.band_index_start) / 3])
