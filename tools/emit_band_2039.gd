@@ -125,9 +125,25 @@ func _init() -> void:
                 + "level and a coarser one is NOT a substitute")
         return
 
-    var centres := DressingCentres.load_from(DRESS + "tiles.jsonl", RENDERS)
+    # ⚠ THE CENTRES BIND TO THE DRESSING'S IDENTITY, not to a file path, and my
+    # first call passed `tiles.jsonl` and the renders directory as if it were two
+    # paths. `CityGround` then refused in 1 s with "the centres are not bound" --
+    # which is the refusal working: it declined to measure rather than placing a
+    # ground on unbound centres. The real binding is the manifest's `lattice`
+    # against `DressingLoad`'s COMPUTED dressing sha, which is what the suite's
+    # own `_city_centres` does and what I should have mirrored instead of
+    # guessing a signature.
+    var man := _doc(DRESS + "manifest.json")
+    var dload := DressingLoad.load_from(DRESS + "PIN", DRESS)
+    if man.is_empty() or not dload.is_present():
+        _refuse("the dressing's manifest or PIN is absent, so the centres cannot bind "
+                + "to an identity and the ground would sit on nothing")
+        return
+    var centres := DressingCentres.load_from(str(man.get("lattice", "")),
+            dload.computed_dressing_sha256, RENDERS)
     if centres == null or centres.origin_m.size() != 2:
-        _refuse("the dressing's centres did not load, so there is no origin to measure in")
+        _refuse("the dressing's centres did not load or carry no origin, so there is "
+                + "no frame to measure in")
         return
     var clip := DemClip.load_from(DEM)
     if clip == null:
