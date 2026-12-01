@@ -239,6 +239,24 @@ class Built extends RefCounted:
     ## ⚠⚠ THE NARROWING MECHANISM'S THREE FIELDS. `lat_disagree` is staked at
     ## 0 and `narrow_would_differ` ABOVE 0 -- see `_check_no_narrowing` for why a
     ## control is not optional here.
+    ## ⚠⚠ THE CREASE SPLIT BY WHETHER THE BLEND CAN SEE IT. `inside` is the
+    ## STAKED quantity; `beyond` is reported and NOT a defect, because `w == 1`
+    ## there. See `_crease_crossing`.
+    ## ⚠⚠ THE COLLAR'S `least_s`, COUNTED AND NOT ARGUED. `between` is staked
+    ## at 0: on this lattice a square corner is at `m * wu` and a tile box edge at
+    ## `wu * (10g - 5)`, so `least_s` can only be 0, `wu`, `sqrt(2) * wu`, ... and
+    ## since `sq_w == taper_m` identically there is NOTHING strictly between 0 and
+    ## the taper. That matters because a square at `least_s == taper` has every
+    ## point at `s >= taper`, so `w == 1` and `G* = S0` throughout it: the ring
+    ## the narrowed path used to drop carried no blend interior at all. I reported
+    ## that as an incomplete band and it was not one -- this is the count that
+    ## settles it either way, over the whole population rather than a sample.
+    var n_collar_at_zero := 0
+    var n_collar_at_taper := 0
+    var n_collar_between := 0
+    var n_tri_crease_inside := 0
+    var n_tri_crease_beyond := 0
+    var n_pair_no_crossing := 0
     var n_band_lat_checked := 0
     var n_band_lat_disagree := 0
     var n_band_narrow_would_differ := 0
@@ -925,6 +943,17 @@ static func _band(out: Built, centres: DressingCentres, clip: DemClip, tile_m: i
     out.n_collar_open = int(cl["open"])
     out.collar_open_named = cl["open_named"]
     out.band_ring_depth = int(cl["ring"])
+    var lh: Dictionary = cl["least_hist"]
+    var tl2 := float(cl["taper_lat2"])
+    for lk in lh:
+        var l2v := float(lk)
+        var cnt := int(lh[lk])
+        if l2v == 0.0:
+            out.n_collar_at_zero += cnt
+        elif l2v == tl2:
+            out.n_collar_at_taper += cnt
+        else:
+            out.n_collar_between += cnt
     out.band_collar_s = float(Time.get_ticks_usec() - t_collar) / 1000000.0
     # ---- THE CHAIN MUST DIVIDE THIS COLLAR, or the union identity is void ----
     # The chain's "union of two members is the finer one" property holds because
@@ -1668,6 +1697,68 @@ static func _g_star_at(wx: float, wy: float, ox: float, oy: float, tile_m: int,
     return SeamBlend.g_star(h, sh, sd, taper_m)
 
 
+## WHERE THE CREASE CROSSES THE EDGE, AND `s` THERE, IN EXACT RATIONALS.
+##
+## ⚠⚠ "BOTH VERTICES INSIDE THE TAPER" IS THE WRONG CRITERION, and this
+## function exists because that was my first proposal. A triangle with one vertex
+## inside the taper and one beyond can still have its CROSSING inside, where G*
+## does kink. The question is about the crossing, never the endpoints.
+##
+## The kink exists only where `w` is not identically 1. With `w = 3t^2 - 2t^3`
+## and `t = min(1, s / taper_m)`, `dG*/ds = (S0 - H) * w'(t) / taper_m` and
+## `w'(1) = 6 * 1 * (1 - 1) = 0` EXACTLY. So at `s >= taper_m` the blend has
+## handed over -- `G* = S0` independent of `s` -- and a kink in the distance
+## field is not a kink in the surface. Gate 31's whole residue sat there.
+##
+## The crease is the node's 45-degree bisector. In the empty quadrant
+## `s = min(|ru|, |rv|)`, and on the bisector `|ru| == |rv|`, so `s = |ru|` --
+## which is `r / sqrt(2)` for `r` the distance from the node. With `ca`, `cb` the
+## endpoints' cross products against the bisector, the crossing is at
+## `lambda = ca / (ca - cb)` and
+##
+##     s_crossing = |ca * rbu - cb * rau| / |ca - cb|
+##
+## an exact rational in integers. The comparison CROSS-MULTIPLIES by `taper_lat`,
+## so nothing is divided and nothing is narrowed.
+##
+## ⚠ A PINCH NODE HAS TWO EMPTY QUADRANTS, so two bisectors, and the pair
+## straddles at most one. Each is tested. And the crossing must lie on the
+## quadrant's RAY, not the opposite one: the bisector LINE extends both ways, and
+## `s = |ru|` only holds where the quadrant is actually empty.
+##
+## Returns 1 for a crossing INSIDE the taper, -1 for one at or beyond it, 0 when
+## no bisector of this node separates the pair.
+static func _crease_crossing(nd: Vector2i, idx: Dictionary, taper_lat: int,
+        lua: int, lva: int, lub: int, lvb: int) -> int:
+    var nlu := nd.x * SUB - SUB / 2
+    var nlv := nd.y * SUB - SUB / 2
+    var rau := lua - nlu
+    var rav := lva - nlv
+    var rbu := lub - nlu
+    var rbv := lvb - nlv
+    var verdict := 0
+    for qx: int in 2:
+        for qy: int in 2:
+            if idx.has(Vector2i(nd.x - 1 + qx, nd.y - 1 + qy)):
+                continue
+            var biu := qx * 2 - 1
+            var biv := qy * 2 - 1
+            var ca := rau * biv - rav * biu
+            var cb := rbu * biv - rbv * biu
+            # strictly opposite sides, so the crossing is interior to the edge
+            if ca == 0 or cb == 0 or (ca > 0) == (cb > 0):
+                continue
+            var num := ca * rbu - cb * rau
+            var den := ca - cb
+            # the crossing must be on THIS quadrant's ray: `ru * biu > 0`
+            if num * den * biu <= 0:
+                continue
+            if absi(num) < taper_lat * absi(den):
+                return 1
+            verdict = -1
+    return verdict
+
+
 ## THE MECHANISM, because the rule on its own was not one.
 ##
 ## `dressing_centres.gd`'s header has forbidden narrowing an absolute coordinate
@@ -1758,6 +1849,17 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
     # crease test then costs three dictionary lookups a triangle instead of three
     # scans. Vertices are shared, so this is the cheapest place to pay for it.
     var near_t := {}
+    # the taper in LAT units. `wu` is derived from `taper_m` and refused unless
+    # exact, so this is a whole number at every accepted contract -- CHECKED,
+    # because `_crease_crossing` cross-multiplies by it and a fractional taper
+    # would silently bias every comparison the same way.
+    var taper_lat_f := taper_m * float(SUB) / float(tile_m)
+    var taper_lat := int(round(taper_lat_f))
+    if absf(taper_lat_f - float(taper_lat)) > 0.000000001:
+        out.problems.append(("the taper %.9f m is not a whole number of sub units "
+                % taper_m) + ("(%.9f), so the crease crossing test cannot compare "
+                % taper_lat_f) + "exactly and the band is refused rather than measured")
+        return
     var near_dir := {}
     var near_pt := {}
     var near_ax := {}
@@ -1845,6 +1947,8 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
         # 90 degrees: still edge-x against edge-y. The angle test could miss that,
         # so this is strictly better and not merely tidier.
         var creased := false
+        var crease_inside := false
+        var crease_beyond := false
         var worst_ang := 0.0
         var tri_i := [ia, ib, ic]
         for k: int in 3:
@@ -1917,6 +2021,15 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                     var nc := SeamBlend.node_class(nd.x, nd.y, idx)
                     if nc == SeamBlend.NodeKind.CONCAVE or nc == SeamBlend.NodeKind.PINCH:
                         creased = true
+                        var xv := _crease_crossing(nd, idx, taper_lat,
+                                int(out.lat_u[va]), int(out.lat_v[va]),
+                                int(out.lat_u[vb2]), int(out.lat_v[vb2]))
+                        if xv > 0:
+                            crease_inside = true
+                        elif xv < 0:
+                            crease_beyond = true
+                        else:
+                            out.n_pair_no_crossing += 1
                         _note_crease_pair(out, va, vb2, nd, nc, axa, axb, pa, pb3,
                                 near_ties, near_d, near_d2, idx, tile_m,
                                 out.lat_u, out.lat_v)
@@ -1931,6 +2044,13 @@ static func _band_measure(out: Built, ox: float, oy: float, tile_m: int,
                             worst_ang = ang
         if creased:
             out.n_tri_crease_crossed += 1
+        # ⚠ `inside` IS THE DEFECT; `beyond` IS NOT. Split per triangle, and
+        # `inside` wins where a triangle has both, because one visible kink is
+        # the finding whatever else the triangle carries.
+        if crease_inside:
+            out.n_tri_crease_inside += 1
+        elif crease_beyond:
+            out.n_tri_crease_beyond += 1
         # 2. obtuse: at each vertex, the dot of the two edge vectors. Negative is
         #    an angle above 90 degrees. Integer arithmetic, so exact.
         var obt := false
@@ -2037,11 +2157,24 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int,
         for sx: int in range(gi.x * per - per / 2 - ring, gi.x * per + per / 2 + ring):
             for sy: int in range(gi.y * per - per / 2 - ring, gi.y * per + per / 2 + ring):
                 cand[Vector2i(sx, sy)] = true
+    # the taper in LAT units, squared. `taper_m * SUB / tile_m` is 504 at this
+    # contract and 254016 squared -- both exactly representable, and `least_s_sq`
+    # is an integer, so this comparison is exact without assuming anything.
+    var taper_lat := taper_m * float(SUB) / float(tile_m)
+    var taper_lat2 := taper_lat * taper_lat
     var squares := {}
+    # ⚠ THE EXACT `least_s` HISTOGRAM, squared sub -> count. The suite stakes
+    # that its keys are ONLY 0 and the taper, which is the claim that no square
+    # carries part of the taper's interior across the membership boundary.
+    var least_hist := {}
     for ck in cand:
         var sq: Vector2i = ck
-        if _collar_has(sq, wu, idx, tile_m, taper_m):
+        if _square_tile(sq, wu) in idx:
+            continue
+        var l2 := _least_s_sq(sq, wu, idx, tile_m)
+        if l2 >= 0 and float(l2) <= taper_lat2:
             squares[sq] = true
+            least_hist[l2] = int(least_hist.get(l2, 0)) + 1
     var open_n := 0
     var open_named: Array = []
     for ck in squares:
@@ -2051,23 +2184,17 @@ static func collar_of(idx: Dictionary, wu: int, tile_m: int,
             if squares.has(nb) or _square_tile(nb, wu) in idx:
                 continue
             var ls := _least_s(nb, wu, idx, tile_m)
-            if ls <= taper_m:
+            if float(_least_s_sq(nb, wu, idx, tile_m)) <= taper_lat2:
                 open_n += 1
                 if open_named.size() < 20:
                     open_named.append(("square %s is outside the domain, is NOT in the "
                             % str(nb) + "collar, and its least s is %.6f m against a taper "
                             % ls + "of %.6f m -- so part of the taper is undrawn" % taper_m))
-    return {"squares": squares, "open": open_n, "open_named": open_named, "ring": ring}
+    return {"squares": squares, "open": open_n, "open_named": open_named,
+            "ring": ring, "least_hist": least_hist, "taper_lat2": taper_lat2}
 
 
 ## A collar square's membership: outside the domain, and within the taper.
-static func _collar_has(sq: Vector2i, wu: int, idx: Dictionary,
-        tile_m: int, taper_m: float) -> bool:
-    if _square_tile(sq, wu) in idx:
-        return false
-    return _least_s(sq, wu, idx, tile_m) <= taper_m
-
-
 ## The tile a collar square lies in. A square never straddles a tile boundary,
 ## because `wu` divides the cell and the boundaries are at half-integers.
 static func _square_tile(sq: Vector2i, wu: int) -> Vector2i:
@@ -2098,12 +2225,34 @@ static func _least_s(sq: Vector2i, wu: int, idx: Dictionary,
     # absolute coordinate existing anywhere in the call. It cannot be narrowed
     # because it is never formed. Dead parameters would have been the other
     # defect this repo has paid for: a path the suite still passes arguments to.
-    var best := INF
+    var b2 := _least_s_sq(sq, wu, idx, tile_m)
+    return INF if b2 < 0 else sqrt(float(b2)) * float(tile_m) / float(SUB)
+
+
+## The same thing SQUARED, in exact integer sub units, which is the form every
+## comparison actually wants. -1 when no tile is in reach.
+##
+## ⚠⚠ AND IT IS WHAT MAKES THE COLLAR'S QUANTISATION READABLE. Gate 31
+## grew the collar 32%, and the explanation turned out to matter: a square corner
+## is at lat `m * wu` and a tile box edge at `wu * (10g - 5)`, so EVERY axis
+## distance between them is a multiple of `wu` and `least_s` can only take the
+## values 0, wu, sqrt(2) * wu, ... There is NOTHING strictly between 0 and the
+## taper, because `sq_w == taper_m` identically (`wu` is derived from `taper_m`).
+## So `<= taper` admits exactly two populations, and `collar_of` now counts them
+## rather than arguing about them: a square at `least_s == taper` has EVERY point
+## at `s >= taper`, hence `w == 1` and `G* = S0` throughout, so no blend point was
+## ever missing. What the narrowed path did was decide a measure-zero boundary by
+## rounding -- a determinism defect, not an incomplete band. I had it as the
+## latter and was wrong.
+static func _least_s_sq(sq: Vector2i, wu: int, idx: Dictionary, tile_m: int) -> int:
+    var best := -1
     for cu: int in 2:
         for cv: int in 2:
             var pl := _square_lat(sq, wu, cu * 2, cv * 2)
-            best = minf(best, SeamBlend.distance_to_domain_lat(
-                    pl.x, pl.y, SUB, tile_m, idx, 2))
+            var r := SeamBlend.nearest_of_lat(pl.x, pl.y, SUB, tile_m, idx, 2)
+            var q := int(r["sq"])
+            if q >= 0 and (best < 0 or q < best):
+                best = q
     return best
 
 

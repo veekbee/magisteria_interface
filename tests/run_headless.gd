@@ -415,6 +415,7 @@ func _initialize() -> void:
     _run(test_the_seam_collar_is_a_set_that_closes_round_every_corner, "test_the_seam_collar_is_a_set_that_closes_round_every_corner")
     _run(test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face, "test_the_bands_cut_comes_from_a_chain_and_its_breaks_close_every_shared_face")
     _run(test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys, "test_the_integer_lattice_nearest_counts_a_tie_that_the_float_path_destroys")
+    _run(test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are, "test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are")
     _run(test_the_per_square_band_builds_and_measures_on_a_real_city, "test_the_per_square_band_builds_and_measures_on_a_real_city")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
@@ -26770,13 +26771,62 @@ func test_the_per_square_band_builds_and_measures_on_a_real_city() -> void:
         # tie test: once the edge is placed the crease RUNS ALONG it and its two
         # endpoints have two tied nearest tiles, which is the crease touching the
         # boundary rather than crossing the interior.
-        check(b.n_tri_crease_crossed == 0,
-                ("%s: %d band triangles still have their vertices separated by a crease, "
-                        % [label, b.n_tri_crease_crossed])
-                        + ("over %d crease squares and %d crease cells. §2's edges are on "
+        # ⚠⚠ THE STAKE IS THE CROSSING INSIDE THE TAPER, NOT THE PAIR. Gate 31
+        # closed the narrowing and the count fell 216/193/1875 -> 72/70/536, and
+        # every remaining dumped vertex sat at s = 504 or 756 sub -- AT or BEYOND
+        # the taper. `w = 3t^2 - 2t^3` with `t = min(1, s/taper)` has
+        # w'(1) = 6*1*(1-1) = 0 EXACTLY, so dG*/ds vanishes there, G* = S0
+        # independent of s, and a kink in the distance field is NOT a kink in the
+        # surface. What is staked is therefore the crossing's own s.
+        #
+        # ⚠ AND NOT "both vertices inside the taper", which was my first
+        # proposal and is wrong: a triangle with one vertex inside and one beyond
+        # can have its CROSSING inside, where G* does kink. `_crease_crossing`
+        # computes the crossing exactly, in integer rationals.
+        check(b.n_tri_crease_inside == 0,
+                ("%s: %d band triangles have a crease crossing INSIDE the taper, where "
+                        % [label, b.n_tri_crease_inside])
+                        + ("w is not 1 and G* does kink, over %d crease squares and %d "
                                 % [b.n_crease_squares, b.n_crease_cells])
-                        + "every bisector, so a non-zero count means a bisector was missed "
-                        + "or its diagonal was marked the wrong way round")
+                        + "crease cells. §2's edges are on every bisector, so a non-zero "
+                        + "count means a bisector was missed or its diagonal was marked "
+                        + "the wrong way round")
+        print(("     817 band   §2 crossings: %d INSIDE the taper (staked 0), %d at or "
+                % [b.n_tri_crease_inside, b.n_tri_crease_beyond])
+                + ("BEYOND it -- no kink in G*: w == 1 there; %d flagged pairs straddled "
+                        % b.n_pair_no_crossing)
+                + ("no bisector ray; %d pairs flagged in all"
+                        % b.n_tri_crease_crossed))
+        print("     817 band   vertices measuring s > taper_m: %d" % b.n_band_beyond_taper)
+        # ---- THE COLLAR'S least_s IS QUANTISED, COUNTED OVER THE WHOLE POPULATION
+        # ⚠ This is the claim that the ring the narrowed path dropped carried no
+        # blend interior. If `between` is ever non-zero, a square holds part of the
+        # taper's interior while sitting on the membership boundary, and the
+        # determinism defect WOULD have been an incomplete band after all.
+        check(b.n_collar_between == 0,
+                ("%s: %d collar squares have a least_s STRICTLY between 0 and the taper, "
+                        % [label, b.n_collar_between])
+                        + ("against %d at 0 and %d at exactly the taper. On this lattice a "
+                                % [b.n_collar_at_zero, b.n_collar_at_taper])
+                        + "square corner is at m*wu and a box edge at wu*(10g-5), so no "
+                        + "such value should exist")
+        check(b.n_collar_at_zero + b.n_collar_at_taper == b.n_collar_squares,
+                ("%s: the least_s histogram counts %d + %d = %d squares against a collar "
+                        % [label, b.n_collar_at_zero, b.n_collar_at_taper,
+                           b.n_collar_at_zero + b.n_collar_at_taper])
+                        + "of %d, so the two are not reading the same set" % b.n_collar_squares)
+        print("     817 band   collar least_s: %d at 0, %d at exactly the taper (w == 1 throughout), %d between"
+                % [b.n_collar_at_zero, b.n_collar_at_taper, b.n_collar_between])
+        # ---- §2's COUNT AGAINST THE CENSUS, now a check and not a reading ----
+        # A concave node has ONE empty quadrant and a pinch node TWO, and
+        # `crease_squares` emits one square per (node, empty quadrant). Verified by
+        # arithmetic on gate 31's log -- 50+2*8=66, 51+2*6=63, 24+2*80=184 -- and
+        # staked here so the next change cannot quietly break it.
+        check(b.n_crease_squares == b.n_node_concave + 2 * b.n_node_pinch,
+                ("%s: %d crease squares against %d concave + 2 * %d pinch = %d. One empty "
+                        % [label, b.n_crease_squares, b.n_node_concave, b.n_node_pinch,
+                           b.n_node_concave + 2 * b.n_node_pinch])
+                        + "quadrant per concave node and two per pinch, so these must agree")
         # ---- §5's cell-line, by the STRICT test: ZERO, measured not argued ----
         check(b.n_tri_cell_line_crossed == 0,
                 ("%s: %d band triangles CROSS an H cell line. §5 argues zero -- both crease "
@@ -27147,6 +27197,59 @@ func _fan_degenerate(ring: Array, apex: int) -> int:
         if (q2.x - q0.x) * (q1.y - q0.y) - (q1.x - q0.x) * (q2.y - q0.y) == 0:
             zero += 1
     return zero
+
+
+## `_crease_crossing`: THE CROSSING'S OWN `s`, NOT THE ENDPOINTS'.
+##
+## ⚠⚠ NOTHING HERE TOUCHES A CITY. Integer lattice, tiles by index, no
+## artefact and no DEM -- the point of the integer path is that the origin cancels.
+##
+## The stake it carries is `n_tri_crease_inside == 0`, so these are the cases that
+## stake rests on. Two of them are the ones my FIRST criterion got wrong:
+##   -- "both vertices inside the taper" would have missed a crossing that is
+##      inside while an endpoint is beyond, and
+##   -- the bisector LINE extends both ways, so a pair straddling it in an
+##      OCCUPIED quadrant must not count. Without that guard the opposite-ray
+##      case reads s = 200 sub and is counted as a kink that is not there.
+func test_the_crease_crossing_asks_where_the_bisector_meets_the_edge_not_where_the_ends_are() -> void:
+    var S := CityGround.SUB
+    var taper := 504            # 10 m in sub units, this contract's `wu`
+    var nd := Vector2i(1, 1)
+    var nl := S / 2             # node (1,1) is at lat (SUB/2, SUB/2)
+    # a CONCAVE node: three tiles present, the (+,+) quadrant empty
+    var concave := {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true}
+    # a PINCH node: two OPPOSITE quadrants empty, so TWO bisectors
+    var pinch := {Vector2i(1, 0): true, Vector2i(0, 1): true}
+    var cases := [
+        # [name, idx, A du, A dv, B du, B dv, expected]
+        ["a crossing at 200 sub, INSIDE the taper", concave, 100, 300, 300, 100, 1],
+        ["a crossing at 700 sub, beyond it", concave, 600, 800, 800, 600, -1],
+        ["a crossing at EXACTLY 504 sub: w'(1) = 0, so BEYOND", concave,
+                404, 604, 604, 404, -1],
+        ["both ends the same side of the bisector", concave, 100, 300, 150, 400, 0],
+        ["straddling the bisector's OPPOSITE RAY, in an OCCUPIED quadrant",
+                concave, -100, -300, -300, -100, 0],
+        ["a pinch node's (+,+) bisector", pinch, 100, 300, 300, 100, 1],
+        ["a pinch node's (-,-) bisector, the SECOND one", pinch,
+                -100, -300, -300, -100, 1],
+    ]
+    for c: Array in cases:
+        var got := CityGround._crease_crossing(nd, c[1] as Dictionary, taper,
+                nl + int(c[2]), nl + int(c[3]), nl + int(c[4]), nl + int(c[5]))
+        check(got == int(c[6]),
+                ("_crease_crossing for %s read %d, wanted %d"
+                        % [str(c[0]), got, int(c[6])]))
+    # ---- ONE VERTEX BEYOND THE TAPER AND THE CROSSING STILL INSIDE ----
+    # ⚠ THE CASE THAT KILLED "both vertices strictly inside". A is 200 sub from
+    # the node and B is 1,400 sub out -- well beyond the 504 taper -- yet the edge
+    # between them crosses the bisector at 400 sub, where w is NOT 1 and G* kinks.
+    var mixed := CityGround._crease_crossing(nd, concave, taper,
+            nl + 200, nl + 600, nl + 1400, nl + 200)
+    check(mixed == 1,
+            ("with one endpoint 1,400 sub out and the crossing at 400 sub the verdict "
+                    + "must be INSIDE, not %d. A criterion on the ENDPOINTS would have "
+                            % mixed)
+                    + "called this clean and left a visible kink unstaked")
 
 
 ## `SeamBlend.nearest_of_lat`: AN EXACT TIE, AND THE FLOAT PATH LOSING IT.
