@@ -226,7 +226,23 @@ func _init() -> void:
             "band_triangles": n_tri,
             "band_area2": b.band_area2,
             "collar_area2": b.collar_area2,
+            # ⚠ WHERE THE WORST READING IS, not only what it is. If
+            # `kerb_seam_max_m` comes in over the kerb the LOCATION is the first
+            # thing a plan needs, and a declaration carrying only the maximum
+            # would send the next step back to a re-run to find it.
+            "band_max_at": b.band_max_at,
+            "worst_b": b.band_worst_b,
         },
+        # ⚠ WHAT THE CONTEXT DOES NOT CARRY, SAID RATHER THAN OMITTED:
+        # `band_worst_b` records the crease and obtuse flags, the gradient angle,
+        # the kind of point and its lattice position -- from which the collar
+        # square is `lu / wu` -- but NOT that square's own cut. `Built` exposes the
+        # cut only as the two histograms, never per square. So a reader can place
+        # the worst reading and say whether it is creased, and cannot say what cut
+        # the square carried without a further instrument.
+        "_worst_b_has_no_per_square_cut": ("`band_worst_b` carries creased, obtuse, "
+                + "ang, kind and the lattice position, but `Built` exposes the cut "
+                + "only as histograms, so the worst reading's own cut is not here."),
         "digests": _digests(),
     }
 
@@ -240,6 +256,27 @@ func _init() -> void:
     print("  kerb_seam_max_m %.9f m over kerb_seam_n %d points; crease inside %d, beyond %d"
             % [float((doc["declaration"] as Dictionary)["kerb_seam_max_m"]), points,
                b.n_tri_crease_inside, b.n_tri_crease_beyond])
+    print("  (a) %.9f  (b) mid %.9f  cen %.9f   against kerb %.6f"
+            % [b.band_max_vertex, b.band_max_midpoint, b.band_max_centroid, kerb_m])
+    print("  worst at: %s" % b.band_max_at)
+    var shown := 0
+    for w in b.band_worst_b:
+        if shown >= 5:
+            break
+        shown += 1
+        var r: Dictionary = w
+        print(("    %.9f m  %s  tri@%d  lat (%d, %d)  sq (%d, %d)  crease %s obt %s"
+                % [float(r["d"]), str(r["kind"]), int(r["at"]), int(r["lu"]), int(r["lv"]),
+                   int(r["lu"]) / 504, int(r["lv"]) / 504,
+                   "YES" if bool(r["creased"]) else "no",
+                   "YES" if bool(r["obtuse"]) else "no"])
+                + "  dir %.1f deg" % float(r["ang"]))
+    print(("  counts: collar %d (at 0 %d, at taper %d, between %d), crease sq %d, "
+            % [b.n_collar_squares, b.n_collar_at_zero, b.n_collar_at_taper,
+               b.n_collar_between, b.n_crease_squares])
+            + ("cell-line %d, unclassified %d, witness %d, lat_disagree %d, narrowed %d"
+                    % [b.n_tri_cell_line_crossed, b.n_pair_unclassified, b.n_face_mismatch,
+                       b.n_band_lat_disagree, b.n_band_narrow_would_differ]))
     print("  build %.3f s, %d band triangles, %d digests" % [build_s, n_tri,
             (doc["digests"] as Dictionary).size()])
     quit(0)
