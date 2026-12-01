@@ -1,9 +1,13 @@
 {
-  "_condition_2_is_HELD_and_publishes_no_value": "Decision 2226 restated condition 2 as THREE maxima -- `kerb_surface_max_m`, `kerb_seam_max_m`, `kerb_box_max_m` -- each measured by the client on its own geometry at the declared sample points and each at most `ground.kerb_m`, with `kerb_m_read` the register's value. That answered the four readings §25 backlog 801 held. The slot is still HELD, on §25 backlog 803: the three are DEFINED and NOT YET MEASURED. So it carries no value: no kerb maximum and no `kerb_m_read`. ⚠ The slot is NOT omitted, because decision 2170 rejected the reference declaring condition 2 -- it is a property of the surface the client draws, so it is this file's to declare and an absent slot would read as a declaration that it does not apply.",
+  "_condition_2_is_measured_on_four_pairs_and_HELD_on_eight": "Decision 2226 (a) restated condition 2 as THREE maxima -- kerb_surface_max_m, kerb_seam_max_m, kerb_box_max_m -- each at or under ground.kerb_m, with kerb_m_read equal to the register's value, and the eight declared fields are the contract's own `declaration` array. §25 backlog 810's acceptance line is those eight on BOTH ga-* dressings at 1890 and 2039, and that is what is filled here: four (dressing, year) pairs. THE OTHER EIGHT ARE HELD, present with nulls in the same eight-field shape -- never dropped, because a MISSING (dressing_id, year) entry is a refusal naming it while a held one is not.",
+  "_ga_1503010406_2039_seam_is_read_not_rebuilt": "That band costs about 500 s to build, so its seam pair is READ from measurements/band_ga-1503010406_2039.json, committed at e6f8488 and measured at 5b52f38. That declaration carries 20 digests of its own code closure and inputs, and the suite REFUSES it when any has moved. Every other value in condition 2 is measured here, and kerb_m_read is read from the register. ⚠ A digest asserts self-consistency, never provenance: the defence is that the emitter refuses rather than defaults and its wrapper refuses a dirty tree, not that a test can tell.",
   "_keyed_by_dressing_id_and_NOT_by_settlement": "decision 2170 reads the gate per SETTLEMENT over a CHAIN FILE's dressings and years -- a simulation-repo path this tree cites by decision rather than naming. ⚠ THAT FILE DOES NOT EXIST YET (GA-8). So this file is keyed by `dressing_id`, which is what can actually be named here, and the settlement grouping is absent rather than assumed: each reference readout names only its own dressing in `settlements_read`, so nothing in this tree maps dressings into settlements. A reader must not take a dressing for a settlement.",
   "_measured_at_commit_is": "where the MEASUREMENT WAS TAKEN. ⚠ IT IS NOT THE COMMIT THESE BYTES COME TO REST AT, which cannot be known while the file is being written because the commit follows it. A vendoring pin's own `commit` field means the second thing. §23.1104: those two notions were conflated once, the wrong one was copied into a pin, and the error propagated CONSISTENTLY into a derived artefact and passed the internal-consistency test -- nothing built was wrong, the provenance record was. Do not fill a pin's `commit` from this field.",
+  "_seam_mismatch_m_gates_nothing": "Owner ruling 2229: reported, not gated. It is one of heading 2.8's two statistics, declared beside the three maxima, entering no conjunction. A large value there is NOT a breach of ground.kerb_m. Its sibling plinth_exposed_m is the reference's and is not in this file at all.",
+  "_status_present_means_HELD": "A condition_2 slot carries `status` ONLY when it is held. Its ABSENCE is what says the slot is measured, and a filled slot carries `holds` and its fields and nothing else -- exactly condition_1's and condition_3's shape. Read the absence of `status` as `measured`.",
   "_the_conjunction_may_be_null": "`conjunction` is null where it is NOT DETERMINABLE -- conditions 1 and 3 hold and condition 2 is held -- and false where another condition already reads false, since false conjoined with anything is false whatever the held term becomes. ⚠ Null is not false and neither is a default: decision 1040 rejected defaulting an absent declaration. Walk is admitted only where the conjunction HOLDS, so a null admits nothing.",
   "_what": "The client's declaration of decision 2170's settlement gate: the three conditions, per dressing and year, measured by the client that draws the surface. The reference vendors these bytes byte-identical and pins them.",
+  "_what_the_declaration_subject_is": "The manager's construal, recorded as theirs and cited at §25 817 item (4): heading 2's sentence opens with the triangles the client BUILDS, and the draws/collides clause elaborates which built sets are measured where both exist. Neither exists in a scene yet, and 813 draws the band from the arrays the gate measures -- so 813 inherits the obligation to draw exactly that mesh and collide with nothing else, or to re-measure. If design reads that sentence differently at the next rev it reverses a NAMED construal rather than discovering an unstated one.",
   "_what_this_file_does_not_carry": "No surface height, no grade statistic, no plinth figure and no tile. `surface_grade` gates nothing (decision 2170) and the plinth spread measured at item 4 is not published here: it is measured and gates nothing, which is the only form it was cleared in. ⚠ Decision 2226 names two statistics, `plinth_exposed_m` and `seam_mismatch_m`, and NEITHER IS PUBLISHED HERE EITHER: whether they belong in the contract's `statistics` array is §25 backlog 805, a design question, and both are measured and printed by the client meanwhile.",
   "_years_are_the_four_declared_ONLY": "decision 2170's year set per settlement is the four declared years, the settlement's record peak year where it is none of them, AND THE TWO POST-WAR YEARS. ⚠ The peak year and the two post-war years are UNAVAILABLE -- not computed differently and not omitted by choice, but unnameable, because the chain file that declares them is absent (GA-8). Named here because decision 2170 makes a missing entry a refusal naming it. The GA-4 plan ruling covers this: item 5 covers each dressing's four declared years only.",
   "declared_years": [
@@ -26,18 +30,23 @@
       "is_ground_arc_settlement": false,
       "years": {
         "1890": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
             "n_equal": 15,
             "n_tiles": 15
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- a DA-6 check dressing, not a ground-arc settlement; whether condition 2 applies to it is a question filed for design",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -58,11 +67,16 @@
             "n_tiles": 90
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- a DA-6 check dressing, not a ground-arc settlement; whether condition 2 applies to it is a question filed for design",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -83,11 +97,16 @@
             "n_tiles": 141
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- a DA-6 check dressing, not a ground-arc settlement; whether condition 2 applies to it is a question filed for design",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -108,11 +127,16 @@
             "n_tiles": 173
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- a DA-6 check dressing, not a ground-arc settlement; whether condition 2 applies to it is a question filed for design",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -139,19 +163,31 @@
       "is_ground_arc_settlement": true,
       "years": {
         "1890": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_true_because": "all three conditions hold at this (dressing, year). ⚠ THAT IS AN ENTRY AND NOT A VERDICT: a settlement's verdict is the conjunction over its DECLARED YEARS, computed by the reader, and these settlements' declared years include 1940 and 1990 where condition 2 is still HELD. So no walk is admitted by this entry",
           "condition_1": {
             "holds": true,
             "n_equal": 17,
             "n_tiles": 17
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
-            "holds": null,
-            "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
-            "status": "HELD"
+            "_kerb_seam_max_m_from": "built",
+            "_seam_mismatch_m_gates_nothing": "Owner ruling 2229 and heading 2.8's two statistics which gate nothing: it is declared beside the three maxima, enters no conjunction, and a large value here is NOT a breach of ground.kerb_m. Condition 2's verdict is the three maxima and kerb_m_read.",
+            "holds": true,
+            "kerb_box_max_m": 0.0665027778285605,
+            "kerb_box_n": 1796,
+            "kerb_m_read": 0.3,
+            "kerb_seam_max_m": 0.22408509982472,
+            "kerb_seam_n": 1450495,
+            "kerb_surface_max_m": 0.0749111477957456,
+            "kerb_surface_n": 21540,
+            "seam_mismatch_m": {
+              "count": 4944,
+              "distinct": 4938,
+              "max_m": 10.2099907150487,
+              "p10": 0.123232287977714,
+              "p50": 0.692243820038328,
+              "p90": 2.75486564612174
+            }
           },
           "condition_3": {
             "box_on_street": 0,
@@ -160,21 +196,26 @@
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
-          "conjunction": null
+          "conjunction": true
         },
         "1940": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
             "n_equal": 115,
             "n_tiles": 115
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- not measured; condition 2 for these years is a separate item; this settlement's walk verdict waits on it",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -187,18 +228,23 @@
           "conjunction": null
         },
         "1990": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
             "n_equal": 187,
             "n_tiles": 187
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- not measured; condition 2 for these years is a separate item; this settlement's walk verdict waits on it",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -211,19 +257,31 @@
           "conjunction": null
         },
         "2039": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_true_because": "all three conditions hold at this (dressing, year). ⚠ THAT IS AN ENTRY AND NOT A VERDICT: a settlement's verdict is the conjunction over its DECLARED YEARS, computed by the reader, and these settlements' declared years include 1940 and 1990 where condition 2 is still HELD. So no walk is admitted by this entry",
           "condition_1": {
             "holds": true,
             "n_equal": 225,
             "n_tiles": 225
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
-            "holds": null,
-            "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
-            "status": "HELD"
+            "_kerb_seam_max_m_from": "declaration measurements/band_ga-1503010406_2039.json",
+            "_seam_mismatch_m_gates_nothing": "Owner ruling 2229 and heading 2.8's two statistics which gate nothing: it is declared beside the three maxima, enters no conjunction, and a large value here is NOT a breach of ground.kerb_m. Condition 2's verdict is the three maxima and kerb_m_read.",
+            "holds": true,
+            "kerb_box_max_m": 0.0746134956725939,
+            "kerb_box_n": 510560,
+            "kerb_m_read": 0.3,
+            "kerb_seam_max_m": 0.242423487421206,
+            "kerb_seam_n": 15646126,
+            "kerb_surface_max_m": 0.0749961534195975,
+            "kerb_surface_n": 686292,
+            "seam_mismatch_m": {
+              "count": 40696,
+              "distinct": 40323,
+              "max_m": 20.1632859517391,
+              "p10": 0.121324744977983,
+              "p50": 0.721071628576354,
+              "p90": 3.30430271897183
+            }
           },
           "condition_3": {
             "box_on_street": 0,
@@ -232,7 +290,7 @@
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
-          "conjunction": null
+          "conjunction": true
         }
       }
     },
@@ -249,19 +307,31 @@
       "is_ground_arc_settlement": true,
       "years": {
         "1890": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_true_because": "all three conditions hold at this (dressing, year). ⚠ THAT IS AN ENTRY AND NOT A VERDICT: a settlement's verdict is the conjunction over its DECLARED YEARS, computed by the reader, and these settlements' declared years include 1940 and 1990 where condition 2 is still HELD. So no walk is admitted by this entry",
           "condition_1": {
             "holds": true,
             "n_equal": 29,
             "n_tiles": 29
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
-            "holds": null,
-            "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
-            "status": "HELD"
+            "_kerb_seam_max_m_from": "built",
+            "_seam_mismatch_m_gates_nothing": "Owner ruling 2229 and heading 2.8's two statistics which gate nothing: it is declared beside the three maxima, enters no conjunction, and a large value here is NOT a breach of ground.kerb_m. Condition 2's verdict is the three maxima and kerb_m_read.",
+            "holds": true,
+            "kerb_box_max_m": 0.0626293563669833,
+            "kerb_box_n": 5684,
+            "kerb_m_read": 0.3,
+            "kerb_seam_max_m": 0.120231363936227,
+            "kerb_seam_n": 72382,
+            "kerb_surface_max_m": 0.0745370301582682,
+            "kerb_surface_n": 1682,
+            "seam_mismatch_m": {
+              "count": 952,
+              "distinct": 951,
+              "max_m": 1.59071263738065,
+              "p10": 0.0365905146774139,
+              "p50": 0.219871947011029,
+              "p90": 0.819287004999524
+            }
           },
           "condition_3": {
             "box_on_street": 0,
@@ -270,21 +340,26 @@
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
-          "conjunction": null
+          "conjunction": true
         },
         "1940": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
             "n_equal": 32,
             "n_tiles": 32
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- not measured; condition 2 for these years is a separate item; this settlement's walk verdict waits on it",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -297,18 +372,23 @@
           "conjunction": null
         },
         "1990": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
             "n_equal": 32,
             "n_tiles": 32
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
+            "held_on": "§25 backlog 803 -- not measured; condition 2 for these years is a separate item; this settlement's walk verdict waits on it",
             "holds": null,
+            "kerb_box_max_m": null,
+            "kerb_box_n": null,
             "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
+            "kerb_seam_max_m": null,
+            "kerb_seam_n": null,
+            "kerb_surface_max_m": null,
+            "kerb_surface_n": null,
+            "seam_mismatch_m": null,
             "status": "HELD"
           },
           "condition_3": {
@@ -321,19 +401,31 @@
           "conjunction": null
         },
         "2039": {
-          "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD on §25 backlog 803, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
+          "_conjunction_is_true_because": "all three conditions hold at this (dressing, year). ⚠ THAT IS AN ENTRY AND NOT A VERDICT: a settlement's verdict is the conjunction over its DECLARED YEARS, computed by the reader, and these settlements' declared years include 1940 and 1990 where condition 2 is still HELD. So no walk is admitted by this entry",
           "condition_1": {
             "holds": true,
             "n_equal": 32,
             "n_tiles": 32
           },
           "condition_2": {
-            "held_on": "§25 backlog 803",
-            "holds": null,
-            "kerb_m_read": null,
-            "kerb_max_outer_edge_m": null,
-            "kerb_max_plinth_m": null,
-            "status": "HELD"
+            "_kerb_seam_max_m_from": "built",
+            "_seam_mismatch_m_gates_nothing": "Owner ruling 2229 and heading 2.8's two statistics which gate nothing: it is declared beside the three maxima, enters no conjunction, and a large value here is NOT a breach of ground.kerb_m. Condition 2's verdict is the three maxima and kerb_m_read.",
+            "holds": true,
+            "kerb_box_max_m": 0.0626293563669833,
+            "kerb_box_n": 6168,
+            "kerb_m_read": 0.3,
+            "kerb_seam_max_m": 0.148109007672019,
+            "kerb_seam_n": 72094,
+            "kerb_surface_max_m": 0.0745370301582682,
+            "kerb_surface_n": 1964,
+            "seam_mismatch_m": {
+              "count": 962,
+              "distinct": 960,
+              "max_m": 1.59071263738065,
+              "p10": 0.0409332415977133,
+              "p50": 0.222152417498592,
+              "p90": 0.81944145244745
+            }
           },
           "condition_3": {
             "box_on_street": 0,
@@ -342,12 +434,12 @@
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
-          "conjunction": null
+          "conjunction": true
         }
       }
     }
   },
-  "measured_at_commit": "02dc883",
+  "measured_at_commit": "c4672af",
   "ruled_by": [
     "decision 2170",
     "decision 1040",
