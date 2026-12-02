@@ -428,6 +428,13 @@ func _initialize() -> void:
     _run(test_the_published_settlement_gate_matches_the_live_derivation, "test_the_published_settlement_gate_matches_the_live_derivation")
     _run(test_the_conjunction_guard_still_bites_a_held_pair_reading_true, "test_the_conjunction_guard_still_bites_a_held_pair_reading_true")
     _run(test_the_face_witness_reads_the_emission_and_catches_a_dropped_position, "test_the_face_witness_reads_the_emission_and_catches_a_dropped_position")
+    # §25 backlog 813. These three are ARITHMETIC and run here; the scene's own
+    # check runs in `_process`, because `_ready` has not happened yet at this
+    # point -- a probe of mine read every node as absent for exactly that reason.
+    _run(test_the_drawn_city_ground_hands_over_the_measured_arrays_themselves, "test_the_drawn_city_ground_hands_over_the_measured_arrays_themselves")
+    _run(test_the_massing_instances_are_read_from_the_boxes_and_never_recomputed, "test_the_massing_instances_are_read_from_the_boxes_and_never_recomputed")
+    _run(test_the_band_is_swapped_in_whole_and_the_view_says_it_is_pending, "test_the_band_is_swapped_in_whole_and_the_view_says_it_is_pending")
+    _run(test_the_shared_selection_is_the_explorers_rule_and_not_a_second_copy, "test_the_shared_selection_is_the_explorers_rule_and_not_a_second_copy")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -437,6 +444,13 @@ func _process(_delta: float) -> bool:
     if _frames < SCENE_FRAMES:
         return false
     test_the_main_scene_populated_itself()
+    # ⚠ WRAPPED IN `_run` WHILE ITS NEIGHBOUR ABOVE IS NOT, DELIBERATELY. Checks
+    # called outside `_run` land in the total and in NO pinned row, so
+    # `test_the_main_scene_populated_itself`'s checks are not pin-protected: a
+    # fall there is invisible to `check_counts.json`. 813's scene checks are
+    # therefore registered, so they can fall visibly. Widening that to the
+    # neighbour is not this item's change.
+    _run(test_the_citys_ground_in_the_running_scene_lands_on_the_terrain, "test_the_citys_ground_in_the_running_scene_lands_on_the_terrain")
     _finish()
     return true
 
@@ -18429,14 +18443,24 @@ func test_every_test_function_is_registered_with_the_runner() -> void:
     # so that a second row of its kind has to be exempted deliberately, and the
     # check below refuses a name that has stopped existing: an exemption for a
     # method nobody has is an exemption that hides the next gap.
-    var staged := "test_the_main_scene_populated_itself"
-    var has_staged := false
+    # ⚠ TWO NAMES NOW, AND THE SECOND WAS ADDED DELIBERATELY as the paragraph
+    # above requires. §25 backlog 813's scene row also runs from `_process`,
+    # because it reads the city node the staged frames build. It IS wrapped in
+    # `_run` -- unlike its neighbour -- so it gets a pinned row and a fall in it
+    # is visible; the exemption is only about the ORDER it is recorded in.
+    var staged: Array = [
+        "test_the_main_scene_populated_itself",
+        "test_the_citys_ground_in_the_running_scene_lands_on_the_terrain",
+    ]
+    var have := {}
     for m in get_method_list():
-        if str(m.get("name", "")) == staged:
-            has_staged = true
-    check(has_staged,
-            "the one exempted row `%s` no longer exists, so the exemption is stale" % staged)
-    registered[staged] = true
+        have[str(m.get("name", ""))] = true
+    for s in staged:
+        var name_s := str(s)
+        check(have.has(name_s),
+                "the exempted row `%s` no longer exists, so the exemption is stale and "
+                        % name_s + "hides the next gap")
+        registered[name_s] = true
 
     var missing: Array = []
     for m in get_method_list():
@@ -28507,3 +28531,479 @@ func test_the_seam_collar_is_a_set_that_closes_round_every_corner() -> void:
                     + "it touches both and its least s is 0")
     check(int(both["open"]) == 0,
             "the merged collar leaves %d squares within the taper outside it" % int(both["open"]))
+
+
+# --------------------------------------------------------------------------
+# §25 backlog 813: the city's ground and massing DRAWN, from the arrays the
+# gate measures. Decision 2240 (2) -- one mesh measured and drawn -- confirmed
+# as this item's debt by decision 2245 (c). The manager ruled the five
+# technical calls under owner ruling 2252.
+# --------------------------------------------------------------------------
+
+## The city's inputs for a year, or `{}` after saying why. One loader for the
+## three tests below, and it is `CityNode`'s own, so these tests exercise the
+## loader the application uses rather than a second assembly of it.
+func _city_inputs_or_skip(year: int, what: String) -> Dictionary:
+    var inputs := CityNode.load_city(year)
+    if inputs.has("why"):
+        print("%s: SKIPPED -- %s" % [what, str(inputs["why"])])
+        return {}
+    return inputs
+
+
+func test_the_drawn_city_ground_hands_over_the_measured_arrays_themselves() -> void:
+    """§25 813 stake 1, and it is IDENTITY rather than agreement.
+
+    Decision 2240 (2) wants one mesh measured and drawn. The manager ruled (B)
+    that this means the renderer is handed `Built.vertices` and `Built.indices`
+    THEMSELVES -- so this compares element for element with `==` and no
+    tolerance. A tolerance would pass a second construction that merely agreed,
+    which is the thing 2240 (2) exists to forbid.
+
+    ⚠ THE ROUND TRIP IS THROUGH THE ENGINE, not just through `ground_arrays`.
+    Asserting on the Array we built would test our own assignment; the claim is
+    about what the MESH holds, so the arrays go into an `ArrayMesh` and come back
+    out of `surface_get_arrays`. If Godot ever compresses or quantises a vertex
+    on that path, this fails and says so.
+
+    AND A CONTROL, because 'nothing differs' reads the same as 'the comparison
+    cannot see a difference': one vertex of a copy is moved by a millimetre and
+    the SAME comparison must report exactly one.
+    """
+    var inputs := _city_inputs_or_skip(1890, "813 ground arrays")
+    if inputs.is_empty():
+        return
+    var centres: DressingCentres = inputs["centres"]
+    var built := CityGround.build(inputs["surface"], centres, inputs["clip"],
+            int(inputs["tile_m"]), DemClip.Mode.BILINEAR,
+            float(centres.origin_m[0]), float(centres.origin_m[1]),
+            float(inputs["kerb_m"]))
+    check(built.problems.is_empty(), "813: the cut ground refused: %s"
+            % ", ".join(PackedStringArray(built.problems)))
+    if not built.problems.is_empty():
+        return
+    check(built.indices.size() > 0 and built.vertices.size() > 0,
+            "813: the built ground is empty, so the identity below would compare "
+                    + "nothing against nothing")
+
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, CityView.ground_arrays(built))
+    check(mesh.get_surface_count() == 1,
+            "813: the ground's arrays did not make one surface")
+    if mesh.get_surface_count() != 1:
+        return
+    var back: Array = mesh.surface_get_arrays(0)
+    var dv: PackedVector3Array = back[Mesh.ARRAY_VERTEX]
+    var di: PackedInt32Array = back[Mesh.ARRAY_INDEX]
+    check(dv.size() == built.vertices.size(),
+            "813: the mesh holds %d vertices and the measurement built %d"
+                    % [dv.size(), built.vertices.size()])
+    check(di.size() == built.indices.size(),
+            "813: the mesh holds %d indices and the measurement built %d"
+                    % [di.size(), built.indices.size()])
+    var vdiff := _vertices_differing(dv, built.vertices)
+    check(vdiff == 0,
+            ("813: %d of %d drawn vertices are not the measured vertex at that index. "
+                    % [vdiff, built.vertices.size()])
+                    + "The drawn mesh would then be a second construction that agrees, "
+                    + "which is exactly what decision 2240 (2) forbids")
+    var idiff := 0
+    for i in mini(di.size(), built.indices.size()):
+        if di[i] != built.indices[i]:
+            idiff += 1
+    check(idiff == 0, "813: %d drawn indices differ from the measured ones" % idiff)
+
+    # ---- NORMALS ARE SHADING, AND MUST NOT POISON THE MESH ----
+    var nn: PackedVector3Array = back[Mesh.ARRAY_NORMAL]
+    check(nn.size() == built.vertices.size(),
+            "813: %d normals for %d vertices" % [nn.size(), built.vertices.size()])
+    var nan_n := 0
+    for i in nn.size():
+        if is_nan(nn[i].x) or is_nan(nn[i].y) or is_nan(nn[i].z):
+            nan_n += 1
+    check(nan_n == 0,
+            ("813: %d shading normals are NaN. A vertex no triangle reached must read UP, "
+                    % nan_n) + "because one NaN normal takes a whole surface's shading "
+                    + "with it")
+
+    # ---- THE CONTROL: the comparison must be able to report a difference ----
+    # ⚠⚠ 1000 m AND NOT A MILLIMETRE, AND THE REASON IS THE WHOLE 817 LESSON.
+    # `centres.origin_m` is the lattice origin, so these "local" coordinates
+    # reach 472,200 m, where float32's step is 0.03125 m. A millimetre
+    # perturbation is LOST in the narrowing: the moved vertex would compare
+    # EQUAL, the control would report 0, and a control that cannot fire is worse
+    # than none because it reads as evidence. I wrote 0.001 first.
+    var moved := built.vertices.duplicate()
+    moved[0] = moved[0] + Vector3(1000.0, 0.0, 0.0)
+    var seen := _vertices_differing(moved, built.vertices)
+    check(seen == 1,
+            ("813: the identity comparison reported %d differences on an array with ONE "
+                    % seen) + "vertex moved a kilometre. It must report exactly 1, or the "
+                    + "clean reading above says nothing")
+
+
+## ⚠⚠ THE BOUND A float32 ROUND TRIP ALLOWS AT A GIVEN MAGNITUDE, DERIVED AND
+## NOT CHOSEN. `Transform3D` is float32 in this build (4.7.2.stable, no `.double`
+## tag), while `base_h`, `top_h` and `box_xz` are float64. So comparing a
+## transform's component against its float64 source is comparing across the
+## narrowing, and an absolute bound cannot serve both a 9.9 m box height and a
+## 472,200 m coordinate: float32's relative step is 1.19e-07, so the same
+## 1e-9 bound that is generous for the first is impossible for the second.
+##
+## I WROTE 1e-9 FOR BOTH FIRST, and every one of the city's 449 boxes would have
+## 'failed' on a 9.9 m height whose float32 value is 9.8999996185 -- a defect of
+## the test, reported as a defect of the code. Same family as §25 817's residue.
+##
+## 1e-6 relative is ~8x above the representation's own step, with a floor of
+## 1e-6 so a value at zero has a bound at all.
+func _f32_bound(magnitude: float) -> float:
+    return maxf(1e-6, 1e-6 * absf(magnitude))
+
+
+## How many entries of two vertex arrays are not the same vertex. Exact `==`,
+## no tolerance -- see the test's own reasoning.
+func _vertices_differing(a: PackedVector3Array, b: PackedVector3Array) -> int:
+    var n := 0
+    for i in mini(a.size(), b.size()):
+        if a[i] != b[i]:
+            n += 1
+    return n
+
+
+func test_the_massing_instances_are_read_from_the_boxes_and_never_recomputed() -> void:
+    """§25 813 stake 4, asserted on the ARITHMETIC and not on the MultiMesh.
+
+    ⚠⚠ `test_multimesh_custom_data_does_not_read_back_headless` pins the engine
+    limitation this test would otherwise walk into: under the dummy renderer a
+    MultiMesh has NO per-instance store, so `get_instance_transform` returns the
+    identity whatever was written. That test's own comment records that its first
+    version asserted transforms DID round-trip, because it wrote the identity and
+    read the identity back. A probe of mine hit the same wall from the other side:
+    all 449 instances 'disagreed' with their own source arrays.
+
+    So the claim is made where it can be: `CityView.massing_transform` against
+    `base_h`, `top_h` and `box_xz` directly, and only the instance COUNT -- a
+    property of the resource, which does survive -- on the node.
+
+    ⚠ AND `box_xz` IS ABSOLUTE, THOUGH ITS OWN COMMENT SAYS 'LOCAL'. Every
+    caller passes origin 0, so it holds EPSG:5070 metres; the city's first box
+    reads x0 = -1689382.7. The view subtracts the city origin, and had it not,
+    the massing would have been drawn 1.7 million metres from its ground.
+    """
+    var inputs := _city_inputs_or_skip(1890, "813 massing transforms")
+    if inputs.is_empty():
+        return
+    var centres: DressingCentres = inputs["centres"]
+    var a: Dictionary = inputs["boxes_args"]
+    var boxes := CityMassing.build(int(a["year"]), int(a["seed"]), a["starts"],
+            a["rows"], a["frows"], a["rrows"], centres, inputs["clip"], a["cat"],
+            a["contract"], DemClip.Mode.BILINEAR, inputs["surface"], 0.0, 0.0)
+    check(boxes.problems.is_empty(), "813: the massing refused: %s"
+            % ", ".join(PackedStringArray(boxes.problems)))
+    if not boxes.problems.is_empty():
+        return
+    check(boxes.n_boxes() > 0,
+            "813: no boxes were built, so the comparison below reads zero because "
+                    + "nothing ran -- decision 1040's shape")
+
+    var ox := float(centres.origin_m[0])
+    var oy := float(centres.origin_m[1])
+    var bad_h := 0
+    var bad_mid := 0
+    var bad_xz := 0
+    var worst_xz := 0.0
+    for i in boxes.n_boxes():
+        var t := CityView.massing_transform(boxes, i, ox, oy)
+        var base := float(boxes.base_h[i])
+        var top := float(boxes.top_h[i])
+        if absf(t.basis.y.y - maxf(top - base, 0.0)) > _f32_bound(top - base):
+            bad_h += 1
+        if absf(t.origin.y - (base + top) * 0.5) > _f32_bound((base + top) * 0.5):
+            bad_mid += 1
+        # The footprint's centre, with the city origin removed and Z negated --
+        # the scene's convention, applied here and not in `city_massing.gd`.
+        var wx := (float(boxes.box_xz[i * 4]) + float(boxes.box_xz[i * 4 + 2])) * 0.5 - ox
+        var wz := -((float(boxes.box_xz[i * 4 + 1])
+                + float(boxes.box_xz[i * 4 + 3])) * 0.5 - oy)
+        var d := maxf(absf(t.origin.x - wx), absf(t.origin.z - wz))
+        worst_xz = maxf(worst_xz, d)
+        if d > maxf(_f32_bound(wx), _f32_bound(wz)):
+            bad_xz += 1
+    check(bad_h == 0, "813: %d instance heights are not top_h - base_h" % bad_h)
+    check(bad_mid == 0, "813: %d instance origins are not the base/top midpoint" % bad_mid)
+    check(bad_xz == 0,
+            ("813: %d instance footprints are not box_xz's centre with the city origin "
+                    % bad_xz) + "removed (worst %.9f m). A box drawn off its own plinth is "
+                    % worst_xz + "a city standing beside its ground")
+
+    # ---- THE CONTROL: a zero-height box must not produce a negative scale ----
+    var flat := CityMassing.Built.new()
+    flat.base_h.append(100.0)
+    flat.top_h.append(100.0)
+    flat.box_xz.append_array([10.0, 20.0, 30.0, 40.0])
+    var tf := CityView.massing_transform(flat, 0, 0.0, 0.0)
+    check(tf.basis.y.y == 0.0,
+            "813: a box whose top equals its base scaled to %.9f, not 0. A negative "
+                    % tf.basis.y.y + "scale inverts the cube and the renderer draws it "
+                    + "inside out")
+    check(tf.origin.y == 100.0,
+            "813: a zero-height box sits at %.9f rather than at its own base" % tf.origin.y)
+
+
+func test_the_band_is_swapped_in_whole_and_the_view_says_it_is_pending() -> void:
+    """§25 813, the manager's ruling (C) option 2: the domain mesh on selection,
+    the band behind it, swapped in WHOLE, and the view saying so meanwhile.
+
+    ⚠ NINE TILES AND `S == H`, DELIBERATELY. The real 2039 band is a 506.551864 s
+    build and has no business inside a gate. But a synthetic input can be
+    pathological in a way the real one is not: my first probe passed `S = 0.0`,
+    which makes the blend mismatch enormous, drives every square to the cut
+    chain's top, and ran for over two minutes before I killed it. Sampling the
+    clip for `S` makes the mismatch small, the cut coarse and the build about two
+    seconds -- and it still exercises the whole mechanism.
+
+    WHAT IS BEING TESTED IS THE STATE MACHINE, not the band's geometry, which the
+    declaration and the per-square band test already cover: that no band child
+    exists while pending, that one appears only after the swap, that the status
+    line distinguishes the three states, and that the guards refuse a second
+    start and an unstarted poll.
+    """
+    var inputs := _city_inputs_or_skip(1890, "813 band swap")
+    if inputs.is_empty():
+        return
+    var small := {}
+    var taken := 0
+    for k in inputs["surface"]:
+        small[k] = (inputs["surface"] as Dictionary)[k]
+        taken += 1
+        if taken >= 9:
+            break
+    var clip: DemClip = inputs["clip"]
+    var s_eq_h := func(x: float, y: float) -> float:
+        return clip.sample(x, y, [])
+    var n := CityNode.new()
+    get_root().add_child(n)
+    var ok: bool = n.bind_city({
+        "centres": inputs["centres"], "clip": clip, "surface": small,
+        "tile_m": int(inputs["tile_m"]), "kerb_m": float(inputs["kerb_m"]),
+        "taper_m": float(inputs["taper_m"]), "s_at": s_eq_h,
+        "mesh_xz": Vector2.ZERO,
+    })
+    check(ok, "813: a nine-tile city did not bind: %s" % str(n.report.get("why", "")))
+    if not ok:
+        n.get_parent().remove_child(n)
+        n.free()
+        return
+
+    # ---- PENDING: a band was asked for and nothing is drawn of it ----
+    check(n.band_state == CityView.BAND_PENDING,
+            "813: with a taper and an S the state is %s, not pending" % n.band_state)
+    check(n.get_node_or_null(CityNode.BAND_CHILD) == null,
+            "813: a band node exists before the band was built, so something partial "
+                    + "is on screen")
+    check(n.band_status().find("pending") >= 0 or n.band_status().find("building") >= 0,
+            "813: the pending status line does not say the band is coming: %s"
+                    % n.band_status())
+    # ⚠ THE WAIT IS NAMED IN THE LINE, because a progress note with no magnitude
+    # reads as a hang when the real figure is eight and a half minutes.
+    check(n.band_status().find("507") >= 0,
+            "813: the pending line does not name the expected wait: %s" % n.band_status())
+
+    # ---- A POLL BEFORE THE START IS NOT A SWAP ----
+    check(not n.poll_band(),
+            "813: polling before `start_band` reported a swap, so the swap does not "
+                    + "depend on a build having happened")
+
+    check(n.start_band(), "813: the band's thread did not start")
+    check(not n.start_band(),
+            "813: a second `start_band` was accepted while one was running, which would "
+                    + "build the same band twice and swap whichever finished last")
+
+    var t0 := Time.get_ticks_msec()
+    while n.band_state == CityView.BAND_PENDING and Time.get_ticks_msec() - t0 < 120000:
+        n.poll_band()
+    var took := Time.get_ticks_msec() - t0
+    check(n.band_state == CityView.BAND_DRAWN,
+            "813: the nine-tile band is %s after %d ms. It was about 2 s when measured; "
+                    % [n.band_state, took] + "if it is now minutes, the cut has changed "
+                    + "and the state machine is not what failed")
+    if n.band_state == CityView.BAND_DRAWN:
+        check(n.get_node_or_null(CityNode.BAND_CHILD) != null,
+                "813: the band reports drawn and there is no band node")
+        check(int(n.report.get("n_band_triangles", 0)) > 0,
+                "813: the band swapped in with no triangles, which is a swap of nothing")
+        check(n.band_status().find("band drawn") >= 0,
+                "813: the status line still does not say the band is drawn: %s"
+                        % n.band_status())
+        check(n.band_built != null and n.band_built.indices.size()
+                        == int(n.report.get("n_band_triangles", 0)) * 3,
+                "813: the reported band triangle count is not the built band's")
+    print("813: the nine-tile band built and swapped in %d ms, %s triangles"
+            % [took, str(n.report.get("n_band_triangles", 0))])
+    n.get_parent().remove_child(n)
+    n.free()
+
+
+func test_the_shared_selection_is_the_explorers_rule_and_not_a_second_copy() -> void:
+    """§25 813, the manager's ruling (E). `explorer.tscn` and `main.tscn` are
+    separate scenes, so 'the year the explorer chooses' can only mean a shared
+    RULE. These are the explorer's two lines moved, and the test pins both
+    halves of each -- including the two cases that must NOT refuse, since a
+    guard that refuses everything also 'works'.
+    """
+    check(CitySelection.clamp_year(1700, 1877, 2039) == 1877,
+            "813: a year below the span did not clamp to its low end")
+    check(CitySelection.clamp_year(2500, 1877, 2039) == 2039,
+            "813: a year above the span did not clamp to its high end")
+    check(CitySelection.clamp_year(1940, 1877, 2039) == 1940,
+            "813: a year inside the span was moved")
+
+    # ⚠ ABSENCE IS NOT DISAGREEMENT. A clone that has fetched no manifest field
+    # has nothing to disagree with, and refusing it would refuse every tree that
+    # has not run `tools/fetch_artefacts.py` -- a different failure with a
+    # different message. The explorer's `want != ""` guard said this.
+    check(CitySelection.mismatch_refusal("ga-1503010406", "") == "",
+            "813: an empty fetched dressing was read as a mismatch")
+    check(CitySelection.mismatch_refusal("ga-1503010406", "ga-1503010406") == "",
+            "813: a session and a clone that agree were refused")
+    var r := CitySelection.mismatch_refusal("ga-1503010406", "ga-1504000507")
+    check(r != "", "813: two different dressings were NOT refused")
+    check(r.find("ga-1503010406") >= 0 and r.find("ga-1504000507") >= 0,
+            "813: the refusal does not name both dressings, so a person cannot see "
+                    + "which clone they have: %s" % r)
+
+    var s := CitySelection.new()
+    check(s.choose("ga-1503010406", "ga-1503010406", 3000, 1877, 2039),
+            "813: a valid choice was refused")
+    check(s.year == 2039 and not s.is_refused(),
+            "813: choose() did not clamp (year %d) or reported a refusal" % s.year)
+    var s2 := CitySelection.new()
+    check(not s2.choose("ga-1503010406", "ga-1504000507", 1890, 1877, 2039),
+            "813: a mismatched choice was accepted")
+    check(s2.is_refused() and s2.year == 0,
+            "813: a refused choice still carries a year (%d), which a caller would draw"
+                    % s2.year)
+
+
+func test_the_citys_ground_in_the_running_scene_lands_on_the_terrain() -> void:
+    """§25 813 stakes 3 and 6, in the RUNNING SCENE and not on a construction.
+
+    §25 backlog 795 was filed because the view's wiring had no gate: a stale node
+    path, a scene referencing an old script, or a `_ready` that silently does
+    nothing would leave every construction-level test green. So this reads the
+    scene `stage_the_main_scene` put up.
+
+    ⚠⚠ THE WORLD-COORDINATE CHECK IS THE ONE THAT WOULD HAVE CAUGHT THE MIRROR,
+    and it is stated in EPSG:5070 rather than in the city's own frame, because in
+    the city's own frame a reflection about the origin is invisible. A drawn
+    vertex goes through the node's transform and `TerrainMesh.mesh_to_world`, and
+    must come back to its own tile centre.
+
+    ⚠ AND THE BITE IS IN THE SAME RUN, THROUGH THE SAME ARITHMETIC: the identical
+    recovery with the pre-fix sign must MISS by hundreds of kilometres. Measured
+    before this test was written: 0.045559 m correct against 944299.954441 m
+    flipped, over 558 tile centres. Without that control, 'the city lands on the
+    terrain' reads the same whether the check can fail or not.
+
+    ⚠ WHY THE BOUND IS 0.5 m AND NOT 0.01 m. `centres.origin_m` is the LATTICE
+    origin, not the city's corner: the city's own local coordinates reach
+    472,200 m, where float32's step is 0.03125 m, and the node's `Transform3D`
+    is float32 at a further 890 km from the terrain mesh's centre. So the drawn
+    position carries about 0.046 m that the MEASURED heights do not -- the
+    measurement reads `heights` (float64) and the integer lattice. 0.5 m sits
+    ~10x above what was measured and ~2000x under one DEM pixel (1000 m), so it
+    is tight enough to catch a frame error and loose enough not to fail on the
+    render form's own precision. `dressing_centres.gd` calls the offset 'a small
+    local offset -- hundreds or thousands of metres'; for this dressing it is
+    472 km, and that is worth knowing before the look rather than at it.
+    """
+    if _scene_root == null:
+        return
+    var cn = _scene_root.get_node_or_null("CityView")
+    check(cn != null,
+            "813: main.tscn has no CityView node -- either the scene lost it or main.gd's "
+                    + "path is stale, which is §25 backlog 795's defect exactly")
+    if cn == null:
+        return
+    var rep: Dictionary = _scene_root.city_report
+    check(not rep.is_empty(),
+            "813: the scene produced no city report, so the binding ran and said nothing "
+                    + "-- and doing nothing looks like success")
+    if not bool(rep.get("ok", false)):
+        # A clone without the fetched dressing has no city, and that is a named
+        # refusal rather than a failure. It must still be NAMED.
+        check(str(rep.get("why", "")) != "",
+                "813: the city did not bind and gave no reason")
+        print("813: the running scene has no city -- %s" % str(rep.get("why", "")))
+        return
+
+    var b: CityGround.Built = cn.ground_built
+    check(b != null, "813: the scene reports a city and holds no built ground")
+    if b == null:
+        return
+    var mi := cn.get_node_or_null(CityNode.GROUND_CHILD) as MeshInstance3D
+    check(mi != null and mi.mesh != null,
+            "813: the running scene's city has no ground MeshInstance3D with a mesh")
+    if mi == null or mi.mesh == null:
+        return
+    var am := mi.mesh as ArrayMesh
+    check(am != null and am.get_surface_count() == 1,
+            "813: the drawn ground is not one ArrayMesh surface")
+    if am == null or am.get_surface_count() != 1:
+        return
+    var dv: PackedVector3Array = am.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+    check(_vertices_differing(dv, b.vertices) == 0 and dv.size() == b.vertices.size(),
+            "813: the mesh in the RUNNING SCENE is not the built array -- %d of %d "
+                    % [_vertices_differing(dv, b.vertices), b.vertices.size()]
+                    + "vertices differ. The construction-level test can pass while the "
+                    + "scene draws something else")
+    check(int(rep.get("n_ground_triangles", -1)) == b.indices.size() / 3,
+            "813: the report's triangle count is not the built mesh's")
+
+    # ---- THE WORLD LANDING, AND THE MIRROR THAT WOULD HAVE PASSED WITHOUT IT ----
+    var view = _scene_root.get_node_or_null("TerrainView")
+    if view == null or view.terrain == null or view.heightfield == null:
+        print("813: the world-coordinate landing is SKIPPED -- the terrain did not build, "
+                + "and the city is placed in the terrain's frame")
+        return
+    var inputs := CityNode.load_city(int(rep.get("year", 1890))
+            if rep.has("year") else 1890)
+    if inputs.has("why"):
+        print("813: the world landing is SKIPPED -- %s" % str(inputs["why"]))
+        return
+    var centres: DressingCentres = inputs["centres"]
+    var tf: Transform3D = cn.transform
+    var worst_ok := 0.0
+    var worst_flipped := 0.0
+    var n := 0
+    for i in b.keys.size():
+        var key: String = b.keys[i]
+        if key == "":
+            continue
+        var ctr: Array = centres.centre_of(key)
+        if ctr.size() < 2:
+            continue
+        var v: Vector3 = b.vertices[i]
+        var w: Vector2 = view.terrain.mesh_to_world(tf * v, view.heightfield)
+        worst_ok = maxf(worst_ok, maxf(absf(w.x - float(ctr[0])),
+                absf(w.y - float(ctr[1]))))
+        var wf: Vector2 = view.terrain.mesh_to_world(
+                tf * Vector3(v.x, v.y, -v.z), view.heightfield)
+        worst_flipped = maxf(worst_flipped, maxf(absf(wf.x - float(ctr[0])),
+                absf(wf.y - float(ctr[1]))))
+        n += 1
+    check(n > 0,
+            "813: no drawn vertex carried a tile key, so the landing check compared "
+                    + "nothing -- decision 1040's shape again")
+    check(worst_ok <= 0.5,
+            ("813: a drawn tile centre recovers to %.6f m from its own EPSG:5070 "
+                    % worst_ok) + "position through the node transform and mesh_to_world, "
+                    + "over %d centres. The city is drawn in the wrong place" % n)
+    check(worst_flipped > 1000.0,
+            ("813: THE CONTROL DID NOT BITE. The same recovery with the PRE-FIX sign "
+                    + "missed by only %.6f m, where it measured 944299.954441 m. If a "
+                    % worst_flipped) + "mirrored city lands within a kilometre of the "
+                    + "right place, the check above cannot see a reflection and its "
+                    + "passing says nothing")
+    print("813: the drawn city lands within %.6f m over %d centres; the mirrored "
+            % [worst_ok, n] + "control misses by %.3f m" % worst_flipped)

@@ -9,12 +9,94 @@ extends Node3D
 ## report says which one did what.
 
 @onready var _terrain: TerrainView = $TerrainView
+@onready var _city: CityNode = $CityView
 @onready var _inspector: InspectorPanel = $UI/Scroll/Inspector
 @onready var _controls: VBoxContainer = $UI/Controls
+
+## §25 backlog 813. REPORTED SEPARATELY, like every milestone here: a city that
+## does not load must not read as a terrain failure, and the viewer stays usable
+## without one. A clone that has not fetched the dressing artefacts has no city,
+## and that is a refusal with a reason rather than a blank scene.
+var city_report: Dictionary = {}
 
 var terrain_report: Dictionary = {}
 var field_report: Dictionary = {}
 var scrubber: FieldScrubber = null
+
+
+## The year the city is drawn at. 1890 is the explorer's own default, and it is
+## also the cheap end: the declared 2039 band is a ~507 s build while 1890's
+## domain is 21,540 triangles against 686,292.
+var _city_year_chosen := 1890
+
+
+func _city_year() -> int:
+    return _city_year_chosen
+
+
+## §25 backlog 813's selection, through `CitySelection` so the clamp and the
+## manifest check are the explorer's and not a second copy. The span is the
+## COMMITTED one here -- this scene has no session -- which is why the clamp
+## takes a span rather than reading one.
+func set_city_year(y: int) -> void:
+    var sel := CitySelection.new()
+    if not sel.choose(CityNode.CITY, CityNode.CITY, y,
+            ExplorerView.LO, ExplorerView.HI):
+        push_warning("city: %s" % sel.refusal)
+        return
+    if sel.year == _city_year_chosen:
+        return
+    _city_year_chosen = sel.year
+    city_report = _bind_the_city()
+
+
+## ⚠ THE PLACEMENT COMES FROM `TerrainMesh.world_to_mesh` AND IS NOT COMPUTED
+## HERE. The city's arrays are local to `centres.origin_m`; the terrain's mesh
+## space is centred on its own heightfield. `world_to_mesh` is that mapping's one
+## implementation and it already carries the half-texel the probes needed, so
+## recomputing the offset here would be a second version of it to drift.
+func _bind_the_city() -> Dictionary:
+    if _city == null:
+        return {"ok": false, "why": "the scene has no CityView node, so main.gd's path is stale"}
+    var inputs := CityNode.load_city(_city_year())
+    if inputs.has("why"):
+        return {"ok": false, "why": str(inputs["why"])}
+    if not terrain_report.get("ok", false) or _terrain.terrain == null \
+            or _terrain.heightfield == null:
+        return {"ok": false, "why": ("the terrain did not build, so there is no mesh space "
+                + "to place the city in. The city is drawn in the terrain's frame, not "
+                + "in its own")}
+    var centres = inputs["centres"]
+    inputs["mesh_xz"] = _terrain.terrain.world_to_mesh(
+            Vector2(float(centres.origin_m[0]), float(centres.origin_m[1])),
+            _terrain.heightfield)
+    inputs["exaggeration"] = _terrain.terrain.exaggeration
+
+    # ---- THE BAND: `S0` IS THE PYRAMID'S FINEST LEVEL, as the declaration's is ----
+    # ⚠ `PyramidField.over(tp, 0)` AND NOT A HEIGHTFIELD. `S` is the 100 m
+    # pyramid's field, which is what the declared seam was measured against; a
+    # heightfield here would draw a band against a different `S` than the one the
+    # kerb was declared under.
+    var tp := TilePyramid.load_from()
+    if tp != null and tp.is_loaded():
+        var pf := PyramidField.over(tp, 0)
+        if pf != null and pf.is_loaded():
+            inputs["s_at"] = func(x: float, y: float) -> float:
+                return pf.height_at_world(x, y)
+    if not _city.bind_city(inputs):
+        return _city.report
+
+    # ⚠⚠ THE BAND IS ONLY ASKED FOR WHEN THIS SCENE IS THE APPLICATION, and the
+    # guard is `current_scene == self` rather than an env flag. The suite STAGES
+    # this scene (`stage_the_main_scene` instantiates it and adds it to the root),
+    # and a ~507 s band thread started there would add its cost and its
+    # nondeterminism to a 716 s gate -- and `_exit_tree` joins the thread, so the
+    # gate would also BLOCK at teardown waiting for a band no test reads. The
+    # manager's ruling (C) is about what the owner sees on selection, not about
+    # what the suite pays for.
+    if get_tree() != null and get_tree().current_scene == self:
+        _city.start_band()
+    return _city.report
 
 
 func _ready() -> void:
@@ -28,6 +110,20 @@ func _ready() -> void:
                     % terrain_report["reaches_offmap"])
     else:
         push_error("terrain: %s" % terrain_report.get("why", "unknown"))
+
+    # §25 backlog 813, AFTER the terrain and never before it: the city's
+    # placement is expressed in the terrain mesh's own space, so there is nothing
+    # to place it against until the mesh exists.
+    city_report = _bind_the_city()
+    if city_report.get("ok", false):
+        print("city: %s at %d -- %d ground triangles, %d boxes, band %s"
+                % [CityNode.CITY, _city_year(), city_report["n_ground_triangles"],
+                   city_report["n_boxes"], city_report["band_state"]])
+    else:
+        # ⚠ A WARNING AND NOT AN ERROR. The basin viewer is usable with no city,
+        # and a clone without the fetched dressing artefacts is the ordinary
+        # case rather than a broken build.
+        push_warning("city: %s" % city_report.get("why", "unknown"))
 
     # M2 rides on M1 and is reported separately: a fixture failure must not
     # read as a terrain failure, and the viewer stays usable without one.

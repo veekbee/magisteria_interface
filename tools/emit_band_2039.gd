@@ -25,12 +25,22 @@ extends SceneTree
 ## ---------------------------------------------------------------------------
 ## Heading 2's sentence opens "the triangles the client BUILDS for the
 ## settlement's ground"; "those it draws and those it collides with" elaborates
-## which built sets are measured WHERE BOTH EXIST. Neither exists yet — nothing in
-## `src/` draws or collides this ground, and no scene carries a collider — and
-## 817's own item (4) already fixes the relation: 813 draws the band from the
-## arrays the gate measures. So the subject is the BUILT CUT MESH, and 813
-## inherits the obligation to draw exactly that mesh and collide with nothing
-## else, or to re-measure.
+## which built sets are measured WHERE BOTH EXIST. Neither existed when this was
+## written — nothing in `src/` drew or collided this ground, and no scene carried
+## a collider — and 817's own item (4) already fixed the relation: 813 draws the
+## band from the arrays the gate measures. So the subject is the BUILT CUT MESH,
+## and 813 inherits the obligation to draw exactly that mesh and collide with
+## nothing else, or to re-measure.
+##
+## ⚠ AMENDED AT §25 backlog 813, WHICH IS THE OBLIGATION ABOVE BEING DISCHARGED.
+## `src/dressing/city_node.gd` NOW DRAWS THIS GROUND, from `Built.vertices` and
+## `Built.indices` themselves — the manager ruled (B) as identity of arrays, so
+## the drawn set and the measured set are one set and the elaboration's "where
+## both exist" is satisfied rather than sidestepped. STILL NO COLLIDER: no scene
+## carries one, which is the "collide with nothing else" half, and adding one
+## later is a re-measure and not a free change. The sentence above is left
+## standing as the construal it was, dated, because a construal quietly rewritten
+## once it comes true is indistinguishable from one that was always obvious.
 ##
 ## This construal is the MANAGER'S, cited at 817 item (4), and is recorded as
 ## theirs rather than as this file's reading. If design reads that sentence

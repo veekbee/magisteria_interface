@@ -113,11 +113,24 @@ static func placement(mesh_xz: Vector2, exaggeration: float = 1.0) -> Transform3
 ## is `box_xz`. Nothing re-derives a height from the surface -- `CityMassing.build`
 ## already decided that the base is the HIGHEST corner's ground, and a second
 ## reading here would be a second rule.
-static func massing_transform(boxes: CityMassing.Built, i: int) -> Transform3D:
-    var x0 := float(boxes.box_xz[i * 4])
-    var n0 := float(boxes.box_xz[i * 4 + 1])
-    var x1 := float(boxes.box_xz[i * 4 + 2])
-    var n1 := float(boxes.box_xz[i * 4 + 3])
+##
+## ⚠⚠ `box_xz` IS ABSOLUTE AND ITS OWN COMMENT SAYS "LOCAL" -- MEASURED, NOT
+## ASSUMED. `CityMassing.build` writes `ox + box[0] - origin_x`, and every caller
+## in the tree passes `origin_x = origin_y = 0.0`, so the array holds EPSG:5070
+## metres: the city's first box reads x0 = -1689382.7. That zero origin is
+## LOAD-BEARING for the gate -- the suite recovers tile-local coordinates by
+## subtracting each tile's own absolute origin (`centres.origin_m + gi * tile_m`),
+## which only works while `box_xz` is absolute -- so the view subtracts the city
+## origin here rather than changing what is measured. I had this wrong first and a
+## probe caught it: the massing would have been drawn 1.7 million metres from its
+## own ground, which is far enough that it would have read as "the boxes did not
+## draw" rather than as a frame error.
+static func massing_transform(boxes: CityMassing.Built, i: int,
+        origin_x: float, origin_y: float) -> Transform3D:
+    var x0 := float(boxes.box_xz[i * 4]) - origin_x
+    var n0 := float(boxes.box_xz[i * 4 + 1]) - origin_y
+    var x1 := float(boxes.box_xz[i * 4 + 2]) - origin_x
+    var n1 := float(boxes.box_xz[i * 4 + 3]) - origin_y
     var base := float(boxes.base_h[i])
     var top := float(boxes.top_h[i])
     # The cube is a unit box about its centre, so the scale is the extent and the
