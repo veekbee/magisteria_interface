@@ -413,6 +413,39 @@ class Built extends RefCounted:
         return indices.size() / 6
 
 
+## ⚠⚠ THE VIEW'S AXIS CONVENTION, AND IT LIVES IN THIS ONE FUNCTION.
+##
+## `vertices` is the RENDER form of this mesh, and §25 backlog 813 draws it: the
+## node is handed `vertices` and `indices` themselves, element for element, with
+## nothing recomputed (decision 2240 (2), *one mesh measured and drawn*,
+## confirmed as 813's debt by decision 2245 (c)). So the array has to be in the
+## convention the scene uses, because the alternative is a reflecting transform
+## on the node, and a reflection inverts triangle winding -- which would hide the
+## mesh behind backface culling and read as "the mesh did not draw".
+##
+## ⚠ `terrain_mesh.gd` IS WHERE THE CONVENTION COMES FROM, NOT FROM A PREFERENCE
+## HERE: its vertex loop says `+X east, +Z SOUTH, +Y up`, and `mesh_to_world`
+## agrees -- `world.y = world_origin.y - (p.z + h.y) - 0.5 * px`, so Z increasing
+## is northing DECREASING. `loc.y` out of `DressingCentres` is `northing -
+## origin_y`, which increases NORTHWARD. Hence the negation, once, here.
+##
+## ⚠⚠ AND THIS IS WHY `city_massing.gd`'s `box_xz` IS **NOT** NEGATED, WHICH IS
+## AN ASYMMETRY A READER WILL OTHERWISE READ AS AN OVERSIGHT. That array is not a
+## render array: `run_headless.gd` compares it against the reference's own
+## `out.lots` tuples, and tests every box corner for membership of a surface tile
+## on the global lattice. Both are northing-sense derivations, so negating it
+## would break agreement with the reference and put every corner in the wrong
+## tile. The massing's view convention is applied where its instance transforms
+## are built, in the drawing layer, and `box_xz` stays the measured array it is.
+##
+## ⚠ NOTHING MEASURED READS THIS. Every declared figure comes from `heights`
+## (float64) and `lat_u`/`lat_v` (exact integers); `vertices` has three readers in
+## the tree, one of which reads `.y` alone. That is what makes the change
+## testable as *no declared figure moves* rather than as a hope.
+static func render_vertex(loc: Vector2, h: float) -> Vector3:
+    return Vector3(loc.x, h, -loc.y)
+
+
 ## Build the city's ground. `origin_x`, `origin_y` are the scene origin in the
 ## same metres as the centres, subtracted BEFORE the float32 narrowing.
 ## ⚠⚠ `cut_to_kerb_m` IS WHY THIS IS A PARAMETER AND NOT A REWRITE. At `<= 0`
@@ -493,7 +526,7 @@ static func build(surface: Dictionary, centres: DressingCentres, clip: DemClip,
             continue
         var loc := centres.local_of(tkey, origin_x, origin_y)
         row_of[tkey] = out.vertices.size()
-        out.vertices.append(Vector3(loc.x, float(h), loc.y))
+        out.vertices.append(render_vertex(loc, float(h)))
         out.keys.append(tkey)
         out.heights.append(h)
         # A tile centre is an INTEGER cell coordinate, by the definition of the
@@ -830,7 +863,7 @@ static func _sub_vertex(out: Built, seen: Dictionary, lu: int, lv: int, i: int, 
             + (1.0 - a) * b * z01 + a * b * z11
     var loc := centres.local_at_cell(u, v, origin_x, origin_y)
     var vi := out.vertices.size()
-    out.vertices.append(Vector3(loc.x, float(h), loc.y))
+    out.vertices.append(render_vertex(loc, float(h)))
     # "" AND NOT A NEAREST TILE: a sub-quad vertex is not a tile centre, and a
     # key here would read as one to anything converting by key.
     out.keys.append("")
@@ -2545,7 +2578,7 @@ static func _band_vertex(out: Built, seen: Dictionary, lu: int, lv: int,
     var loc := centres.local_at_cell(float(lu) / float(SUB), float(lv) / float(SUB),
             origin_x, origin_y)
     var vi := out.vertices.size()
-    out.vertices.append(Vector3(loc.x, float(g), loc.y))
+    out.vertices.append(render_vertex(loc, float(g)))
     out.keys.append("")
     out.heights.append(g)
     out.lat_u.append(lu)

@@ -24248,9 +24248,17 @@ func test_the_citys_drawn_ground_is_the_declared_surface_at_every_vertex() -> vo
                 worst = d
                 worst_at = tkey
             # ---- LEG THREE: the local position recovers the centre ----
+            # ⚠ MOVED CHECK, §25 backlog 813, ruled under owner ruling 2252. The
+            # second line read `float(v.z) + o[1]` while `CityGround` emitted
+            # `+Z = north`; `render_vertex` now emits the scene's `+Z = south`
+            # (`terrain_mesh.gd`'s convention, which `mesh_to_world` confirms), so
+            # recovering the northing negates z. THE TOLERANCE IS UNCHANGED at
+            # 0.01 m and is not to be loosened while this line is touched: this
+            # check exists to catch a narrowing that happened somewhere other
+            # than `local_of`, and it still has to catch one.
             var v := built.vertices[i]
             var back_x := float(v.x) + o[0]
-            var back_y := float(v.z) + o[1]
+            var back_y := -float(v.z) + o[1]
             var dp := maxf(absf(back_x - ctr[0]), absf(back_y - ctr[1]))
             if dp > worst_pos:
                 worst_pos = dp
