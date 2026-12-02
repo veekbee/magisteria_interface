@@ -215,16 +215,28 @@ func _init() -> void:
         # height and relief carry the factor while horizontal distance does not,
         # so a range here would not be a range in the field and a reader could not
         # tell by how much. Every other file in measurements/ records 1.0 and I
-        # did not copy that: `exaggeration` appears NOWHERE in `src/dressing/`, so
-        # the band's height path never touches it, and `terrain_mesh.gd` records
-        # that the space is 1:1 with only the SHADING exaggerated. The band
-        # samples the DEM clip and the pyramid directly and never goes through a
-        # view. `measure_cross_parent.gd` is the precedent for saying so.
+        # did not copy that: the band's height path never touches an
+        # exaggeration, and `terrain_mesh.gd` records that the space is 1:1 with
+        # only the SHADING exaggerated. The band samples the DEM clip and the
+        # pyramid directly and never goes through a view.
+        # `measure_cross_parent.gd` is the precedent for saying so.
+        #
+        # ⚠ AMENDED AT §25 backlog 813. This comment used to say `exaggeration`
+        # "appears NOWHERE in `src/dressing/`", and that sentence stopped being
+        # true the moment 813 added `src/dressing/city_view.gd`. The claim that
+        # matters is unchanged and is now stated as what it always was: NO
+        # MEASURED PATH READS AN EXAGGERATION. `city_view.gd` is a drawing layer,
+        # it is in neither this emitter's code closure nor the gate's derivation,
+        # and it applies the factor to the NODE'S TRANSFORM rather than to a
+        # vertex, precisely so the drawn vertices stay the measured ones
+        # (decision 2240 (2)). A grep standing in for the claim it was evidence
+        # for is how a comment outlives its own truth -- the defect §25 backlog
+        # 818 was filed for, one cell wide.
         "vertical_exaggeration": 1.0,
         "_vertical_exaggeration_is": ("1.0 because this band is measured from the DEM "
-                + "clip and the tile pyramid DIRECTLY, never through a view. "
-                + "`exaggeration` does not appear anywhere in src/dressing/, and the "
-                + "view's own factor applies to shading rather than to the space."),
+                + "clip and the tile pyramid DIRECTLY, never through a view. No measured "
+                + "path reads an exaggeration: the view's factor applies to the drawn "
+                + "node's transform and to shading, never to a measured vertex."),
         "city": CITY,
         "year": YEAR,
         "measured_at_commit": sha,

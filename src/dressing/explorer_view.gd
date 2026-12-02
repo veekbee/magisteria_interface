@@ -270,12 +270,23 @@ func _open_session() -> void:
     # depends on the lattice and not on the city -- and the centres' load
     # already refuses a lattice that is not the manifest's. So the lattice half
     # is enforced upstream; the half that was missing is this one.
+    # ⚠ THE RULE MOVED TO `CitySelection` AT §25 backlog 813 AND DID NOT CHANGE.
+    # The 3D view must refuse the same disagreement, and a second copy of this
+    # test is the thing 813 exists to stop. The wording is unchanged to the
+    # letter: it is what a person reads when their clone and their session
+    # disagree, and the `want != ""` guard is inside `mismatch_refusal` for the
+    # reason it was here -- absence is not disagreement.
+    # ⚠⚠ AND IT STAYS CONDITIONAL. Assigning the result straight into `_refusal`
+    # reads better and is wrong: `_refusal` is also set by the palette and the
+    # tile-rows guards, so an unconditional assignment here would CLEAR an
+    # earlier refusal and let a build with no palette draw in invented colours.
+    # I wrote it that way first. The conditional shape is the original's and is
+    # behaviour-identical whatever order `_ready` runs these in, which is what
+    # the ruling's "its existing checks stay green" requires.
     var want := _manifest_field("dressing_id")
-    if want != "" and _session.base_dressing_id != want:
-        _refusal = ("This session was opened against dressing %s and this clone has fetched "
-                + "%s. A tile is an index into a lattice, so drawing one city's tiles at "
-                + "another's centres would place a city that never existed.")\
-                % [_session.base_dressing_id, want]
+    var mismatch := CitySelection.mismatch_refusal(_session.base_dressing_id, want)
+    if mismatch != "":
+        _refusal = mismatch
         return
     # ⚠ AN UNSTEPPED SESSION HAS NO CITY OF ITS OWN, AND THAT IS NOT A FAULT.
     # Its year is the arc's first less one, there is no `year_<Y>/` yet, and so
@@ -384,7 +395,9 @@ func era_ticks() -> Array:
 
 
 func set_year(y: int) -> void:
-    _year = clampi(y, _span_lo(), _span_hi())
+    # The same clamp the 3D view applies, §25 backlog 813: `clampi`, with the
+    # span still this scene's own (the session's, which grows and shrinks).
+    _year = CitySelection.clamp_year(y, _span_lo(), _span_hi())
     if _refusal != "":
         return
     if _session != null and _session.is_present() and not _load_session_year(_year):
