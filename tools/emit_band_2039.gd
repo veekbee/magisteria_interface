@@ -228,7 +228,19 @@ func _init() -> void:
         "city": CITY,
         "year": YEAR,
         "measured_at_commit": sha,
-        "build_seconds": build_s,
+        # ⚠ `build_seconds` IS DELIBERATELY NOT A FIELD HERE, and this line is
+        # what stops it being added back as an oversight. It is a TIMING of the
+        # machine the emit ran on, not a measurement of the band: it changes
+        # when nothing about the geometry has, so a declaration carrying it
+        # cannot be compared byte for byte across two emits of the same tree.
+        # The manager's recorded deferral (§25 817 landing 2 §9) moved it out
+        # into the emit's PRINTED output at the first re-emit needed anyway,
+        # which is this one -- §25 backlog 813's axis change moves
+        # `city_ground.gd`'s digest and so forces it. It is still reported: see
+        # the `build %.3f s` line in the summary print below.
+        "_build_seconds_is_printed_not_declared": ("a timing of the machine, not of the "
+                + "band: it moves when the geometry does not, so it is printed by the "
+                + "emit and kept out of the declaration that gets compared"),
         "contract": {"tile_m": tile_m, "kerb_m": kerb_m, "taper_m": taper_m},
         "declaration": {
             "kerb_seam_max_m": maxf(b.band_max_vertex,
