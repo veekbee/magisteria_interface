@@ -152,7 +152,7 @@
     },
     "ga-1503010406": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:dd191e8f8bd38355acdff3bf3897b4204629e859d932db034ba3123656496ec0",
+      "check_sha256": "sha256:5287e714aa150c13d960c7a6aac9fc6d22413da1d2838a59aa9ec9c0210fbf52",
       "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
@@ -202,8 +202,8 @@
           "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
-            "n_equal": 115,
-            "n_tiles": 115
+            "n_equal": 116,
+            "n_tiles": 116
           },
           "condition_2": {
             "held_on": "§25 backlog 803 -- not measured; condition 2 for these years is a separate item; this settlement's walk verdict waits on it",
@@ -221,7 +221,7 @@
           "condition_3": {
             "box_on_street": 0,
             "holds": true,
-            "n_tiles_derived": 1554,
+            "n_tiles_derived": 2004,
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
@@ -231,8 +231,8 @@
           "_conjunction_is_null_because": "conditions 1 and 3 hold and condition 2 is HELD here, so the conjunction is NOT DETERMINABLE. It is null and not true: a true here would publish a walk admitted on two conditions out of three",
           "condition_1": {
             "holds": true,
-            "n_equal": 187,
-            "n_tiles": 187
+            "n_equal": 184,
+            "n_tiles": 184
           },
           "condition_2": {
             "held_on": "§25 backlog 803 -- not measured; condition 2 for these years is a separate item; this settlement's walk verdict waits on it",
@@ -250,7 +250,7 @@
           "condition_3": {
             "box_on_street": 0,
             "holds": true,
-            "n_tiles_derived": 9956,
+            "n_tiles_derived": 10466,
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
@@ -260,33 +260,33 @@
           "_conjunction_is_true_because": "all three conditions hold at this (dressing, year). ⚠ THAT IS AN ENTRY AND NOT A VERDICT: a settlement's verdict is the conjunction over its DECLARED YEARS, computed by the reader, and these settlements' declared years include 1940 and 1990 where condition 2 is still HELD. So no walk is admitted by this entry",
           "condition_1": {
             "holds": true,
-            "n_equal": 225,
-            "n_tiles": 225
+            "n_equal": 218,
+            "n_tiles": 218
           },
           "condition_2": {
             "_kerb_seam_max_m_from": "declaration measurements/band_ga-1503010406_2039.json",
             "_seam_mismatch_m_gates_nothing": "Owner ruling 2229 and heading 2.8's two statistics which gate nothing: it is declared beside the three maxima, enters no conjunction, and a large value here is NOT a breach of ground.kerb_m. Condition 2's verdict is the three maxima and kerb_m_read.",
             "holds": true,
-            "kerb_box_max_m": 0.0746134956725939,
-            "kerb_box_n": 510560,
+            "kerb_box_max_m": 0.0740536726798666,
+            "kerb_box_n": 495024,
             "kerb_m_read": 0.3,
-            "kerb_seam_max_m": 0.242423487421206,
-            "kerb_seam_n": 15646126,
-            "kerb_surface_max_m": 0.0749961534195975,
-            "kerb_surface_n": 686292,
+            "kerb_seam_max_m": 0.241803019487634,
+            "kerb_seam_n": 14126071,
+            "kerb_surface_max_m": 0.0749961534195833,
+            "kerb_surface_n": 695374,
             "seam_mismatch_m": {
-              "count": 40696,
-              "distinct": 40323,
-              "max_m": 20.1632859517391,
-              "p10": 0.121324744977983,
-              "p50": 0.721071628576354,
-              "p90": 3.30430271897183
+              "count": 37293,
+              "distinct": 36957,
+              "max_m": 17.3539978175883,
+              "p10": 0.116973337830387,
+              "p50": 0.692745218515853,
+              "p90": 3.16696999488079
             }
           },
           "condition_3": {
             "box_on_street": 0,
             "holds": true,
-            "n_tiles_derived": 16737,
+            "n_tiles_derived": 16906,
             "street_through_footprint": 0,
             "tile_count_agrees_with_reference": true
           },
@@ -296,7 +296,7 @@
     },
     "ga-1504000507": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:62fb4d1e153f96cc486c62083aaf7c843096052f3d29500eefe4215404f7ef81",
+      "check_sha256": "sha256:650e4406a2e96e2e0a2347f72de34ca52a0f2220131b73148fa1afce8c3566a6",
       "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
@@ -439,7 +439,7 @@
       }
     }
   },
-  "measured_at_commit": "c4672af",
+  "measured_at_commit": "df4a46b",
   "ruled_by": [
     "decision 2170",
     "decision 1040",
