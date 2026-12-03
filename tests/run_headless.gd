@@ -21072,6 +21072,64 @@ func test_step_nines_inputs_are_still_constant_across_every_check_tile() -> void
 ## ⚠ THE COUNTS ARE ALL THREE CITIES', 319 AND 235. The figures 165 and 117
 ## were the ground city's alone and this lane carried them as all three's in a
 ## comment for one draft; per city they are 165/117, 59/7 and 95/111.
+## ⚠⚠ THE COVERAGE CONDITION, AS THE COMMENT BELOW STATES IT AND NOT AS A COUNT
+## THAT STOOD IN FOR IT. The old form asserted `we > 300 and sn > 200` to mean
+## "across all three cities", and at §25 backlog 829's flip the city's check tiles
+## went 544 -> 535 and `we` landed on EXACTLY 300 -- a strict inequality failing
+## on the boundary, with the order itself still perfectly verified (reverses 0 and
+## 0). A global count cannot see WHICH city contributed, so it was never the
+## stated condition: all 300 could have come from one dressing.
+##
+## So this asserts the condition directly -- every dressing shows both pairs --
+## and keeps a global floor only as a collapse detector.
+##
+## ⚠ THE FLOORS ARE A STATED MARGIN BELOW TODAY'S FIGURES AND NOT THE MEASURED
+## VALUES. Today reads we 300, sn 243. 200 and 150 sit about a third below, so an
+## ordinary re-vendor moving a few tiles cannot touch them while a real collapse
+## of a strip pair still trips them. Pinning them AT the measurement would
+## reproduce exactly the boundary failure this replaces.
+##
+## ⚠⚠ AND THE PER-DRESSING SPLIT IMMEDIATELY SHOWED SOMETHING THE COUNT HID,
+## which is the argument for making this change rather than lowering a number.
+## Measured at the flip: `ga-1503010406` we 146 / sn 125, `da6-compact` we 95 /
+## sn 111, and `ga-1504000507` we 59 / **sn 7**. The town carries SEVEN (S, N)
+## tiles. A global 300 read as abundant coverage while one of the three dressings
+## was within seven tiles of contributing nothing to half this test. That margin
+## is thin on purpose-of-record: if it reaches 0 this test SHOULD fail, because
+## the order really would be unmeasured there.
+const EMISSION_FLOOR_WE := 200
+const EMISSION_FLOOR_SN := 150
+
+
+## The problems with a per-dressing coverage map, returned rather than checked so
+## that the CONTROL exercises this same function. `per_city` maps a dressing to
+## `[we, sn]`.
+static func _emission_coverage(per_city: Dictionary, floor_we: int,
+        floor_sn: int) -> PackedStringArray:
+    var out := PackedStringArray()
+    var tot_we := 0
+    var tot_sn := 0
+    for city in per_city:
+        var pair: Array = per_city[city]
+        var w := int(pair[0])
+        var s := int(pair[1])
+        tot_we += w
+        tot_sn += s
+        if w <= 0:
+            out.append("%s shows no (W, E) pair at all, so the order is unmeasured there"
+                    % str(city))
+        if s <= 0:
+            out.append("%s shows no (S, N) pair at all, so the order is unmeasured there"
+                    % str(city))
+    if tot_we < floor_we:
+        out.append("(W, E) occurs on %d tiles in all, under the %d floor: a collapse "
+                % [tot_we, floor_we] + "rather than a re-vendor")
+    if tot_sn < floor_sn:
+        out.append("(S, N) occurs on %d tiles in all, under the %d floor: a collapse "
+                % [tot_sn, floor_sn] + "rather than a re-vendor")
+    return out
+
+
 func test_the_lot_emission_order_is_the_low_coordinate_strip_first() -> void:
     var we := 0
     var ew := 0
@@ -21079,10 +21137,13 @@ func test_the_lot_emission_order_is_the_low_coordinate_strip_first() -> void:
     var ns := 0
     var more := 0
     var total := 0
+    var per_city := {}
     for city in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
         var chk := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city)
         if chk.is_empty():
             continue
+        var we0 := we
+        var sn0 := sn
         for e in (chk.get("tiles", []) as Array):
             total += 1
             var seq: Array = []
@@ -21103,6 +21164,7 @@ func test_the_lot_emission_order_is_the_low_coordinate_strip_first() -> void:
                     ns += 1
             elif seq.size() > 2:
                 more += 1
+        per_city[city] = [we - we0, sn - sn0]
     if total == 0:
         print("emission order: SKIPPED -- no check tiles are fetched")
         return
@@ -21114,12 +21176,35 @@ func test_the_lot_emission_order_is_the_low_coordinate_strip_first() -> void:
             "%d tiles carry lots on more than two strips, and step 3 cuts one PAIR of "
                     % more + "sides, so the order of a third strip is unmeasured and the "
                     + "emission order no longer follows from two names")
-    # ⚠ THE LIMITATION, ASSERTED: both pairs must still occur in quantity, or
-    # this test has stopped constraining the order it exists to constrain.
-    check(we > 300 and sn > 200,
-            "the oracle emits (W, E) on %d tiles and (S, N) on %d; under 300 and 200 this "
-                    % [we, sn] + "no longer measures the order across all three cities and "
-                    + "a one-city figure would be read as three cities' again")
+    # ⚠ THE LIMITATION, ASSERTED PER DRESSING. See `_emission_coverage` above for
+    # why a global count was never this condition.
+    check(per_city.size() == 3,
+            "%d of three dressings' check files were read, so the per-dressing coverage "
+                    % per_city.size() + "below cannot speak for all three")
+    var cover := _emission_coverage(per_city, EMISSION_FLOOR_WE, EMISSION_FLOOR_SN)
+    check(cover.is_empty(),
+            "the emission order is not measured across all three dressings: %s"
+                    % ", ".join(cover))
+    # ---- THE CONTROL, THROUGH THE SAME FUNCTION ----
+    # ⚠ "NO PROBLEMS" READS THE SAME AS "CANNOT SEE A PROBLEM". One dressing's
+    # (W, E) is zeroed in a COPY and the same function must name that dressing --
+    # which is exactly the failure a global count of 300 could not see, since all
+    # 300 could come from one city.
+    var doctored := per_city.duplicate(true)
+    var victim := ""
+    for city in doctored:
+        victim = str(city)
+        doctored[city] = [0, int((doctored[city] as Array)[1])]
+        break
+    var bite := _emission_coverage(doctored, EMISSION_FLOOR_WE, EMISSION_FLOOR_SN)
+    var named := false
+    for b in bite:
+        if str(b).begins_with(victim) and str(b).find("(W, E)") >= 0:
+            named = true
+    check(named,
+            ("the coverage check did not name %s after its (W, E) pairs were removed; it "
+                    % victim) + "reported %s. A check that cannot fail on a missing "
+                    % str(bite) + "dressing is not measuring per dressing")
     print("emission order: (W,E) on %d tiles, (S,N) on %d, reverses %d and %d, "
             % [we, sn, ew, ns] + "three-strip tiles %d, over %d entries" % [more, total])
 
@@ -25536,7 +25621,25 @@ func test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference()
     # repository keeps meeting: an absence read as a pass.
     check(pairs == 12, "the per-feature block was read for %d (dressing, year) pairs and twelve "
             % pairs + "are owed -- three dressings at four declared years")
-    check(compared == 161, "compared %d features and 161 are owed over the twelve pairs" % compared)
+    # ⚠ 161 -> 164 AT §25 backlog 829's FLIP, AND THE THREE ARE NAMED. The
+    # literal stays a CHANGE-DETECTOR and is not derived from the readouts,
+    # because this loop iterates those readouts and a guard compared against what
+    # it iterates is tautological.
+    #
+    # THE DELTA, read from the readouts rather than assumed: the three new
+    # compared features are `airport-1938-00018` at 1940, at 1990 and at 2039 --
+    # the city's airport, counted once per declared year it exists in, and absent
+    # from 1890 because it is seated in 1938.
+    #
+    # ⚠ AND THE COMPOSITION IS NOT THE DELTA: 19 entries appeared and 16 left,
+    # because the airport took serial 00018 and EVERY LATER FEATURE'S SERIAL
+    # SHIFTED BY ONE -- `sewage_works-1950-00018` became `-00019`,
+    # `power_plant_coal-1960-00021` became `-00022`, and so on through
+    # `mine-2002-00025` -> `-00026` and `power_plant_fusion-2030-00026` ->
+    # `-00027`. Those sixteen are the same features renumbered, not new ones. A
+    # reader who took 19 for the delta would be looking for sixteen features that
+    # do not exist.
+    check(compared == 164, "compared %d features and 164 are owed over the twelve pairs" % compared)
 
 
 ## The set of features sitting EXACTLY on the threshold, measured after 2227
