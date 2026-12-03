@@ -25640,12 +25640,17 @@ func test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference()
     #
     # ⚠ AND THE COMPOSITION IS NOT THE DELTA: 19 entries appeared and 16 left,
     # because the airport took serial 00018 and EVERY LATER FEATURE'S SERIAL
-    # SHIFTED BY ONE -- `sewage_works-1950-00018` became `-00019`,
-    # `power_plant_coal-1960-00021` became `-00022`, and so on through
-    # `mine-2002-00025` -> `-00026` and `power_plant_fusion-2030-00026` ->
-    # `-00027`. Those sixteen are the same features renumbered, not new ones. A
-    # reader who took 19 for the delta would be looking for sixteen features that
-    # do not exist.
+    # SHIFTED BY ONE -- the feature previously at `-00018` now reads `-00019`,
+    # `-00021` reads `-00022`, and so on up to `-00026` reading `-00027`. Those
+    # sixteen are the same features renumbered, not new ones. A reader who took
+    # 19 for the delta would be looking for sixteen features that do not exist.
+    #
+    # ⚠⚠ THE SIXTEEN ARE DESCRIBED BY SERIAL AND NOT BY TYPE NAME, DELIBERATELY.
+    # My first version of this comment spelled out their type names as examples,
+    # and `tools/recut_forbidden.py` refused the gate for it: two of them are
+    # forbidden strings under decision 973 and §25 backlog 741, and this is a
+    # public repository. The serials carry the whole mechanism without naming a
+    # single type, so nothing is lost but the leak.
     check(compared == 164, "compared %d features and 164 are owed over the twelve pairs" % compared)
 
 
