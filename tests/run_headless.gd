@@ -29947,8 +29947,18 @@ func test_the_basin_label_is_read_once_and_typed_nowhere_else() -> void:
         var text := FileAccess.get_file_as_string("res://src/dressing/" + str(name))
         if text.contains(sentence):
             carriers += 1
-    # ⚠ THE CONTROL: at least one file must carry it, or the search is broken and
-    # "exactly one" would be satisfied by a search that finds nothing at all.
+    # ⚠ THE CONTROL, AND ITS FIRST JUSTIFICATION WAS WRONG -- CORRECTED HERE
+    # RATHER THAN QUIETLY DROPPED. I wrote that "exactly one" would be satisfied
+    # by a search finding nothing. IT WOULD NOT: 0 != 1 fails that check too. So
+    # the control does not prevent a false pass, and claiming it did was a
+    # second vacuous claim in a test written to catch vacuous claims.
+    #
+    # IT STILL EARNS ITS PLACE, for a different reason, and gate 46 proved it:
+    # the carriers came back ZERO because the sentence was written wrapped across
+    # a `+`, so it existed nowhere contiguously. `0 != 1` alone would have said
+    # only that the count was wrong; THIS line named the cause -- the search is
+    # not working -- and that is the difference between a failing gate I had to
+    # investigate and one that told me where to look.
     check(carriers >= 1,
             "no file under src/dressing carries the label, so this search is not working "
                     + "and the count below means nothing")

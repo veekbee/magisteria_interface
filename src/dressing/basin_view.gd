@@ -185,6 +185,14 @@ static func edge_segment(node_a: String, node_b: String, extents_by_id: Dictiona
 ## forty years apart would imply forty years in which nothing happened anywhere,
 ## which is the opposite of what the rows say. The manager ruled the label; this
 ## is where its words live, so the scene cannot drift from them.
+## ⚠ ONE UNBROKEN LITERAL, ON ONE LINE, AND THE LINE LENGTH IS THE POINT.
+## It was written wrapped -- a string, a newline, a `+`, another string -- and
+## gate 46 FAILED on it: the assembled sentence does not appear contiguously in
+## this file, so the gate's "it has exactly one source" search found ZERO
+## carriers and said so. The test was right and the source was wrong. A claim
+## about where a sentence lives can only be checked if the sentence is somewhere
+## to be found, and concatenation puts it nowhere. 23 lines under `src/` already
+## exceed 100 characters and the longest is 148, so one long line is the cheap
+## half of this fix.
 static func basin_layer_label() -> String:
-    return ("the basin layer shows the war's year; the aftermath acts inside the two "
-            + "dressings only")
+    return "the basin layer shows the war's year; the aftermath acts inside the two dressings only"
