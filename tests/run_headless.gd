@@ -314,7 +314,6 @@ func _initialize() -> void:
     _run(test_the_massing_hash_reproduces_the_check_tile_selection, "test_the_massing_hash_reproduces_the_check_tile_selection")
     _run(test_the_era_in_force_resolves_the_manifests_tied_start, "test_the_era_in_force_resolves_the_manifests_tied_start")
     _run(test_the_slices_streets_agree_with_the_check_tiles, "test_the_slices_streets_agree_with_the_check_tiles")
-    _run(test_the_slice_refuses_a_route_class_with_no_catalogue_width, "test_the_slice_refuses_a_route_class_with_no_catalogue_width")
     # GA-4 ITEM 3b's THREE.
     _run(test_the_centres_bind_and_their_indices_match_the_oracle, "test_the_centres_bind_and_their_indices_match_the_oracle")
     _run(test_a_centres_file_that_contradicts_its_own_relation_is_refused, "test_a_centres_file_that_contradicts_its_own_relation_is_refused")
@@ -20143,16 +20142,27 @@ func test_the_slices_streets_agree_with_the_check_tiles() -> void:
     var widths := {}
     for cls in ground_kind:
         widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
-    # ⚠ THIS ASSERTION USED TO REQUIRE A WIDTH FOR EVERY DECLARED ROUTE CLASS AND
-    # IT WENT RED, CORRECTLY, ON A REAL GAP: the massing contract's `ground_kind`
-    # declares five classes and the catalogue contract defines four. The fifth is
-    # a corridor class with no footprint row anywhere, so its width is
-    # unobtainable from the published sources. That is a FINDING and not
-    # something to adapt around -- it is §25 backlog 797, record and open -- so
-    # the assertion is not weakened; it is
-    # SCOPED to the classes a dressing actually uses, and the gap is pinned
-    # separately below so that the day it closes, or the day a dressing uses one,
-    # the suite says so.
+    # ⚠⚠ THE GAP HAS CLOSED AND THE UNSCOPED ASSERTION IS RESTORED — §25 backlog
+    # 797, closed here.
+    #
+    # THE HISTORY, because the shape of this block is only legible with it: this
+    # assertion once required a width for every declared route class and went
+    # red, correctly, on a real gap. The massing contract's `ground_kind`
+    # declared five classes and the catalogue contract defined four; the fifth
+    # was a corridor class with no footprint row anywhere, so its width was
+    # unobtainable from the published sources. That was a FINDING and not
+    # something to adapt around, so the assertion was not weakened but SCOPED to
+    # the classes a dressing actually uses, with the gap pinned separately —
+    # "so that the day it closes, or the day a dressing uses one, the suite says
+    # so". THAT DAY IS THIS ONE: catalogue v3 (§25 backlog 829's flip, decisions
+    # 2254 and 2262) gives `canal` a row, and measured here all five declared
+    # classes now carry a width — canal 12 m, shape `edge`.
+    #
+    # ⚠ THE SCOPED LOOP BELOW STAYS, AND IT IS NOT REDUNDANT. `widths` is built
+    # from `ground_kind`'s keys alone, so a class a dressing USES but the contract
+    # does not DECLARE reads 0 and is caught there and nowhere else. The unscoped
+    # check is about the contract's own completeness; that one is about the
+    # dressings agreeing with it. Two different failures.
     var used := {}
     for city0 in ["ga-1503010406", "ga-1504000507", "da6-compact"]:
         var c0 := _doc_at("res://assets/dressing_massing/%s/massing_check.json" % city0)
@@ -20167,21 +20177,21 @@ func test_the_slices_streets_agree_with_the_check_tiles() -> void:
         check(int(widths.get(str(cls), 0)) > 0,
                 "route class `%s` is USED by a dressing and has no width in the catalogue "
                         % str(cls) + "contract, so its band would be empty")
-    # AND THE GAP ITSELF, PINNED: exactly one declared class is undefined, and no
-    # dressing uses it. If either half changes this reds and names which.
+    # THE UNSCOPED ASSERTION, RESTORED: every declared non-overhead route class
+    # has a catalogue width. Zero exceptions, and no "known gap" allowance — that
+    # allowance was §25 backlog 797's placeholder and 797 is closed.
     var undefined := []
     for cls in ground_kind:
         if str(ground_kind[cls]) == "overhead":
             continue
         if int(widths.get(str(cls), 0)) <= 0:
             undefined.append(str(cls))
-    check(undefined.size() == 1,
-            "%d declared route classes have no catalogue width, not the one known gap: %s"
+    check(undefined.is_empty(),
+            ("%d declared route class(es) have no catalogue width: %s. Every one must, since "
                     % [undefined.size(), ", ".join(PackedStringArray(undefined))])
-    for cls in undefined:
-        check(not used.has(str(cls)),
-                "route class `%s` has no catalogue width AND a dressing now uses it, so tiles "
-                        % str(cls) + "carrying it can no longer be drawn at all")
+                    + "§25 backlog 797 closed on catalogue v3 giving `canal` its row. A class "
+                    + "reappearing here is a REGRESSION of the contract pair and not a gap to "
+                    + "be scoped around a second time")
 
     var cities := ["ga-1503010406", "ga-1504000507", "da6-compact"]
     var total := 0
@@ -20269,111 +20279,6 @@ func _same_street_sets(mine: Array, theirs) -> bool:
             return false
         taken[found] = true
     return true
-
-
-func test_the_slice_refuses_a_route_class_with_no_catalogue_width() -> void:
-    """THE CONTROL FOR THAT REFUSAL, and without it the refusal is a dead branch.
-
-    ⚠ THE GAP IS REAL AND UNEXERCISED, WHICH IS THE WORST COMBINATION. The
-    massing contract's `ground_kind` declares five route classes; the catalogue
-    contract defines four. The fifth is a CORRIDOR class with no footprint row
-    anywhere, so its band width is unobtainable from the published sources (§25
-    backlog 797, record and open) — and NO ROUTE IN ANY DRESSING THIS CLIENT CAN
-    REACH IS OF THAT CLASS. So nothing
-    in the 1,088 check entries touches the branch, and a refusal no test fires is
-    indistinguishable from a refusal that does not work.
-
-    WHAT IT WOULD COST IF IT DID NOT WORK: `ground_of` returning "no street or
-    corridor" for such a tile would read a RIGHT-OF-WAY AS OPEN GROUND and lot
-    straight across it — a tile with buildings standing on a canal, plausible on
-    screen and wrong. That is why the refusal is in the PATH and not beside it.
-
-    THE CLASS IS READ FROM THE DATA AND NEVER NAMED HERE. It is found by asking
-    which declared class the catalogue leaves undefined, so this test needs no
-    literal and keeps working if the gap moves to another class — and it reds if
-    the gap closes, because then there is no such class to build the state from.
-
-    TWO CASES, and the second is the one my first draft got wrong: a tile
-    carrying ONLY the undefined class must refuse, and a tile carrying it
-    ALONGSIDE a defined class must refuse TOO, because 4.3 makes the band the
-    WIDER of the two and an unknown width makes "the wider" undecidable.
-    """
-    var contract := _doc_at(MASSING_CONTRACT)
-    var cat := CatalogueContract.load_from()
-    if contract.is_empty() or not cat.present:
-        print("width refusal: SKIPPED -- the contract or the catalogue contract is not fetched")
-        return
-    var ground_kind: Dictionary = contract.get("ground_kind", {})
-    var consts: Dictionary = contract.get("constants", {})
-    var lot_classes: Array = contract.get("lot_classes", [])
-    var widths := {}
-    for cls in ground_kind:
-        widths[str(cls)] = int((cat.footprint_of(str(cls))).get("w_m", 0))
-    var undefined := ""
-    var defined := ""
-    for cls in ground_kind:
-        if str(ground_kind[cls]) == "overhead":
-            continue
-        if int(widths[str(cls)]) <= 0 and undefined == "":
-            undefined = str(cls)
-        if int(widths[str(cls)]) > 0 and defined == "":
-            defined = str(cls)
-    check(undefined != "",
-            "no declared route class lacks a catalogue width any more. THIS IS NOT A DEFECT: "
-                    + "the gap has closed, so delete this test and restore the unscoped width "
-                    + "assertion that found it")
-    if undefined == "":
-        return
-    check(defined != "", "no declared route class HAS a width, so the second case below cannot "
-            + "be built")
-    var tile_m := int(consts.get("dressing.tile_m", 100))
-    var lane_w := int(consts.get("massing.lane.width_m", 6))
-    var p_pm := int(consts.get("massing.lane.p_pm", 500))
-    var segment := int(consts.get("massing.lane.segment_tiles", 4))
-    var base := {"tile": [0, 1, 1], "gx": 1, "gy": 1, "class": "not-a-class",
-            "storeys": 1, "feature": null, "zone": null, "born": 1900,
-            "born_class": str(lot_classes[0]), "route_classes": [undefined],
-            "street_through": false, "route_corners": [], "feature_type": null,
-            "feature_year": null, "feature_rect": null, "damage": null,
-            "damage_year": null, "decay": 0, "occupied": false}
-    var nbrs := {"N": null, "S": null, "E": null, "W": null}
-
-    # CASE 1: only the undefined class.
-    var p1: Array = []
-    var out1 := MassingSlice.streets_for(base, nbrs, ARC_SEED, tile_m, lane_w, p_pm,
-            segment, ground_kind, widths, lot_classes, p1)
-    check(not p1.is_empty(),
-            "a tile carrying a route class with no catalogue width was DRAWN rather than "
-                    + "refused, so a right-of-way would be lotted across as open ground")
-    check(out1.is_empty(), "the refused tile still produced %d street bands" % out1.size())
-
-    # CASE 2: the undefined class ALONGSIDE a defined one. 4.3's band is the
-    # WIDER, so an unknown width makes it undecidable and this must refuse too.
-    var both := base.duplicate(true)
-    both["route_classes"] = [defined, undefined]
-    var p2: Array = []
-    var out2 := MassingSlice.streets_for(both, nbrs, ARC_SEED, tile_m, lane_w, p_pm,
-            segment, ground_kind, widths, lot_classes, p2)
-    check(not p2.is_empty(),
-            "a tile carrying BOTH a defined and an undefined route class was drawn from the "
-                    + "defined one's width, but 4.3 makes the band the WIDER of the two and "
-                    + "the other width is unknown, so the band may be the narrower")
-    check(out2.is_empty(), "the refused tile still produced %d street bands" % out2.size())
-
-    # AND THE CONTROL ON THE CONTROL: a tile carrying ONLY defined classes must
-    # NOT refuse, or the two checks above would pass for a function that refused
-    # everything.
-    var fine := base.duplicate(true)
-    fine["route_classes"] = [defined]
-    var p3: Array = []
-    var out3 := MassingSlice.streets_for(fine, nbrs, ARC_SEED, tile_m, lane_w, p_pm,
-            segment, ground_kind, widths, lot_classes, p3)
-    check(p3.is_empty(),
-            "a tile carrying only route classes WITH widths was refused: %s"
-                    % ", ".join(PackedStringArray(p3)))
-    check(not out3.is_empty(),
-            "a drawable route tile produced no band at all, so the two refusals above would "
-                    + "pass for a function that refuses everything")
 
 
 func test_the_centres_bind_and_their_indices_match_the_oracle() -> void:
