@@ -258,14 +258,14 @@
     "res://src/dressing/dem_clip.gd": "sha256:e3c1deba60434913f47cd3507543e797ac533634888681102c6ff38a2ee5886a",
     "res://src/dressing/dressing_centres.gd": "sha256:928a7c43eb8e06f8efa080cac128473d30d002ecfb1f39fa40130659dd8627fe",
     "res://src/dressing/dressing_fold.gd": "sha256:f092ca18d7923a23d89381d0088509396f60d4e8d277a3538c4fdd5a83998a58",
-    "res://src/dressing/massing_city.gd": "sha256:1ba2cc658ad8800380cfcb4fc5b9be195e39ccc5496fd45e6c76972c145c08d0",
+    "res://src/dressing/massing_city.gd": "sha256:fbe057561b110b6a674eeeb916424b9492b2619aea67b2789f32f2aa1021507e",
     "res://src/dressing/seam_blend.gd": "sha256:5fb053f97819226b2387ee6865be3abe13b4b2c87845fcc71d758354a9d0a35a",
     "res://src/terrain/detail_field.gd": "sha256:a26ab64d667777308cfb5c1c6308563a79e6e789c3c0cdacd39ae5ebba63054d",
     "res://src/terrain/heightfield.gd": "sha256:7dbd46ee312b89a609ebfe9f9ed4bd795b01d8f1e70d4ee78f0506be4d4cabfc",
     "res://src/terrain/pyramid_field.gd": "sha256:1fe146c506f73b084ac607064c9e29f89abb7dccc4de1af347d777ae18a00c43",
     "res://src/terrain/tile_pyramid.gd": "sha256:38961c095f4298de2cfa7e21c1f39189d56452a8c1020f9f5ebfadb9c624b5c0"
   },
-  "measured_at_commit": "ab29d04",
+  "measured_at_commit": "4596a3a",
   "vertical_exaggeration": 1.0,
   "year": 2039
 }
