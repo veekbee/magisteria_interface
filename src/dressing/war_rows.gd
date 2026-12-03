@@ -241,3 +241,56 @@ static func rows_from(path: String, fields: Array[String], out_problem: Array) -
             return []
         rows.append(row)
     return rows
+
+
+## THE REFUSAL A VIEW OWES WHEN IT IS ASKED FOR A YEAR IT CANNOT ANSWER.
+##
+## Returns "" when the year is answerable, or the words to show when it is not.
+##
+## ⚠⚠ WHY THIS EXISTS, AND IT IS NOT A CONVENIENCE. A dressing's own
+## `tiles.jsonl` ends before the war -- the city's last row is 2039 and `t_war`
+## is 2040 -- and a fold over `calendar_year` is a PREFIX. So asking a view for
+## 2041 did not refuse and did not fail: it returned the last pre-war state. The
+## owner could have opened the city at a post-war year and been shown THE
+## UNDAMAGED CITY, with nothing saying so. That is not a missing feature; it is a
+## view answering a question it has no data for, and the prefix made the wrong
+## answer indistinguishable from a right one.
+##
+## ⚠ `folds_war_rows` IS A DECLARATION OF CAPABILITY AND NOT A FILE CHECK, which
+## is the whole of the design. The war's and the aftermath's rows ARE fetched and
+## present on disk right now, and the city view still does not read them -- so a
+## refusal keyed on whether the files exist would lift itself immediately and
+## protect nothing. What must be true is that THE CALLER FOLDS THEM, which only
+## the caller can say. When a view starts folding them its own constant flips and
+## the refusal lifts for the dressings it folds, in one place.
+##
+## The words live here rather than in each view so that two views cannot drift
+## into saying different things about the same hole.
+static func post_war_refusal(what: String, year: int, last_row_year: int,
+        folds_war_rows: bool) -> String:
+    if last_row_year <= 0:
+        return ""
+    if year <= last_row_year:
+        return ""
+    if folds_war_rows:
+        return ""
+    var m := "%s cannot be shown at %d. Its own rows end at %d, " % [what, year, last_row_year]
+    m += "and this view does not yet read the war's or the aftermath's rows -- so the year "
+    m += "you asked for would be drawn from the last state before the war, and would look "
+    m += "like an answer. The post-war years are %d and %d and they are drawn by no view " \
+            % [last_row_year + 1, last_row_year + HORIZON_YEARS + 1]
+    m += "yet (§25 backlog 826's second half). Ask for %d or earlier." % last_row_year
+    return m
+
+
+## The latest `calendar_year` in a set of rows; `-1` when there is none.
+##
+## Read from the rows rather than from a manifest or a constant, because what a
+## dressing can answer is a property of the rows it carries and nothing else.
+static func last_row_year(rows: Array) -> int:
+    var last := -1
+    for entry in rows:
+        var r: Dictionary = entry
+        if r.has("calendar_year"):
+            last = maxi(last, int(r["calendar_year"]))
+    return last

@@ -357,6 +357,7 @@
     "test_a_conveyance_is_a_segment_between_two_node_centroids": 3,
     "test_the_basin_label_is_read_once_and_typed_nowhere_else": 4,
     "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked": 6,
-    "test_the_basin_scene_actually_carries_its_scripts": 7
+    "test_the_basin_scene_actually_carries_its_scripts": 7,
+    "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not": 12
   }
 }

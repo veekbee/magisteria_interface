@@ -50,6 +50,29 @@ const MASSING_CHILD := "Massing"
 ## what it points at rather than a fourth copy.
 const CITY := "ga-1503010406"
 const CITY_DIR := "res://assets/dressing/ga-1503010406/"
+
+## ⚠ WHETHER THIS LOADER FOLDS THE WAR'S AND THE AFTERMATH'S ROWS. **False**, and
+## it is a declaration of what this view does rather than a check of what is on
+## disk -- those rows ARE fetched and present, and this view still does not read
+## them, so a check for the files would lift the refusal below and protect
+## nothing. §25 backlog 826's second half is what flips this, and when it does
+## the refusal lifts from one place.
+##
+## ⚠⚠ AND A DECLARATION CAN LIE IN THE OTHER DIRECTION, WHICH IS THE TRAP FOR
+## WHOEVER FLIPS IT. Set to `true` by hand with nothing behind it, this lifts the
+## refusal straight back into the hole it was written to close: the fold is still
+## a prefix, the rows are still unread, and a post-war year would again be
+## answered with the last pre-war state — only now with the refusal silenced on
+## purpose. A flag is only as true as the thing it claims.
+##
+## SO THE TEST MUST CHANGE SHAPE WHEN THE FLAG DOES. Today
+## `test_a_post_war_year_is_refused_and_a_pre_war_one_is_not` asserts this is
+## `false`. The window that sets it `true` must REPLACE that with a check that
+## the view ACTUALLY FOLDS — for instance, that the city at `t_war + 1` differs
+## from the city at the last pre-war year on at least one tile the war struck,
+## read through this loader rather than around it. Asserting the flag's new value
+## would only assert that someone typed it.
+const FOLDS_WAR_ROWS := false
 const CITY_RENDERS := "res://assets/dressing_renders/ga-1503010406/"
 const CITY_DEM := "res://assets/dressing_dem/city/"
 const CONTRACT := "res://assets/dressing_massing/massing_contract.json"
@@ -82,6 +105,16 @@ static func load_city(year: int) -> Dictionary:
     var rows := DressingFold.read_rows(CITY_DIR + "tiles.jsonl")
     var frows := DressingFold.read_rows(CITY_DIR + "features.jsonl")
     var rrows := DressingFold.read_rows(CITY_DIR + "routes.jsonl")
+    # ⚠⚠ THE REFUSAL GOES HERE, BEFORE THE FOLD, because the fold is a PREFIX and
+    # would otherwise answer a post-war year with the last pre-war state. The
+    # city's rows end at 2039 and `t_war` is 2040, so `load_city(2041)` returned
+    # an UNDAMAGED city and said nothing. A wrong answer that looks like a right
+    # one is worse than a refusal, and the words are `WarRows`' so that two views
+    # cannot drift into describing the same hole differently.
+    var why := WarRows.post_war_refusal(CITY, year, WarRows.last_row_year(rows),
+            FOLDS_WAR_ROWS)
+    if why != "":
+        return {"why": why}
     var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
     if surface.is_empty():
         return {"why": "%s at %d has an empty surface tile set, so there is no domain"

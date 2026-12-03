@@ -449,6 +449,7 @@ func _initialize() -> void:
     _run(test_the_basin_label_is_read_once_and_typed_nowhere_else, "test_the_basin_label_is_read_once_and_typed_nowhere_else")
     _run(test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked, "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked")
     _run(test_the_basin_scene_actually_carries_its_scripts, "test_the_basin_scene_actually_carries_its_scripts")
+    _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -30070,3 +30071,82 @@ func test_the_basin_scene_actually_carries_its_scripts() -> void:
     inst.free()
     print("the basin scene: root is BasinRoot, Plan is BasinNode, and get_class() alone "
             + "cannot tell either from a bare Node2D")
+
+
+func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:
+    """THE HAZARD, CLOSED AND CONTROLLED BOTH WAYS.
+
+    A dressing's rows end before the war -- the city's last is 2039, `t_war` is
+    2040 -- and the fold is a PREFIX. So `load_city(2041)` did not refuse and did
+    not fail: it returned the last pre-war state, and the owner could have been
+    shown THE UNDAMAGED CITY at a post-war year with nothing saying so. A wrong
+    answer that looks like a right one.
+
+    ⚠ AND THE CONTROL IS THE HALF THAT MATTERS. "Post-war years are refused" is
+    also satisfied by a loader that refuses EVERY year, which would be a
+    different defect wearing this fix's clothes. So a pre-war year must come
+    back NOT refused for this reason, and the boundary year itself -- the last
+    row's own year -- must be answerable, since that is the latest year the
+    dressing can actually speak to.
+
+    ⚠ IT TESTS THE WORDS' SOURCE TOO. `WarRows.post_war_refusal` owns them, so
+    two views cannot drift into describing the same hole differently, and this
+    asserts the refusal a view returns IS that function's text rather than a
+    paraphrase of it.
+    """
+    var rows := DressingFold.read_rows("res://assets/dressing/ga-1503010406/tiles.jsonl")
+    if rows.is_empty():
+        print("the post-war refusal: SKIPPED -- the city's dressing is not fetched")
+        return
+    var last := WarRows.last_row_year(rows)
+    check(last == 2039,
+            "the city's last dressing row is %d, not the 2039 both derivations measured" % last)
+    # ⚠ THE BOUNDARY IS INCLUSIVE: the last row's own year is answerable.
+    check(WarRows.post_war_refusal("x", last, last, false) == "",
+            "the dressing's own last year %d is refused, so the boundary is exclusive and "
+                    % last + "a year the rows DO cover cannot be asked for")
+    # THE CONTROL: earlier years are not refused either, so this is not a
+    # loader that refuses everything.
+    for y in [1877, 1940, 1990, last - 1]:
+        check(WarRows.post_war_refusal("x", y, last, false) == "",
+                "year %d is refused though the dressing's rows reach %d -- the refusal is "
+                        % [y, last] + "firing on every year, which is a different defect "
+                        + "wearing this fix's clothes")
+    # AND THE HAZARD ITSELF: a post-war year refuses, with words.
+    var refusal := WarRows.post_war_refusal("x", last + 1, last, false)
+    check(refusal != "",
+            "year %d is NOT refused though the rows end at %d, so the prefix would answer "
+                    % [last + 1, last] + "it with the last pre-war state and look like an answer")
+    check(refusal.contains(str(last)) and refusal.contains(str(last + 1)),
+            "the refusal names neither the year asked for nor the last year available, so "
+                    + "it cannot tell the owner what to ask instead: %s" % refusal)
+    # AND IT LIFTS when a caller declares it folds the rows -- one place, so the
+    # next window's view does not need its own copy of this rule.
+    check(WarRows.post_war_refusal("x", last + 1, last, true) == "",
+            "a caller that folds the war's rows is still refused, so the refusal cannot be "
+                    + "lifted and §25 backlog 826's second half would have to route around it")
+    # THE REAL LOADER, at a post-war year, must return that same text.
+    var bundle := CityNode.load_city(last + 1)
+    check(bundle.has("why"),
+            "CityNode.load_city(%d) returned a drawable bundle: the hazard is open and the "
+                    % (last + 1) + "undamaged city would be drawn at a post-war year")
+    check(str(bundle.get("why", "")) == refusal,
+            "the loader's refusal is not `WarRows.post_war_refusal`'s words, so the hole "
+                    + "is described in two places and they can drift")
+    # ⚠⚠ WHEN THIS FLAG FLIPS, THIS CHECK MUST BE REPLACED, NOT UPDATED.
+    # A declaration lies in both directions: set `true` by hand with nothing
+    # behind it, it lifts the refusal straight back into the hole -- the fold is
+    # still a prefix and the rows still unread, only now the refusal is silenced
+    # on purpose. Asserting the flag's NEW value would assert that someone typed
+    # it. The replacement is a check that the view ACTUALLY FOLDS: the city at
+    # `t_war + 1` differing from the city at the last pre-war year on at least one
+    # tile the war struck, read THROUGH the loader rather than around it. The
+    # constant's own comment carries the same instruction, so whoever flips it
+    # meets this from either side.
+    check(not CityNode.FOLDS_WAR_ROWS,
+            "CityNode declares it folds the war's rows. If that is now true this test's "
+                    + "premise is gone and this check must be REPLACED by one that the view "
+                    + "actually folds -- not updated to assert the new value, which would "
+                    + "only assert that someone typed it")
+    print("the post-war refusal: %d answerable, %d refused with words naming both years, "
+            % [last, last + 1] + "4 earlier years unaffected, and it lifts on a folding caller")
