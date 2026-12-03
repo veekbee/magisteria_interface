@@ -20,14 +20,14 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_massing/ga-1503010406/massing_check.json"
   },
-  "artefact_committed_at": "1b750ab9acd03d4db4a7c346fe24b7ad60114b3c",
-  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set: `c9880344` raised the contract to version 6 and restamped all three check files, which is the property `contract_sha256` inside the file enforces -- the check tiles and the contract move together.\n\n⚠ AT VERSION 6 ALL SEVEN PINS OF THIS FAMILY WERE MEASURED SEPARATELY AND FOUND EQUAL, the three readouts included -- the second landing running, where at version 4 those three were measured the same way and found to DIFFER. The measuring is the practice; the agreement is a result.\n\n⚠⚠ IT IS NEITHER THE MERGE `8c8c7525` NOR THE RECORD `205423a1`, and MEASURED rather than assumed: neither touches this path. §23.1104's conflation is naming where a record landed instead of where the bytes did.",
+  "artefact_committed_at": "8993c2c5a2345553412cbeefe805a4c917ebe567",
+  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set: `8993c2c5`, §25 backlog 829's flip (F2), which regrew both `ga-*` dressings on catalogue v3 and seated the city's airport from 1938. Owner ruling 2272 put that flip before §25 backlog 813, so these bytes are the ones `main` carries at the dispatch base `c60da9b9`. ⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The last commit to touch THAT path, measured per file rather than assumed for the set: `c9880344` raised the contract to version 6 and restamped all three check files, which is the property `contract_sha256` inside the file enforces -- the check tiles and the contract move together.\n\n⚠ AT VERSION 6 ALL SEVEN PINS OF THIS FAMILY WERE MEASURED SEPARATELY AND FOUND EQUAL, the three readouts included -- the second landing running, where at version 4 those three were measured the same way and found to DIFFER. The measuring is the practice; the agreement is a result.\n\n⚠⚠ IT IS NEITHER THE MERGE `8c8c7525` NOR THE RECORD `205423a1`, and MEASURED rather than assumed: neither touches this path. §23.1104's conflation is naming where a record landed instead of where the bytes did.",
   "files": {
-    "massing_check.json": "dd191e8f8bd38355acdff3bf3897b4204629e859d932db034ba3123656496ec0"
+    "massing_check.json": "5287e714aa150c13d960c7a6aac9fc6d22413da1d2838a59aa9ec9c0210fbf52"
   },
-  "n_tiles": 544,
+  "n_tiles": 535,
   "_n_tiles_is_a_COUNT_and_not_a_threshold": "Recorded so that a suite reading this file can assert it read every entry rather than some of them. A test that silently iterated a truncated list would otherwise pass, which is the absence-read-as-a-pass shape this repo keeps meeting. It is NOT a bound on anything: the rule picks the tiles and the count is whatever the rule produced.",
-  "declares_dressing_sha256": "sha256:789e4ec379b6e36082463430ffff4c65e3f672371f026369832f56697e6b2178",
+  "declares_dressing_sha256": "sha256:aeeb6e875629170b508c62f2cc872534c78ac803f1865f960e0d705c2fd8aa49",
   "_declares_dressing_sha256_note": "`assets/dressing/ga-1503010406/PIN` pins that dressing in this tree, and its `dressing_sha256` -- computed there from the staged bytes rather than copied -- EQUALS the value this check file declares. So these check tiles are known to be about the city this repo actually fetches, and the whole-city derivation condition 3 needs can be run against it.",
   "declares_contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
   "_declares_contract_sha256_note": "Read from this check file and found EQUAL to the `massing_contract.json` row in `assets/dressing_massing/PIN`, which was measured from the staged bytes. That equality is what makes this file a declaration about the contract this tree fetches rather than about some other version of it.\n\n⚠ AND IT WENT RED FIRST AGAIN AT VERSION 6 -- THE THIRD BUMP RUNNING, EXACTLY AS THE v3 NOTE PREDICTED. This field is the ONLY difference between this check file and its version 5 copy: a structural diff of the two staged copies finds ONE changed value, `/contract_sha256`, with ZERO keys added and ZERO removed. Not a tile, not a neighbour state, not an expected value.\n\n⚠⚠ AND THE BYTE COUNT DID NOT MOVE -- 1,486,686 at v5 and at v6 -- because a sha256 hex string is 64 characters either way. So a size comparison would have called this file UNCHANGED while its declaration about the contract changed: the oracle it carries is unchanged and the claim about which contract the oracle belongs to is not. The structural diff is what proves it, and the equal byte count proves nothing at all.",
@@ -36,11 +36,11 @@
     "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone; the GATE is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
     "_why_fetched_is_NOT_decision_948": "UNDER 948's LINE BY A RELATION AND NOT BY A TRANSCRIBED MULTIPLE: the size is in `fetched` beside the digest it describes, and 948's line is 10,485,760 bytes, so the margin is read by dividing them rather than copied into this sentence. ⚠ THE PREVIOUS TEXT TRANSCRIBED IT AND WENT STALE AT THE FIRST RE-VENDOR -- it said \"two hundred and seventy times under\" at 37,542 bytes, which at version 5's 32,456 is 323. A number in a document is a promise to update it, and this one was not kept. The reason is decision 973's question and not 948's threshold: it is a simulation artefact's content, and -- more sharply than for most -- a committed copy of an ORACLE is the copy the suite would pass against while the reference moved. A reference able to travel with the thing it checks is a control that cannot fail.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-check-ga-1503010406-v7/",
-    "total_bytes": 1486686,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/massing-check-ga-1503010406-v8/",
+    "total_bytes": 1442239,
     "files": {
       "massing_check.json": {
-        "bytes": 1486686
+        "bytes": 1442239
       }
     }
   },

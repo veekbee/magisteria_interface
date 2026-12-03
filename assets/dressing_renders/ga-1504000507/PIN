@@ -16,10 +16,10 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_renders/ga-1504000507"
   },
-  "artefact_committed_at": "924330fc8c7555a593cf72ef30ee5451e58b4a89",
-  "_artefact_committed_at_note": "The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
+  "artefact_committed_at": "8993c2c5a2345553412cbeefe805a4c917ebe567",
+  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set: `8993c2c5`, §25 backlog 829's flip (F2), which regrew both `ga-*` dressings on catalogue v3 and seated the city's airport from 1938. Owner ruling 2272 put that flip before §25 backlog 813, so these bytes are the ones `main` carries at the dispatch base `c60da9b9`. ⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
   "files": {
-    "centres.json": "63c1d5e4292d6b976d3e9981d71aa97149ee826a8accf9ea22e93247d06ab8d0"
+    "centres.json": "19b8a6983a57e05f16bf5f3ef54d7ff7fbc7c0ff6ad8b85ee04b654ea8a5b709"
   },
   "n_centres": 415,
   "_n_centres_is_a_COUNT_and_not_a_threshold": "Recorded so a reader can assert it parsed every entry rather than some of them: a truncated file otherwise yields a smaller city with every remaining tile in the right place, which looks correct. `dressing_centres.gd` already compares this against the number it actually parsed.",
@@ -28,7 +28,7 @@
     "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone; the GATE is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
     "_why_fetched_is_NOT_decision_948": "At 33881 bytes the size argument reaches this barely or not at all. The reason is decision 973's question, which the owner answered \"Fetched by PIN\": this is a simulation artefact's content, and a committed copy would be a second source of the positions this client draws from.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1504000507-renders-v1/",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1504000507-renders-v2/",
     "total_bytes": 33881,
     "files": {
       "centres.json": {

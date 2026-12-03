@@ -15,7 +15,7 @@
   "_what_the_key_entry_used_to_say": "Heading 4.5 settles the FORM of that digest and not its SPELLING: no published source names the manifest's key for the contract. So neither this pin nor the reader claims one. `CatalogueContract.digest_problem` takes a VALUE and looks no key up, and the key's name arrives with the emitter.",
   "_why_it_is_listed_anyway": "BECAUSE THE TUPLE IS THE INVENTORY OF THIS REPO'S PINS AND NOT OF THE FETCHED ONES. `assets/detail/PIN` was missing from `tools/fetch_artefacts.py`'s PINS until `unlisted_pins` went looking; it declares no `fetched` block either, so it yielded no rows and its absence changed nothing that ran -- which is exactly why it went unnoticed. The day a `fetched` block is added to a pin nobody listed is the day an artefact goes missing in silence. This pin is listed BEFORE it can fetch anything, so that day cannot arrive here. AND THAT DAY HAS NOW ARRIVED WITHOUT INCIDENT: the `fetched` block below was added to a pin already in the tuple, which is the whole point of having listed it early.",
   "files": {
-    "catalogue_contract.json": "fedef59d6fdfe27fd937d542c241d7a446f55a427c91bdbde0a32d1294046ab7"
+    "catalogue_contract.json": "94892982e470485487522988077b54f00811b0ff393967c38d3020612c52ae5a"
   },
   "_what_lands_here_when_the_contract_IS_emitted": "DISCHARGED 2026-11-27 -- this is what landed, and it landed in the shape this entry predicted. Kept verbatim because the assertion it specifies is the one the suite now runs. One row, `catalogue_contract.json`, with its sha256, and a `fetched` block in the shape `assets/dressing/da6-compact/PIN` uses. THE DIGEST IS ALREADY KNOWN TO HAVE A SECOND HOME: heading 4.5 says the contract's digest rides in each manifest beside the catalogue's, and the catalogue's is written there as `\"sha256:<64 hex>\"` from the file's own sha256 (measured, not assumed). So when this pin gains a row, one assertion binds the two -- this pin's sha256 equals the manifest's contract digest with its `sha256:` prefix stripped -- and a red there means the emitted key is not the file's sha256, which is a finding and not something to adapt around.",
   "_what_this_pin_deliberately_does_not_carry": "No type names, no years, no era names, no damage states. Those are the contract's own values and they are the humans lane's to emit; a pin that listed them would be a second source of the same values, and the one the client's tests would pass against. ALSO NOT CARRIED: the manifest's `catalogue` digest. It sits beside `catalogue_contract` in the same manifest and is a CONTENT digest of the catalogue's canonical JSON, not a file digest of anything this tree fetches -- so a row for it here would be a claim this pin cannot check.",
@@ -23,7 +23,7 @@
     "_what": "The contract is emitted in the private repository from the catalogue and nothing else, and reaches this tree only through `tools/fetch_artefacts.py`. Decision 2177 (c) rules it NEVER committed here; `.gitignore` and `tools/verify.sh`'s tracked-bytes guard both enforce that, and the suite asserts no copy is present at the fetch path.",
     "files": {
       "catalogue_contract.json": {
-        "upstream": "the simulation repository's emitted catalogue contract",
+        "upstream": "the simulation repository's emitted catalogue contract, CATALOGUE v3 -- its `data/dressing/catalogue_contract_ga3.json`, staged under this pin's own key `catalogue_contract.json` because the pin's key IS the destination path. The rename is the only one in this tree and is recorded here rather than inferred: v3 is a STRICT SUPERSET of v1, measured -- all 46 of v1's type rows present and byte-equal, 0 fields differing, plus the war's five types and the canal's row, so nothing `da6-compact` reads changes.",
         "how": "bytes"
       }
     },
@@ -34,11 +34,11 @@
     "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives, and a clone with none of it is a working clone -- the gate is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
     "_why_fetched_is_NOT_decision_948": "AT 26,239 BYTES THIS IS FOUR HUNDRED TIMES UNDER 948's LINE, so the size argument reaches it even less than it reaches the dressing beside it. The reason is decision 2177 (c) on decision 973's question: a second copy in this tree would have no digest binding it to a dressing, and it is the copy the suite would pass against -- the control-that-cannot-fail defect in its purest form.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/catalogue-contract-v1/",
-    "total_bytes": 26239,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/catalogue-contract-v3/",
+    "total_bytes": 28903,
     "files": {
       "catalogue_contract.json": {
-        "bytes": 26239
+        "bytes": 28903
       }
     }
   }
