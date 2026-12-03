@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/dressing/basin_root.gd" id="1_basin_root"]
+[ext_resource type="Script" path="res://src/dressing/basin_node.gd" id="2_basin"]
+
+[node name="BasinLook" type="Node2D"]
+script = ExtResource("1_basin_root")
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(499, 743)
+zoom = Vector2(0.45, 0.45)
+
+[node name="Plan" type="Node2D" parent="."]
+script = ExtResource("2_basin")
+
+[node name="Legend" type="Label" parent="."]
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 980.0
+offset_bottom = 96.0
+text = "binding the basin..."

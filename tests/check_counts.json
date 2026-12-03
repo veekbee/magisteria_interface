@@ -348,6 +348,15 @@
     "test_the_severity_order_is_derived_from_the_contract_and_not_typed": 9,
     "test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against": 3,
     "test_the_retirement_bound_is_exercised_by_a_real_contract_at_last": 17,
-    "test_the_four_fields_are_verified_against_the_war_and_aftermath_rows": 18
+    "test_the_four_fields_are_verified_against_the_war_and_aftermath_rows": 18,
+    "test_the_basin_frame_round_trips_through_the_manifests_own_transform": 6,
+    "test_the_node_extents_cover_every_node_and_every_war_node": 7,
+    "test_the_band_filter_would_move_193_node_anchors_and_fail_nothing": 5,
+    "test_a_basin_centroid_keeps_more_precision_than_float32_could": 3,
+    "test_a_basin_position_is_a_fraction_inside_its_node_and_not_metres": 6,
+    "test_a_conveyance_is_a_segment_between_two_node_centroids": 3,
+    "test_the_basin_label_is_read_once_and_typed_nowhere_else": 4,
+    "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked": 6,
+    "test_the_basin_scene_actually_carries_its_scripts": 7
   }
 }

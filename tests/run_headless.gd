@@ -440,6 +440,15 @@ func _initialize() -> void:
     _run(test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against, "test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against")
     _run(test_the_retirement_bound_is_exercised_by_a_real_contract_at_last, "test_the_retirement_bound_is_exercised_by_a_real_contract_at_last")
     _run(test_the_four_fields_are_verified_against_the_war_and_aftermath_rows, "test_the_four_fields_are_verified_against_the_war_and_aftermath_rows")
+    _run(test_the_basin_frame_round_trips_through_the_manifests_own_transform, "test_the_basin_frame_round_trips_through_the_manifests_own_transform")
+    _run(test_the_node_extents_cover_every_node_and_every_war_node, "test_the_node_extents_cover_every_node_and_every_war_node")
+    _run(test_the_band_filter_would_move_193_node_anchors_and_fail_nothing, "test_the_band_filter_would_move_193_node_anchors_and_fail_nothing")
+    _run(test_a_basin_centroid_keeps_more_precision_than_float32_could, "test_a_basin_centroid_keeps_more_precision_than_float32_could")
+    _run(test_a_basin_position_is_a_fraction_inside_its_node_and_not_metres, "test_a_basin_position_is_a_fraction_inside_its_node_and_not_metres")
+    _run(test_a_conveyance_is_a_segment_between_two_node_centroids, "test_a_conveyance_is_a_segment_between_two_node_centroids")
+    _run(test_the_basin_label_is_read_once_and_typed_nowhere_else, "test_the_basin_label_is_read_once_and_typed_nowhere_else")
+    _run(test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked, "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked")
+    _run(test_the_basin_scene_actually_carries_its_scripts, "test_the_basin_scene_actually_carries_its_scripts")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -29264,8 +29273,17 @@ func test_the_war_document_crosses_as_five_fields_and_refuses_a_sixth() -> void:
     check(years[0] == w.t_war() + 1 and years[1] == w.t_war() + WarRows.HORIZON_YEARS,
             "the declared looks %s are not t_war+1 and t_war+%d derived from the file"
                     % [str(years), WarRows.HORIZON_YEARS])
-    print("the war document: five fields crossed, three mechanism names refused, "
-            + "t_war %d read, looks %s derived" % [w.t_war(), str(years)])
+    # ⚠ THE COUNT IS COMPUTED, NOT WRITTEN. This line said "three mechanism names
+    # refused" for one gate, because the first version of this test refused a
+    # TYPED TRIPLE and the manager rightly had me read the set from the artefact
+    # instead -- 14 names, not 3. The loop changed and the sentence did not, so
+    # gate 45 printed a green summary that under-reported its own work by a
+    # factor of four. A count in prose beside a count in code is a second source
+    # that nothing compares, which is this repo's oldest lesson; the fix is to
+    # have only one.
+    print("the war document: five fields crossed, %d mechanism name(s) outside the five "
+                    % outside.size()
+            + "refused, t_war %d read, looks %s derived" % [w.t_war(), str(years)])
 
 
 func test_the_war_row_projections_carry_no_run_internal() -> void:
@@ -29546,3 +29564,499 @@ func test_the_four_fields_are_verified_against_the_war_and_aftermath_rows() -> v
                     % seen + "fewer would otherwise pass")
     print("the four fields against the rows: 4 city-year pairs, 0 milder, 0 disagreements, "
             + "guards 279/238 and 10/7 met")
+
+
+# --------------------------------------------------------------------------
+# §25 backlog 826: the basin plan view's arithmetic
+# --------------------------------------------------------------------------
+
+## The node whose anchor the band filter moves FURTHEST, and the two centroids
+## it yields, hand-computed OUTSIDE this engine.
+##
+## ⚠⚠ WHY THESE NUMBERS ARE NOT SELF-REFERENCE, which is the manager's condition
+## and worth stating plainly. They were measured in PYTHON against the committed
+## PNG, with a hand-rolled decoder written before a line of `BasinView` existed.
+## Run E then re-measured the same four quantities through GODOT's OWN decoder
+## and agreed exactly: 1,154 nodes of 1,154; sizes 104 / 607 / 2,618; and
+## 325 / 193 / 0 / 152.5 m. **The gate pins E's figures ONLY BECAUSE an
+## independent derivation reached them first.** A test pinned to the engine's own
+## output would assert that the engine agrees with itself, which is worth
+## nothing; two decoders agreeing about one raster is worth the pin.
+const BASIN_WORST_NODE := "1504000108"
+const BASIN_WORST_UNFILTERED_X := -1124864.5249413177
+const BASIN_WORST_UNFILTERED_Y := 1178315.7895048559
+const BASIN_WORST_FILTERED_X := -1125015.1587966494
+const BASIN_WORST_FILTERED_Y := 1178339.6827310503
+const BASIN_WORST_SHIFT_M := 152.517031
+
+## What both derivations agree the raster holds.
+const BASIN_NODES := 1154
+const BASIN_SIZE_MIN := 104
+const BASIN_SIZE_MEDIAN := 607
+const BASIN_SIZE_MAX := 2618
+const BASIN_BAND0_PIXELS := 325
+const BASIN_NODES_MOVED := 193
+const BASIN_NODES_VANISHED := 0
+
+
+func _basin_transform() -> Array:
+    var f := FileAccess.open(TERRAIN_DIR + "residence_overview.json", FileAccess.READ)
+    if f == null:
+        return []
+    var doc = JSON.parse_string(f.get_as_text())
+    if typeof(doc) != TYPE_DICTIONARY:
+        return []
+    return ((doc as Dictionary).get("client_layer", {}) as Dictionary).get("transform", [])
+
+
+func test_the_basin_frame_round_trips_through_the_manifests_own_transform() -> void:
+    """Pixel -> metres -> pixel, on the transform READ from the manifest.
+
+    The artefact's own note says the grid is not reconstructed, because two
+    independently derived grids agree until one changes a rounding rule and the
+    failure -- every field one pixel out against its own terrain -- is
+    invisible. So this reads the six numbers and asserts the trip rather than
+    deriving a grid of its own.
+
+    ⚠ THE `+0.5` IS NOT A ROUNDING DETAIL AT THIS SCALE. A corner reading
+    instead of a pixel centre would put every node 500 m north-west of itself,
+    which no later check would notice because every node would move together.
+    """
+    var tr := _basin_transform()
+    if tr.size() < 6:
+        print("the basin frame: SKIPPED -- the residence manifest is not readable")
+        return
+    check(float(tr[0]) == 1000.0 and float(tr[4]) == -1000.0,
+            "the transform's pixel size is %s by %s, not 1000 by -1000; the raster's rows "
+                    % [str(tr[0]), str(tr[4])] + "run north to south, so sy must be negative")
+    for pair in [[0, 0], [1, 1], [997, 1485], [499, 742]]:
+        var m := BasinView.pixel_centre_m(float(pair[0]), float(pair[1]), tr)
+        var back := BasinView.m_to_pixel(m[0], m[1], tr)
+        check(absf(back[0] - float(pair[0])) < 1e-9 and absf(back[1] - float(pair[1])) < 1e-9,
+                "pixel %s round-tripped to %s" % [str(pair), str(back)])
+    # THE CENTRE CONVENTION, asserted against the transform's own origin: pixel
+    # (0,0)'s centre is half a pixel inside x0, not at it.
+    var first := BasinView.pixel_centre_m(0.0, 0.0, tr)
+    check(absf(first[0] - (float(tr[2]) + 500.0)) < 1e-6,
+            "pixel 0's centre is at x %.6f, not 500 m east of x0 -- a corner reading would "
+                    % first[0] + "shift every node in the basin by the same 500 m")
+    print("the basin frame: 4 round trips exact, pixel centres half a pixel inside the origin")
+
+
+func test_the_node_extents_cover_every_node_and_every_war_node() -> void:
+    """One pass over 1,483,028 entries: every node's count, centroid and box.
+
+    The figures are E's, and E's agree with an independent Python derivation --
+    see `BASIN_WORST_NODE`'s note for why that order matters.
+    """
+    var rl := residence()
+    var tr := _basin_transform()
+    if rl == null or not rl.is_loaded() or tr.size() < 6:
+        print("the node extents: SKIPPED -- the residence layer is not loaded")
+        return
+    var ext := BasinView.extents(rl)
+    check(ext.size() == BASIN_NODES,
+            "%d nodes have an extent, not the %d both derivations found"
+                    % [ext.size(), BASIN_NODES])
+    var sizes: Array[int] = [] as Array[int]
+    for id in ext:
+        sizes.append(int((ext[id] as Dictionary)["n"]))
+    sizes.sort()
+    check(sizes[0] == BASIN_SIZE_MIN, "smallest node is %d pixels, not %d"
+            % [sizes[0], BASIN_SIZE_MIN])
+    check(sizes[sizes.size() / 2] == BASIN_SIZE_MEDIAN, "median node is %d pixels, not %d"
+            % [sizes[sizes.size() / 2], BASIN_SIZE_MEDIAN])
+    check(sizes[sizes.size() - 1] == BASIN_SIZE_MAX, "largest node is %d pixels, not %d"
+            % [sizes[sizes.size() - 1], BASIN_SIZE_MAX])
+    # ⚠ NO NODE IS A SINGLE PIXEL, which is why a centroid is an anchor for a
+    # PLACE and the owner chose the footprint beneath it: at 104 to 2,618 square
+    # kilometres a dot is wrong by up to about 25 km and says "here" anyway.
+    check(sizes[0] > 1,
+            "some node is a single pixel, so for it a centroid IS the node and the "
+                    + "footprint reasoning does not apply")
+    # EVERY NODE THE WAR TOUCHES MUST BE PLACEABLE. The basin layer is drawn at
+    # node anchors, so a missing node is an undrawable row rather than a
+    # less-precise one.
+    var w := WarRows.load_from(WAR_DOC)
+    if w.doc.is_empty():
+        print("the node extents: %d nodes, sizes %d/%d/%d; the war's nodes unchecked "
+                % [ext.size(), sizes[0], sizes[sizes.size() / 2], sizes[sizes.size() - 1]]
+                + "(its rows are not fetched)")
+        return
+    var problems: Array = []
+    var seen := {}
+    for f in ["structures.jsonl", "installations.jsonl", "materiel.jsonl"]:
+        var fields: Array[String] = WarRows.STRUCTURE_FIELDS
+        if f.begins_with("installations"):
+            fields = WarRows.INSTALLATION_FIELDS
+        elif f.begins_with("materiel"):
+            fields = WarRows.MATERIEL_FIELDS
+        for entry in WarRows.rows_from(WAR_DIR + f, fields, problems):
+            seen[str((entry as Dictionary).get("node", ""))] = true
+    seen.erase("")
+    check(seen.size() == 565, "the war touches %d distinct nodes, not 565" % seen.size())
+    var missing := 0
+    for id in seen:
+        if not ext.has(str(id)):
+            missing += 1
+    check(missing == 0,
+            "%d of the war's nodes have no extent, so their rows cannot be placed at all"
+                    % missing)
+    print("the node extents: %d nodes, sizes %d/%d/%d, all 565 war nodes placeable"
+            % [ext.size(), sizes[0], sizes[sizes.size() / 2], sizes[sizes.size() - 1]])
+
+
+func test_the_band_filter_would_move_193_node_anchors_and_fail_nothing() -> void:
+    """THE FINDING, AS A CHECK AND IN BOTH HALVES.
+
+    `key_at` returns empty when a pixel's BAND is 0 -- right for residence
+    display, and nothing to do with where a node IS. Reusing it for anchors
+    would have been the obvious implementation and silently wrong.
+
+    ⚠⚠ WHAT MAKES THIS WORTH A TEST RATHER THAN A PARAGRAPH IS THE SECOND HALF.
+    Asserting the new reader gives the right centroid proves only that it works.
+    The filtered path must ALSO be shown to give a DIFFERENT one -- otherwise the
+    two readers are interchangeable here and the finding is imaginary. So both
+    are computed and both are pinned, and the gap between them is 152.5 m.
+
+    AND NOT ONE NODE VANISHES. That is the whole reason this was invisible: no
+    count falls, no node disappears, nothing reddens. 193 anchors would simply
+    sit beside the places they name, for a reason unrelated to geography. A test
+    that only counted nodes would have passed through the defect untouched.
+    """
+    var rl := residence()
+    var tr := _basin_transform()
+    if rl == null or not rl.is_loaded() or tr.size() < 6:
+        print("the band filter's cost: SKIPPED -- the residence layer is not loaded")
+        return
+    var idx := 0
+    for i in rl.node_of_index:
+        if str(rl.node_of_index[i]) == BASIN_WORST_NODE:
+            idx = int(i)
+            break
+    check(idx != 0, "the raster does not name node %s at all" % BASIN_WORST_NODE)
+    # Both accumulations over the one node, so the comparison is of two READINGS
+    # of the same pixels rather than of two different pixel sets.
+    var all_n := 0
+    var all_c := 0
+    var all_r := 0
+    var band_n := 0
+    var band_c := 0
+    var band_r := 0
+    for row in rl.height:
+        for col in rl.width:
+            if rl.node_index_at(col, row) != idx:
+                continue
+            all_n += 1
+            all_c += col
+            all_r += row
+            if not rl.key_at(col, row).is_empty():
+                band_n += 1
+                band_c += col
+                band_r += row
+    check(all_n > band_n,
+            "node %s has no band-0 pixel after all (%d = %d), so this control cannot "
+                    % [BASIN_WORST_NODE, all_n, band_n]
+                    + "discriminate the two readers and the finding is untested")
+    var unf := BasinView.centroid_m({"n": all_n, "sum_col": all_c, "sum_row": all_r}, tr)
+    var fil := BasinView.centroid_m({"n": band_n, "sum_col": band_c, "sum_row": band_r}, tr)
+    # HALF ONE: the band-independent reader agrees with the hand computation.
+    check(absf(unf[0] - BASIN_WORST_UNFILTERED_X) < 1e-6
+                    and absf(unf[1] - BASIN_WORST_UNFILTERED_Y) < 1e-6,
+            "the band-independent centroid is %.7f, %.7f and not the hand-computed "
+                    % [unf[0], unf[1]] + "%.7f, %.7f"
+                    % [BASIN_WORST_UNFILTERED_X, BASIN_WORST_UNFILTERED_Y])
+    # HALF TWO: the filtered path gives a DIFFERENT, also hand-computed, answer.
+    check(absf(fil[0] - BASIN_WORST_FILTERED_X) < 1e-6
+                    and absf(fil[1] - BASIN_WORST_FILTERED_Y) < 1e-6,
+            "the band-FILTERED centroid is %.7f, %.7f and not the hand-computed "
+                    % [fil[0], fil[1]] + "%.7f, %.7f -- so this half does not show the two "
+                    % [BASIN_WORST_FILTERED_X, BASIN_WORST_FILTERED_Y]
+                    + "readers differ and the first half proves nothing on its own")
+    var dx: float = unf[0] - fil[0]
+    var dy: float = unf[1] - fil[1]
+    var shift := sqrt(dx * dx + dy * dy)
+    check(absf(shift - BASIN_WORST_SHIFT_M) < 0.01,
+            "the two readers differ by %.4f m, not the %.4f m both derivations measured"
+                    % [shift, BASIN_WORST_SHIFT_M])
+    print("the band filter's cost: node %s, %d pixels of which %d carry a band; the two "
+            % [BASIN_WORST_NODE, all_n, band_n]
+            + "readers differ by %.3f m and NOTHING would have failed" % shift)
+
+
+func test_a_basin_centroid_keeps_more_precision_than_float32_could() -> void:
+    """THE float64 DECISION, MADE TESTABLE.
+
+    Every map coordinate in `BasinView` is float64 and never `Vector2`, because
+    the basin's x0 is -1,809,292.9365744274 and float32's ulp out there is about
+    0.134 m. A centroid routed through a `Vector2` is quantised before anything
+    draws it. §25 backlog 813 found exactly this at 1.8e6 m against a 0.0198 m
+    lattice step.
+
+    ⚠ A DESIGN DECISION THAT NOTHING EXERCISES IS A COMMENT. So this measures
+    the loss: the worst node's centroid, rounded to float32 and back, moves by
+    about 0.025 m. If `BasinView` ever returns a `Vector2`, or rounds on the way
+    out, this check sees the difference go to zero and says so -- which is the
+    only way the decision can fail loudly rather than silently.
+    """
+    var tr := _basin_transform()
+    if tr.size() < 6:
+        print("basin precision: SKIPPED -- the residence manifest is not readable")
+        return
+    var x := BASIN_WORST_UNFILTERED_X
+    # The round trip through float32, done with the engine's own conversion.
+    var as32 := float(PackedFloat32Array([x])[0])
+    var loss := absf(as32 - x)
+    check(loss > 1e-3,
+            "rounding this centroid to float32 moves it by %.9f m, which is too little to "
+                    % loss + "demonstrate anything: either the constant is wrong or float32 "
+                    + "is wider than this test assumes, and the float64 rule loses its reason")
+    check(loss < 1.0,
+            "rounding to float32 moves it by %.6f m, which is larger than this scale should "
+                    % loss + "produce -- the transform or the constant is not what it seems")
+    # And the class's own output must carry that precision rather than losing it.
+    var c := BasinView.centroid_m({"n": 2, "sum_col": 1, "sum_row": 1}, tr)
+    var c32 := float(PackedFloat32Array([c[0]])[0])
+    check(c[0] != c32,
+            "`centroid_m` returned a value identical to its own float32 rounding, so the "
+                    + "float64 path is not live and 0.134 m of quantisation is already in it")
+    print("basin precision: float32 would cost %.6f m at this scale; centroid_m's output "
+            % loss + "is wider than float32 can hold")
+
+
+func test_a_basin_position_is_a_fraction_inside_its_node_and_not_metres() -> void:
+    """`position` IS A [0,1]² FRACTION, AND READING IT AS METRES IS CATASTROPHIC.
+
+    Both components locate an installation WITHIN its node. Read as metres they
+    would put all 542 of them within a metre of the basin's origin, which is
+    outside the basin. The control below is the one a metres reading fails: two
+    rows at opposite corners of the same node must land FAR apart and both
+    INSIDE that node's footprint.
+    """
+    var rl := residence()
+    var tr := _basin_transform()
+    if rl == null or not rl.is_loaded() or tr.size() < 6:
+        print("basin positions: SKIPPED -- the residence layer is not loaded")
+        return
+    var ext := BasinView.extents(rl)
+    if not ext.has(BASIN_WORST_NODE):
+        check(false, "the extents do not carry node %s" % BASIN_WORST_NODE)
+        return
+    var e: Dictionary = ext[BASIN_WORST_NODE]
+    var box := BasinView.footprint_m(e, tr)
+    check(box.size() == 4 and box[2] > box[0] and box[3] > box[1],
+            "the footprint %s is not a box with positive extent" % str(box))
+    var lo := BasinView.position_in_node([0.0, 0.0], e, tr)
+    var hi := BasinView.position_in_node([1.0, 1.0], e, tr)
+    var mid := BasinView.position_in_node([0.5, 0.5], e, tr)
+    # ⚠ THE CONTROL A METRES READING FAILS: these two are at opposite corners of
+    # a node tens of kilometres across, so they must be tens of kilometres apart.
+    # Read as metres both would be within 1.5 m of the origin and this fails.
+    var span := sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]))
+    check(span > 10000.0,
+            "positions [0,0] and [1,1] in the same node are %.1f m apart. A fraction read "
+                    % span + "as METRES puts every installation within 1.5 m of the basin "
+                    + "origin, and this is the check that sees it")
+    for p in [lo, hi, mid]:
+        check(p[0] >= box[0] - 1e-6 and p[0] <= box[2] + 1e-6
+                        and p[1] >= box[1] - 1e-6 and p[1] <= box[3] + 1e-6,
+                "a placed position %s falls outside its own node's footprint %s"
+                        % [str(p), str(box)])
+    # A fraction a little outside [0,1] is a generator's rounding, not a broken
+    # row: clamped, because refusing would lose a real installation over a
+    # thousandth. Asserted so the clamping is a decision and not an accident.
+    var over := BasinView.position_in_node([1.004, -0.002], e, tr)
+    check(absf(over[0] - box[2]) < 1e-6 and absf(over[1] - box[1]) < 1e-6,
+            "an out-of-range fraction was not clamped to the footprint's edge: %s against %s"
+                    % [str(over), str(box)])
+    print("basin positions: a node %.1f km across, corners %.1f m apart, all placements "
+            % [(box[2] - box[0]) / 1000.0, span] + "inside the footprint, overshoot clamped")
+
+
+func test_a_conveyance_is_a_segment_between_two_node_centroids() -> void:
+    """1,583 of 1,827 structure rows carry `edge` as a NODE PAIR.
+
+    ⚠ AND THE SAME FIELD NAME IS A `sha256:` STRUCTURE KEY in the installation
+    and materiel files -- one name, two types, across three sibling files in one
+    directory. Every reference resolves, so nothing is broken and NOTHING IS
+    NORMALISED HERE; the manager is filing the naming upstream. This test reads
+    the pair ONLY from the structures file, which is the only file where that
+    field means a pair, and a reader that took `edge` uniformly would take a
+    type error on the second file it opened.
+    """
+    var rl := residence()
+    var tr := _basin_transform()
+    var problems: Array = []
+    var st := WarRows.rows_from(WAR_DIR + "structures.jsonl", WarRows.STRUCTURE_FIELDS,
+            problems)
+    if rl == null or not rl.is_loaded() or tr.size() < 6 or st.is_empty():
+        print("basin conveyances: SKIPPED -- the layer or the war's rows are not present")
+        return
+    var ext := BasinView.extents(rl)
+    var pairs := 0
+    var drawn := 0
+    var degenerate := 0
+    for entry in st:
+        var r: Dictionary = entry
+        var e = r.get("edge", null)
+        if typeof(e) != TYPE_ARRAY or (e as Array).size() != 2:
+            continue
+        pairs += 1
+        var seg := BasinView.edge_segment(str((e as Array)[0]), str((e as Array)[1]), ext, tr)
+        if seg.is_empty():
+            continue
+        drawn += 1
+        if absf(seg[0] - seg[2]) < 1e-9 and absf(seg[1] - seg[3]) < 1e-9:
+            degenerate += 1
+    check(pairs == 1583,
+            "%d structure rows carry a node pair, not the 1,583 measured" % pairs)
+    check(drawn == pairs,
+            "%d of %d node pairs could not be drawn, so a conveyance exists whose ends this "
+                    % [pairs - drawn, pairs] + "client cannot place")
+    # ⚠ A conveyance BETWEEN two nodes must have two ends. A self-edge would
+    # draw as a point and read as "nothing here", which is the quiet failure.
+    check(degenerate == 0,
+            "%d conveyance(s) have both ends at the same centroid, so they draw as a point "
+                    % degenerate + "and say nothing was laid")
+    print("basin conveyances: %d node pairs, all drawable, 0 degenerate" % pairs)
+
+
+func test_the_basin_label_is_read_once_and_typed_nowhere_else() -> void:
+    """RULING (c)'s SENTENCE MUST HAVE ONE SOURCE.
+
+    The one thing the owner must not be misled about on this view is that the
+    basin layer is the SAME at both looks: `structures`, `installations` and
+    `materiel` carry no `calendar_year`, so two identical plans labelled forty
+    years apart would imply forty quiet years. The manager ruled the words.
+
+    ⚠ THIS TEST DOES NOT TYPE THE SENTENCE EITHER. It asks `BasinView` for it
+    and then counts how many files under `src/dressing` carry it. A test with
+    its own copy would be the second source it exists to forbid -- the shape
+    that has cost this window four findings.
+    """
+    var sentence := BasinView.basin_layer_label()
+    check(sentence.length() > 20, "the basin label is empty or trivially short: %s" % sentence)
+    var dir := DirAccess.open("res://src/dressing/")
+    if dir == null:
+        print("the basin label: SKIPPED -- src/dressing is not readable")
+        return
+    var carriers := 0
+    for name in dir.get_files():
+        if not str(name).ends_with(".gd"):
+            continue
+        var text := FileAccess.get_file_as_string("res://src/dressing/" + str(name))
+        if text.contains(sentence):
+            carriers += 1
+    # ⚠ THE CONTROL: at least one file must carry it, or the search is broken and
+    # "exactly one" would be satisfied by a search that finds nothing at all.
+    check(carriers >= 1,
+            "no file under src/dressing carries the label, so this search is not working "
+                    + "and the count below means nothing")
+    check(carriers == 1,
+            "%d files carry the label's words. It has one source by design -- a copy is a "
+                    % carriers + "second source nothing compares, and what it would quietly "
+                    + "stop saying is that the basin layer does not change")
+    var plan := BasinNode.new()
+    check(plan.label() == sentence,
+            "the drawn view's label is not the arithmetic layer's: it has its own copy")
+    plan.free()
+    print("the basin label: one source, %d carrier under src/dressing, read by the view"
+            % carriers)
+
+
+func test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked() -> void:
+    """FOUR CONTRACT STATES, FOUR COLOURS, AND AN UNKNOWN ONE THAT SHOWS.
+
+    The state names come from the CONTRACT's own severity order, so this test
+    types none of them: a colour table keyed by names typed here would drift
+    from the catalogue silently, and the naming trap is already live -- the ROW
+    is `burned` and its STATE is `ruined`.
+
+    ⚠ AND AN UNRECOGNISED STATE MUST BE VISIBLY DIFFERENT, not silently drawn
+    as the mildest one. A state this client does not know is a row it should not
+    be quietly reassuring about.
+    """
+    var c := CatalogueContract.load_from()
+    if c.types.is_empty():
+        print("basin state colours: SKIPPED -- the catalogue contract is not fetched")
+        return
+    var rows: Array = []
+    for name in c.types:
+        rows.append({"type": name,
+                "damage_states": (c.types[name] as Dictionary)["damage_states"]})
+    var order := WarFold.severity_order(rows)
+    check(order.size() == 4,
+            "the contract's severity order has %d states, not four" % order.size())
+    var plan := BasinNode.new()
+    var seen := {}
+    for state in order:
+        seen[plan.state_colour(state).to_html()] = true
+    check(seen.size() == order.size(),
+            "%d distinct colours for %d states: two states draw identically, so the look "
+                    % [seen.size(), order.size()] + "cannot tell them apart")
+    var unknown := plan.state_colour("zz_not_a_state")
+    for state in order:
+        check(plan.state_colour(state) != unknown,
+                "state `%s` draws exactly as an UNRECOGNISED state does, so a row this "
+                        % state + "client does not understand looks like one it does")
+    plan.free()
+    print("basin state colours: %d states from the contract, %d distinct, the unknown "
+            % [order.size(), seen.size()] + "state distinct from all of them")
+
+
+func test_the_basin_scene_actually_carries_its_scripts() -> void:
+    """A SCENE THAT LOADS CLEAN WITH NO SCRIPT ATTACHED DRAWS NOTHING.
+
+    ⚠⚠ THIS IS IN THE GATE BECAUSE A PROBE IS NOT THE GATE. While building the
+    view I declared `var transform: Array` on a `Node2D` -- a redefinition of
+    the engine's own `Transform2D` member -- and Godot refused the script. The
+    refusal was the GOOD case. My probe then printed "instantiated root: Node2D,
+    children: 3" and listed Camera, Plan and Legend, looking entirely healthy,
+    WHILE NEITHER SCRIPT WAS ATTACHED: a script that fails to compile simply
+    does not attach, and the scene loads and instantiates regardless.
+
+    ⚠ `get_class()` CANNOT SEE THE DIFFERENCE, which is why the probe was fooled
+    and why the control below exists. It returns the NATIVE class, so a `Node2D`
+    carrying `BasinNode` and a bare `Node2D` both answer "Node2D". Only `is`
+    separates them. A test written the obvious way -- comparing `get_class()` to
+    "Node2D" -- would pass on a scene with every script missing.
+
+    NOT ADDED TO THE TREE, deliberately: `BasinRoot` binds only when it is the
+    running scene, so instantiating alone pays no raster pass and reads no rows.
+    No window is opened and no process is started, which is what the suite's
+    constraints require.
+    """
+    var packed = load("res://scenes/basin.tscn")
+    check(packed is PackedScene,
+            "scenes/basin.tscn did not load as a PackedScene, so the owner's look has no "
+                    + "scene to open")
+    if not (packed is PackedScene):
+        return
+    var inst = (packed as PackedScene).instantiate()
+    check(inst is BasinRoot,
+            "the basin scene's root is not a BasinRoot: its script did not attach, and the "
+                    + "scene would load clean and wire nothing")
+    var plan = inst.get_node_or_null("Plan")
+    check(plan != null, "the basin scene has no `Plan` node to draw on")
+    check(plan != null and plan is BasinNode,
+            "the basin scene's `Plan` is not a BasinNode: its script did not attach, and "
+                    + "the view would load clean and draw NOTHING")
+    # ⚠ THE CONTROL, AND IT IS THE POINT OF THE ROW. A bare Node2D answers
+    # `get_class()` identically to the scripted one, so the obvious assertion
+    # cannot fail on a script-less scene; `is` is what discriminates.
+    var bare := Node2D.new()
+    check(plan != null and bare.get_class() == plan.get_class(),
+            "a bare Node2D and the scripted Plan report different get_class() values, so "
+                    + "this control does not demonstrate that get_class() is blind to a "
+                    + "missing script, and the assertions above look stronger than they are")
+    check(not (bare is BasinNode),
+            "a bare Node2D satisfies `is BasinNode`, so `is` does not discriminate either "
+                    + "and nothing here can tell an attached script from a missing one")
+    bare.free()
+    # AND IT BOUND NOTHING, so no raster pass was paid for a test.
+    check(plan == null or (plan as BasinNode).extents.is_empty(),
+            "the plan has extents without being the running scene, so instantiating it "
+                    + "walked the raster and this test costs what the view costs")
+    inst.free()
+    print("the basin scene: root is BasinRoot, Plan is BasinNode, and get_class() alone "
+            + "cannot tell either from a bare Node2D")

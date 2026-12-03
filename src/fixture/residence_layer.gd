@@ -80,3 +80,43 @@ func huc10_at(x: int, y: int) -> String:
     if k.is_empty():
         return ""
     return node_of_index.get(k[0], "")
+
+
+## The pixel's node index, WITHOUT the band filter. `0` means outside the basin.
+##
+## ⚠⚠ WHY THIS EXISTS BESIDE `key_at`, WHICH LOOKS LIKE IT ALREADY DOES THIS.
+## `key_at` returns empty when a pixel's BAND is 0, and that is right for what it
+## is for: a pixel with no band carries no residence KEY. But the band has
+## nothing to do with WHERE A NODE IS, and a caller that wants a node's extent or
+## its centre must not lose pixels to a filter about something else.
+##
+## MEASURED ON THE COMMITTED RASTER, before this was written: 717,968 pixels
+## carry a node and **325 of them have band 0**, spread over **193 nodes**. Not
+## one node loses every pixel — so a centroid built through `key_at` would be
+## wrong for 193 nodes by up to **152.5 m** and NOTHING WOULD HAVE FAILED. No
+## node vanishes, no count falls, no test reddens; the anchors would simply sit
+## beside the places they name, for a reason unrelated to geography. That is why
+## this is a separate reader and not a flag on the old one.
+##
+## ⚠ THIS IS DECODING AND NOT RESOLVING — the manager's split, which keeps
+## decision 891's description of this class exact. It reads the raster's node
+## channel and answers about one pixel. Aggregating pixels into a centroid or a
+## bounding box is a different job and lives OUTSIDE this class, in its consumer,
+## so that one raster still has one decoder.
+func node_index_at(x: int, y: int) -> int:
+    if x < 0 or y < 0 or x >= width or y >= height:
+        return 0
+    return _node[y * width + x]
+
+
+## The node id at a pixel, band-independent; "" outside the basin or unnamed.
+##
+## The counterpart to `huc10_at`, and deliberately NOT a change to it: that one
+## answers "what residence key is here", this one answers "which node is this
+## pixel in". Two questions, two readers, and the 325 band-0 pixels are the
+## measured difference between them.
+func node_id_at(x: int, y: int) -> String:
+    var n := node_index_at(x, y)
+    if n == 0:
+        return ""
+    return node_of_index.get(n, "")
