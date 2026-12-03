@@ -443,12 +443,19 @@ func _process(_delta: float) -> bool:
     if _frames < SCENE_FRAMES:
         return false
     test_the_main_scene_populated_itself()
-    # ⚠ WRAPPED IN `_run` WHILE ITS NEIGHBOUR ABOVE IS NOT, DELIBERATELY. Checks
-    # called outside `_run` land in the total and in NO pinned row, so
-    # `test_the_main_scene_populated_itself`'s checks are not pin-protected: a
-    # fall there is invisible to `check_counts.json`. 813's scene checks are
-    # therefore registered, so they can fall visibly. Widening that to the
-    # neighbour is not this item's change.
+    # ⚠⚠ CORRECTED. I committed the claim that checks called outside `_run` land
+    # in "NO pinned row" and are "not pin-protected", and that is FALSE.
+    # `_ledger()` adds a synthetic row `_outside_any_test` holding `_checks`
+    # minus everything attributed, so the remainder IS pinned and a fall inside
+    # it shows up as that row dropping. It reads 51 and did not move across §25
+    # backlog 829's flip. The row sum equalling the run's total is therefore true
+    # BY CONSTRUCTION, not by the coincidence I went looking for.
+    #
+    # WRAPPING THIS ROW IN `_run` IS STILL RIGHT, for a different reason than I
+    # gave: a named row localises a fall, where the remainder bucket can hide one
+    # test's loss behind another's gain. So the action was correct and my stated
+    # reason was wrong -- which is worth more than a tidy note, because the next
+    # person reading the old one would have "fixed" something that works.
     _run(test_the_citys_ground_in_the_running_scene_lands_on_the_terrain, "test_the_citys_ground_in_the_running_scene_lands_on_the_terrain")
     _finish()
     return true
