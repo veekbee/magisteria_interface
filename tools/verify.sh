@@ -362,6 +362,21 @@ python3 tools/recut_forbidden.py --require-bytes || fail=1
 # its build logs.
 python3 tools/recut_forbidden.py --scan || fail=1
 
+# AND THE SAME RULE OVER THE UNPUSHED COMMIT MESSAGES, which the scan above
+# cannot see.
+#
+# ⚠⚠ NOT HYPOTHETICAL, AND IT IS WHY THIS LINE EXISTS. On 2026-12-02 the scan
+# above correctly refused this gate for two forbidden type names in a comment --
+# while the SAME NAMES already sat in an earlier unpushed commit MESSAGE. A
+# message is not a file, `git ls-files` cannot enumerate one, and so every gate
+# passed on it. They would have become public on the next push, permanently: a
+# pushed message is repaired only by a public force-push.
+#
+# THE RANGE IS `origin/main..HEAD` because that is the part still repairable, and
+# a base that does not resolve REFUSES rather than skipping -- otherwise it would
+# print "nothing forbidden" and mean "nothing looked".
+python3 tools/recut_forbidden.py --scan-messages || fail=1
+
 # NO ABSOLUTE HOME PATH IN A COMMITTED FILE (the owner's ruling, 2026-11-27).
 #
 # ⚠ THE GUARD NAMES NO USERNAME. A guard written against one person's path

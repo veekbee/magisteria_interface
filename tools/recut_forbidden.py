@@ -587,6 +587,27 @@ def segment_run_hit(s, forbidden):
     return None
 
 
+def hits_in(text, forbidden):
+    """Every forbidden name this text carries. ONE IMPLEMENTATION, THREE CALLERS.
+
+    The file scan, the commit-message scan and the selftest's planted control all
+    come through here. That is the point: a control that exercises a COPY of the
+    rule proves the copy works. When this lane planted a failure against a
+    parallel implementation before, the planted case passed and the real one was
+    never run.
+    """
+    hits = set()
+    for c in candidates_of(text):
+        if digest(c) in forbidden:
+            hits.add(c)
+            continue
+        if "_" in c or "." in c:
+            h = segment_run_hit(c, forbidden)
+            if h:
+                hits.add(h)
+    return hits
+
+
 def cmd_scan(args):
     """The enforcement half over EVERY COMMITTED TEXT FILE, which needs no artefact.
 
@@ -637,15 +658,7 @@ def cmd_scan(args):
                   "that is not %s-prefixed, so it is scanned like any other file."
                   % (rel, FIXTURE_PREFIX))
         scanned += 1
-        hits = set()
-        for c in candidates_of(text):
-            if digest(c) in forbidden:
-                hits.add(c)
-                continue
-            if "_" in c or "." in c:
-                h = segment_run_hit(c, forbidden)
-                if h:
-                    hits.add(h)
+        hits = hits_in(text, forbidden)
         if hits:
             findings[rel] = sorted(hits)
     print("scanned %d text files -- committed and about to be (%d binary skipped, %d exempt "
@@ -668,6 +681,63 @@ def cmd_scan(args):
     return 1
 
 
+def cmd_scan_messages(args):
+    """THE HALF THIS GUARD DID NOT HAVE: forbidden names in COMMIT MESSAGES.
+
+    ⚠⚠ WHY IT EXISTS, AND IT IS NOT HYPOTHETICAL. On 2026-12-02 this tool
+    correctly refused a gate for two forbidden type names in a comment -- and the
+    SAME NAMES were already sitting in an earlier unpushed commit MESSAGE, where
+    nothing could see them. `tracked_files()` enumerates files; a message is not
+    a file. So every gate passed on the message and the names would have become
+    public the moment the branch was pushed, permanently and unfixably.
+
+    THE RANGE IS THE UNPUSHED ONE, because that is the only part still
+    repairable: once a message is pushed, a rewrite is a public force-push. A
+    base that does not resolve is a REFUSAL and not a skip -- a scan that cannot
+    find its range would otherwise report "nothing forbidden" and mean "nothing
+    looked", which is the shape this repository keeps meeting.
+    """
+    import subprocess
+    committed = load_committed()
+    if committed is None:
+        print("-- no %s; cut it with --recut first" % OUT)
+        return 1
+    forbidden = set(committed["derived"]) | set(committed["explicit"])
+    base = args.base
+    probe = subprocess.run(["git", "rev-parse", "--verify", "--quiet", base],
+                           cwd=ROOT, capture_output=True, text=True)
+    if probe.returncode != 0:
+        print("-- REFUSED: %s does not resolve, so the unpushed range is unknown and this "
+              "scan would pass by looking at nothing. Pass --base <rev>." % base)
+        return 1
+    log = subprocess.run(["git", "log", "%s..HEAD" % base, "--format=%H%x1f%B%x1e"],
+                         cwd=ROOT, capture_output=True, text=True, check=True)
+    records = [r for r in log.stdout.split("\x1e") if r.strip()]
+    findings = {}
+    for rec in records:
+        sha, _, body = rec.lstrip("\n").partition("\x1f")
+        hits = hits_in(body, forbidden)
+        if hits:
+            findings[sha[:12]] = sorted(hits)
+    print("scanned %d commit message(s) in %s..HEAD against %d forbidden digests"
+          % (len(records), base, len(forbidden)))
+    if not findings:
+        print("ok -- no unpushed commit message names a forbidden string")
+        return 0
+    print("-- %d commit message(s) name a forbidden string (decision 973, §25 backlog 741):"
+          % len(findings))
+    for sha in sorted(findings):
+        if args.names:
+            print("     %s: %s" % (sha, ", ".join(findings[sha])))
+        else:
+            print("     %s: %d name(s)" % (sha, len(findings[sha])))
+    if not args.names:
+        print("   Run with --names locally to see which. The default prints counts because")
+        print("   this tool is gated and a public repository's build logs are public.")
+    print("   Repairing a message is a HISTORY REWRITE and is the owner's word.")
+    return 1
+
+
 def cmd_selftest(_args):
     """Controls on the two things a quiet failure here would look like.
 
@@ -676,6 +746,21 @@ def cmd_selftest(_args):
     produce a full, plausible, useless list.
     """
     bad = []
+    # ---- THE PLANTED CONTROL FOR BOTH SCANS, THROUGH `hits_in` ----
+    # ⚠ A SCAN THAT FINDS NOTHING AND A SCAN THAT CANNOT FIND ANYTHING PRINT THE
+    # SAME LINE. So a forbidden digest is planted and the SHARED hit-finder --
+    # the one `--scan` and `--scan-messages` both call -- must report it inside a
+    # commit-message-shaped text, and must NOT report an innocent one.
+    planted = planted_name()
+    forbidden_probe = {digest(planted)}
+    msg_shape = ("\u00a725 813: a commit subject\n\nA body that mentions %s in prose,\n"
+                 "the way a message explaining a renumbering would.\n" % planted)
+    if planted not in hits_in(msg_shape, forbidden_probe):
+        bad.append("the planted name was NOT found in a commit-message-shaped text, so "
+                   "--scan-messages could pass by being unable to see anything")
+    if hits_in("a subject with no simulation name in it at all\n", forbidden_probe):
+        bad.append("an innocent message reported a hit, so the message scan would refuse "
+                   "every commit and mean nothing by refusing")
     # SYNTHETIC SHAPES, NOT REAL NAMES. The rule is purely structural -- a length,
     # an underscore, a segment count -- so a made-up compound exercises it exactly
     # as well as a real one, and writing real ones here would republish in this
@@ -755,6 +840,10 @@ def main(argv):
                     help="a real session directory to read beside the committed fixture")
     ap.add_argument("--require-bytes", action="store_true",
                     help="the artefact's absence is a failure, not a skip (the gate passes this)")
+    ap.add_argument("--scan-messages", action="store_true",
+                    help="scan the UNPUSHED commit messages, which --scan cannot see")
+    ap.add_argument("--base", default="origin/main", metavar="REV",
+                    help="the published base for --scan-messages (default origin/main)")
     ap.add_argument("--scan", action="store_true",
                     help="enforcement: every committed text file against the committed digests")
     ap.add_argument("--names", action="store_true",
@@ -763,6 +852,8 @@ def main(argv):
     args = ap.parse_args(argv)
     if args.selftest:
         return cmd_selftest(args)
+    if args.scan_messages:
+        return cmd_scan_messages(args)
     if args.scan:
         return cmd_scan(args)
     if args.add_explicit:
