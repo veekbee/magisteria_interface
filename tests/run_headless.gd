@@ -30113,7 +30113,16 @@ func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:
                         % [y, last] + "firing on every year, which is a different defect "
                         + "wearing this fix's clothes")
     # AND THE HAZARD ITSELF: a post-war year refuses, with words.
-    var refusal := WarRows.post_war_refusal("x", last + 1, last, false)
+    #
+    # ⚠ BUILT WITH THE LOADER'S OWN SUBJECT, `CityNode.CITY`, AND NOT A STAND-IN.
+    # Gate 48 failed here because this line used "x" while the loader passes the
+    # dressing's name, so the two texts differed by exactly the subject and the
+    # "same words" check below was comparing two things that could never match.
+    # The CODE was right; this test's premise about its own comparison was not.
+    # The emptiness checks above keep their stand-in deliberately -- there the
+    # subject is irrelevant and a stand-in says so -- but a check that two texts
+    # are IDENTICAL has to build them the same way.
+    var refusal := WarRows.post_war_refusal(CityNode.CITY, last + 1, last, false)
     check(refusal != "",
             "year %d is NOT refused though the rows end at %d, so the prefix would answer "
                     % [last + 1, last] + "it with the last pre-war state and look like an answer")
