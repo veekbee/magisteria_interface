@@ -21,7 +21,9 @@
     "readout_second_city": true,
     "reference": true,
     "second_city_dressing": true,
-    "tiles": true
+    "tiles": true,
+    "war_rows": true,
+    "aftermath_rows": true
   },
   "counts": {
     "_outside_any_test": 51,
@@ -215,8 +217,8 @@
     "test_the_flow_mapping_distinguishes_zero_from_below_scale": 9,
     "test_the_fold_memo_folds_a_year_once_and_bounds_what_it_keeps": 11,
     "test_the_fold_memo_is_keyed_on_the_rows_identity_and_not_the_year_alone": 7,
-    "test_the_forbidden_set_re_derives_from_the_artefacts_it_claims": 26,
-    "test_the_four_unexercised_massing_fields_are_constant_in_the_oracle": 5,
+    "test_the_forbidden_set_re_derives_from_the_artefacts_it_claims": 28,
+    "test_the_four_unexercised_massing_fields_are_constant_in_the_oracle": 6,
     "test_the_frame_probe_can_tell_a_lit_surface_from_a_flat_one": 7,
     "test_the_frame_probe_measures_what_a_look_would_report": 14,
     "test_the_frame_run_does_not_report_a_budget_the_timer_cannot_adjudicate": 23,
@@ -340,6 +342,12 @@
     "test_walk_mode_is_refused_while_the_ground_is_a_plane": 8,
     "test_walk_mode_is_shut_for_986s_reasons_and_itemises_which": 15,
     "test_walking_the_boundary_switches_the_rung_once_and_never_both": 6,
-    "test_wire_rung_outside_its_domain_is_skipped": 2
+    "test_wire_rung_outside_its_domain_is_skipped": 2,
+    "test_the_war_document_crosses_as_five_fields_and_refuses_a_sixth": 30,
+    "test_the_war_row_projections_carry_no_run_internal": 7,
+    "test_the_severity_order_is_derived_from_the_contract_and_not_typed": 9,
+    "test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against": 3,
+    "test_the_retirement_bound_is_exercised_by_a_real_contract_at_last": 17,
+    "test_the_four_fields_are_verified_against_the_war_and_aftermath_rows": 18
   }
 }

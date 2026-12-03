@@ -77,7 +77,25 @@ PINS = ("contract/PIN", "assets/fixture/PIN", "assets/terrain/PIN",
         "assets/dressing_readout/da6-compact/PIN",
         "assets/dressing_dem/city/PIN",
         "assets/dressing_dem/ga-1504000507/PIN",
+        "assets/war/91e847f256c9cfb7/PIN",
+        "assets/aftermath/91e847f256c9cfb7/PIN",
         "assets/dressing_pins/PIN")
+#: ⚠ THE WAR'S AND THE AFTERMATH'S PINS ARE THE EIGHTH EDIT A NEW FETCHED
+#: DIRECTORY NEEDS, AND `unlisted_pins()` IS WHAT SAID SO. `tools/verify.sh`'s
+#: own comment records GA-4 item 3e's finding as "THREE edits, not one"; this
+#: window counted seven -- the .gitignore rule, verify.sh's allow pattern, its
+#: `ls-files` list, BOTH of its control lists, its `--require` call, and the pin
+#: itself -- and STILL missed this list. The fetch refused both pins by name on
+#: the first attempt, which is the whole reason that guard exists: a pin the
+#: transport does not name fetches nothing and no other step would have said so.
+#: The count is recorded here because the next author will also believe their
+#: list is complete.
+#:
+#: KEYED BY CHAIN AND NOT BY DRESSING, unlike every entry above: the war is run
+#: over a ground chain, and its four basin-wide files belong to no dressing. The
+#: two directories are separate because the two generators are, and because both
+#: emit `tiles.<dressing_id>.jsonl` -- so one directory could hold only one of
+#: each pair unless staging renamed a file it was also pinning.
 #: `assets/dressing/PIN` IS THE CATALOGUE CONTRACT'S, one level above the
 #: per-dressing directories because one contract serves every dressing (§25
 #: backlog 765, decision 2177).

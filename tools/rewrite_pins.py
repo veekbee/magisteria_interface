@@ -183,7 +183,7 @@ def selftest() -> int:
     import tempfile
     a, b = -1689313.6678021685, 1328912.2044408391
     want_a, want_b = "3a15f5aae1c639c1", "1e3c563410473441"
-    rows = ('{"pins":[{"pin_id":"s1","kind":"feature","type":"rail_yard",'
+    rows = ('{"pins":[{"pin_id":"s1","kind":"feature","type":"zz_feature_type",'
             '"from":1877,"to":1900,"authored_by":"owner","share":1.0,'
             '"polygon":[[-1689313.6678021685,1328912.2044408391]]}]}')
     fd, path = tempfile.mkstemp(suffix=".json")

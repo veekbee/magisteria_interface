@@ -285,3 +285,54 @@ assets/fixture/fixture_client.bin
 /assets/dressing_readout/da6-compact/**
 !/assets/dressing_readout/da6-compact/PIN
 !/assets/dressing_readout/da6-compact/.gdignore
+
+# ---- GA-6 and GA-7: the war's rows and the aftermath's ----
+
+# THE WAR'S ROWS, keyed by CHAIN and not by dressing, because that is how the
+# source holds them: four basin-wide files and one tile file per dressing, all
+# under `data/ground/<chain_id>/war/`. FETCHED AND NEVER COMMITTED, decision
+# 973's question again and NOT decision 948's size line -- the six files total
+# 1,139,166 bytes and the largest is 547,405, so the threshold is nowhere near
+# them. The precedent is `da6-compact` and both cities: 948 partitions how a
+# large artefact is hosted, 973 governs whether a public tree may carry a
+# simulation artefact's CONTENT, and the owner answered that "Fetched by PIN".
+#
+# ⚠ AND HERE THE USUAL REASON IS NOT THE STRONGEST ONE. `war.json` is 56,848
+# bytes of which the look reads FIVE FIELDS. The rest is the war's mechanism:
+# 1,079 per-node `contest` values, 30 named `values` parameters, `means`,
+# `hits`, `labels`, and two prose strings -- `cost` and `what` -- that cite
+# decision and backlog numbers DIRECTLY. A committed copy would import the
+# war's parameters and the register's prose in one step, which is the exact
+# thing decision 973 exists to stop. `src/dressing/war_rows.gd` reads it
+# through a five-field whitelist for the same reason, so neither the file nor
+# a paraphrase of it can arrive by accident.
+#
+# ⚠ AND THE ROWS THEMSELVES CARRY RUN INTERNALS. Every structure and
+# installation row has `p`, `u` and `contest` on it -- the draw's probability
+# and its uniform variate. Those are never read and never re-expressed; a
+# committed copy would publish them whether anything read them or not.
+#
+# SAME LEVEL RULE as every block above: the pattern ends at the directory that
+# HOLDS the files, because git cannot re-include a file whose parent directory
+# is excluded, and `/assets/war/**` would take this pin out with the bytes --
+# and a clone with no pin cannot fetch them or even say what is missing.
+/assets/war/91e847f256c9cfb7/**
+!/assets/war/91e847f256c9cfb7/PIN
+!/assets/war/91e847f256c9cfb7/.gdignore
+
+# THE AFTERMATH'S ROWS, on the same footing and in a SEPARATE directory with a
+# SEPARATE pin, deliberately: the two are different generators with different
+# lifecycles (`tools/war_dressing.py` and `tools/aftermath_dressing.py`), the
+# aftermath can be rebuilt without the war moving, and the held log's order
+# puts the war's rows before the aftermath's -- an order this tree should not be
+# able to lose by storing them together.
+#
+# ⚠ AND THE SOURCE BASENAMES COLLIDE, WHICH IS THE OTHER HALF OF THE REASON.
+# Both generators emit `tiles.<dressing_id>.jsonl`, so one directory could hold
+# only one of each pair unless something renamed them on the way in. Renaming a
+# file while pinning its digest is a change to the artefact being pinned, and
+# the staging step must not be the place a name is decided. Two directories
+# cost two pins; a rename costs the ability to say the bytes are the source's.
+/assets/aftermath/91e847f256c9cfb7/**
+!/assets/aftermath/91e847f256c9cfb7/PIN
+!/assets/aftermath/91e847f256c9cfb7/.gdignore

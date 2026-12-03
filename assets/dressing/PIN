@@ -32,7 +32,7 @@
   },
   "fetched": {
     "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives, and a clone with none of it is a working clone -- the gate is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
-    "_why_fetched_is_NOT_decision_948": "AT 26,239 BYTES THIS IS FOUR HUNDRED TIMES UNDER 948's LINE, so the size argument reaches it even less than it reaches the dressing beside it. The reason is decision 2177 (c) on decision 973's question: a second copy in this tree would have no digest binding it to a dressing, and it is the copy the suite would pass against -- the control-that-cannot-fail defect in its purest form.",
+    "_why_fetched_is_NOT_decision_948": "THIS FILE IS HUNDREDS OF TIMES UNDER 948's 10,485,760-BYTE LINE -- see `total_bytes` beside this note, which is the only place the size is stated. The size argument reaches it even less than it reaches the dressing beside it. The reason is decision 2177 (c) on decision 973's question: a second copy in this tree would have no digest binding it to a dressing, and it is the copy the suite would pass against -- the control-that-cannot-fail defect in its purest form.\n\n⚠ THIS SENTENCE CARRIED ITS OWN BYTE COUNT AND THE COUNT WENT STALE. It read \"AT 26,239 BYTES\" while the digest beside it, and `total_bytes`, named a 28903-byte file: the digest was re-pinned at the v3 bump and the prose next to it was not. The number is now stated ONCE, in the machine-readable field the fetch verifies, and the prose points at it. A figure restated in prose is a second source that nothing compares, which is this repo's oldest lesson in a new place.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
     "host_base": "${MAGISTERIA_ARTEFACT_HOST}/catalogue-contract-v3/",
     "total_bytes": 28903,
@@ -41,5 +41,6 @@
         "bytes": 28903
       }
     }
-  }
+  },
+  "_what_this_pin_claims_about_the_CONTRACT_IT_CARRIES": "THE PINNED DIGEST IS THE WHOLE CLAIM: `files.catalogue_contract.json` = 94892982e470485487522988077b54f00811b0ff393967c38d3020612c52ae5a, and that is the v3 contract -- the one carrying the war's five installation types and `damage_states` on all 52. ⚠ AND IT IS THE RIGHT CONTRACT FOR THE WAR'S ROWS, WHICH IS A SEPARATE CLAIM AND A CHECKABLE ONE: this file's own `catalogue` field equals `war.json`'s `inputs.catalogue`, so the contract this client reads was emitted from the catalogue the war was run against. Two artefacts, two independent fields, one equality -- and the gate asserts it rather than this pin asserting it."
 }

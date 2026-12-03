@@ -105,6 +105,27 @@ var types: Dictionary = {}
 ## rather than here -- the year filter and the seat need none of it.
 var row_to_state: Dictionary = {}
 
+## The SECOND of decision 2168's two row-to-state maps: the aftermath's decay
+## STAGE to the state it puts a tile in — `{1: damaged, 2: ruined, 3: cleared}`.
+##
+## ⚠⚠ DECISION 2168 NAMES **TWO** MAPS AND THIS READER CARRIED ONE, for as long
+## as there was nothing to read with it. The v3 contract has carried
+## `decay_to_state` since the war's types landed, and no caller could reach it:
+## `MassingFold.condition_for` returns `decay` as an integer STAGE, and the
+## stage is meaningless without this map. So the aftermath's half of the
+## crossing was a field in a file this client parsed and discarded. Found while
+## wiring §25 backlog 826's fold, not by any check — nothing was red, because a
+## map nobody reads cannot disagree with anything.
+##
+## ⚠ ITS KEYS ARE STRINGS, which is JSON's doing and not a choice: `{"1": ...}`.
+## A caller holding an integer stage must `str()` it, and `WarFold.state_at`
+## does. An integer lookup silently misses every stage and reads as "no decay",
+## which is the quiet direction.
+##
+## Empty when the contract omits it — a refusal at the point of use, as
+## `row_to_state`'s is.
+var decay_to_state: Dictionary = {}
+
 ## The stored `available_to` of a type that never retires. A year no dressing
 ## reaches, so `year <= NO_RETIREMENT` is true for every real pin without a
 ## branch, and a comparison that forgets the null case still gives the right
@@ -172,10 +193,14 @@ static func load_from(path: String = PATH) -> CatalogueContract:
         if typeof(variants) != TYPE_ARRAY:
             c.problem = "type %s carries an `era_variants` that is not an array." % name
             return c
-        # ⚠ `available_to` IS NULLABLE AND IS **NULL ON EVERY ROW TODAY**
-        # (decision 2177 (b)). So absent and null are the ordinary case and must
-        # not be refusals; a value of the wrong TYPE is a refusal, because a
-        # string year would compare as garbage rather than fail.
+        # ⚠ `available_to` IS NULLABLE, AND IT IS NO LONGER NULL ON EVERY ROW.
+        # Decision 2177 (b) said it was, and that was TRUE ON ITS DATE and stays
+        # (manager, at the 826/831 ruling). The v3 contract carries 2040 on FIVE
+        # rows -- the war's installation types, placeable only in the war year --
+        # so absent and null are still the ordinary case and still must not be
+        # refusals, while a value of the wrong TYPE is a refusal, because a
+        # string year would compare as garbage rather than fail. What changed is
+        # that the non-null branch below is now reached by a real file.
         var to_y = row.get("available_to", null)
         var to_i := NO_RETIREMENT
         if to_y != null:
@@ -231,6 +256,13 @@ static func load_from(path: String = PATH) -> CatalogueContract:
         c.problem = "catalogue_contract.json carries a `row_to_state` that is not an object."
         return c
     c.row_to_state = (r2s as Dictionary).duplicate()
+    # The aftermath's map, on exactly `row_to_state`'s footing: optional,
+    # type-checked, carried as it arrives and not interpreted here.
+    var d2s = doc.get("decay_to_state", {})
+    if typeof(d2s) != TYPE_DICTIONARY:
+        c.problem = "catalogue_contract.json carries a `decay_to_state` that is not an object."
+        return c
+    c.decay_to_state = (d2s as Dictionary).duplicate()
     if c.types.is_empty():
         c.problem = "catalogue_contract.json names no types at all."
         return c
@@ -328,7 +360,10 @@ func available_to(t: String) -> int:
     return int((types[t] as Dictionary)["available_to"])
 
 
-## Does this type retire at all? **False for every row in today's contract.**
+## Does this type retire at all? **True for FIVE rows of the v3 contract** --
+## the war's installation types, which retire in the year they arrive. This
+## sentence read "False for every row in today's contract" until the war's rows
+## landed, and the five are what the test on `offers()` now exercises.
 func retires(t: String) -> bool:
     return types.has(t) and available_to(t) != NO_RETIREMENT
 
@@ -348,10 +383,19 @@ func retires(t: String) -> bool:
 ## asked of an already-placed feature — nothing in the draw path consults it,
 ## and that is deliberate rather than an omission.
 ##
-## ⚠ AND THE UPPER BOUND IS A CONTROL NO REAL FILE CAN FAIL TODAY. 2177 (b)
-## states `available_to` is **null on every row today**, so every emitted
-## contract passes it vacuously and only a synthetic fixture exercises it. A
-## green suite here witnesses this arithmetic and NOTHING about any catalogue.
+## ⚠ AND THE UPPER BOUND IS NO LONGER A CONTROL NO REAL FILE CAN FAIL. That is
+## what this paragraph said, and it was true of every contract up to v2: 2177 (b)
+## stated `available_to` was null on every row, so every emitted contract passed
+## the bound vacuously, only a synthetic fixture exercised it, and a green suite
+## here witnessed this arithmetic and NOTHING about any catalogue. The v3
+## contract carries 2040 on five rows, so the bound is live and a real file is
+## compared against it.
+##
+## ⚠⚠ AND THE DAY A VACUOUS CONTROL BECOMES LIVE IS NOT ANNOUNCED. Nothing
+## failed when the five rows arrived; the comment simply went false and the suite
+## stayed green either way. The only reason this was caught is that the landing
+## re-read what the tree declared unverified. A bound no real file can fail is a
+## bound no real file can fail UNTIL ONE CAN.
 ## A type the contract does not name is NOT offerable by year — the caller
 ## handles it, see `refusal_for`.
 func offers(t: String, year: int) -> bool:

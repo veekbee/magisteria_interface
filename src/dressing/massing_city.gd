@@ -237,8 +237,11 @@ static func box_on_street(box: Array, streets: Array) -> bool:
 ## ⚠⚠ AND THE BOUNDARY DECIDES A WHOLE CLASS OF FEATURES, NOT AN EDGE CASE —
 ## WHICH IS WHY THE SET IS RE-MEASURED WHENEVER THE DENOMINATOR MOVES.
 ## Against the CATALOGUE PLAN, which this test used until decision 2227:
-## `tank_farm` seated at exactly 500 per mille (catalogue 400 x 400, seated
-## 200 x 400) and `sewage_works` at exactly 500 (300 x 200, seated 100 x 300).
+## TWO FEATURES seated at exactly 500 per mille -- one 400 x 400 in the
+## catalogue, seated 200 x 400; the other 300 x 200, seated 100 x 300.
+## (Their catalogue TYPES were named here until the leak guard could see them:
+## simulation names in a public comment, decision 973. The measurement is the
+## content and loses nothing without them.)
 ## Both are ONE AXIS HALVED, so ANY feature cut on its centre line landed
 ## exactly on the threshold. Read as `<=` the count would have been 2 at 1940
 ## and 4 at 1990 and 2039, and condition 3 would shut the owner's walk gate on a
@@ -619,8 +622,11 @@ static func surface_tiles(year: int, rows: Array, feature_rows: Array,
     for k in folded:
         if (folded[k] as Dictionary).get("class") != null:
             out[str(k)] = true
-    # (ii) ANY ROUTE, of any class -- including a `grid_line`, which is overhead
-    # and cuts nothing in the slice but is still a tile the fold built on.
+    # (ii) ANY ROUTE, of any class -- including an `overhead` one, which cuts
+    # nothing in the slice but is still a tile the fold built on. The CLASS is
+    # what this branches on and what the public vocabulary names; the catalogue
+    # TYPE that happens to be overhead is the simulation's to name, not this
+    # tree's (decision 973, §25 backlog 741), and naming it here bought nothing.
     for r: Dictionary in MassingFold.routes_to(route_rows, year):
         for t in (r["tiles"] as Array):
             out[MassingFold.tile_key(t)] = true

@@ -616,7 +616,7 @@ static func seat_in_box(box: Array, plan_w: int, plan_l: int, bands: Array) -> A
     # every band edge inside it, and every candidate lies within the base.
     #
     # ⚠ THE GROUND CITY COULD NOT SHOW IT: every one of its features seats whole
-    # except `tank_farm` at exactly 500 per mille, so THE SLIDE ALWAYS SUCCEEDS
+    # except ONE at exactly 500 per mille, so THE SLIDE ALWAYS SUCCEEDS
     # AND THIS BRANCH NEVER RUNS THERE. It passed 58 of 58 for two items. The
     # clip is exercised by da6-compact alone, and the fix is verified at 143 of
     # 143 feature rectangles across all three cities.
@@ -802,9 +802,12 @@ static func era_at(year: int, era_starts: Dictionary, eras_ordered: Array) -> St
 ## same class set and must be taken separately; using the gravest class's width
 ## would narrow a rail crossing a road to the road's.
 ##
-## `overhead` CARRIES NO BAND AT ALL: a `grid_line` is drawn above the fabric and
+## `overhead` CARRIES NO BAND AT ALL: such a route is drawn above the fabric and
 ## cuts no lot, so a tile whose only route is overhead is bandless and its lots
-## are cut as if no route were there.
+## are cut as if no route were there. The CLASS is the whole of the rule; an
+## earlier reading of this paragraph named the catalogue type as an example,
+## which was a simulation name in a public comment (decision 973) and said
+## nothing the class does not.
 static func ground_of(route_classes: Array, ground_kind: Dictionary,
         widths: Dictionary) -> Dictionary:
     var rank := {"street": 3, "corridor": 2, "overhead": 1}

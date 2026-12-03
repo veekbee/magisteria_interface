@@ -60,9 +60,30 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 MANIFEST = "assets/dressing/da6-compact/manifest.json"
+# ⚠ THE SOURCE THIS GUARD WAS MISSING, AND IT IS THE ONE THAT ENUMERATES EXACTLY
+# WHAT MUST NOT LEAK. The catalogue contract names every type the client can
+# draw. Measured at the GA-6/GA-7 landing, before this line existed: of its 30
+# compound snake_case type names, THREE were forbidden and TWENTY-SEVEN were not
+# -- and the three only because they happened to appear in `da6-compact`'s
+# manifest as well. So the guard's reach over catalogue types was an accident of
+# which dressing had been staged, and a type absent from that one dressing could
+# be written into a public comment with nothing to catch it. One already had
+# been: `MassingCity` and `MassingFold` each carried a catalogue type in comment
+# prose as a decorative example, uncaught, in the tree as pushed.
+#
+# IT IS FETCHED AND NEVER COMMITTED, exactly like the manifest, so it carries the
+# same named skip and the same `--require-bytes` refusal: a clone without the
+# bytes cannot re-derive and must not be told it is broken, while a GATE that
+# fetched them and then skipped would compare nothing in the voice of a pass.
+CATALOGUE_CONTRACT = "assets/dressing/catalogue_contract.json"
 SESSION_FIXTURE = "tests/session_fixture"
 VOCABULARY = "contract/dressing_vocabulary.json"
 SCHEMA = "contract/schema.json"
+# The catalogue contract's PUBLIC, COMMITTED schema -- the allow side's third
+# source. Distinct from CATALOGUE_CONTRACT above, which is the fetched INSTANCE
+# and is a forbidden-side source: the schema says which field names this client
+# may write, the instance supplies the type values it may not.
+CONTRACT_SCHEMA = "contract/catalogue_contract_schema.json"
 OUT = "tests/forbidden_names.json"
 
 MIN_LEN = 6
@@ -198,6 +219,42 @@ def allow_set():
     walk_strings(schema, keys, vals)
     allow |= keys
     allow |= {v for v in vals if ROW_NAME.match(v)}
+    # ⚠ THE ALLOW SIDE HAS TO GROW WITH THE FORBIDDEN SIDE, which is the mirror
+    # image of the lesson tools/verify.sh records about its own allow-list: there,
+    # widening without widening the control makes a guard go quiet; here,
+    # widening the FORBIDDEN side without the allow side forbids names this
+    # client's own reader must write. Adding `catalogue_contract.json` as a
+    # derivation source pulled in its KEYS as well as its values -- and its keys
+    # are the format's field names. `src/dressing/catalogue_contract.gd` cannot
+    # implement the contract without naming them.
+    #
+    # KEYS ONLY, AND FROM THE COMMITTED PUBLIC SCHEMA. This is the same rationale
+    # the two sources above have: the vocabulary of a format this client
+    # implements, taken from a public committed file rather than from the fetched
+    # instance. Measured: the schema carries 36 keys and ZERO catalogue type
+    # names, so it allows the field names and lets no type through -- which is
+    # exactly the discrimination this needs, and it is asserted in --selftest
+    # rather than trusted.
+    with open(os.path.join(ROOT, CONTRACT_SCHEMA), encoding="utf-8") as fh:
+        cschema = json.load(fh)
+    ckeys, cvals = set(), set()
+    walk_strings(cschema, ckeys, cvals)
+    allow |= ckeys
+    # ⚠ AND THE NAMED EXCEPTIONS, WHICH EXISTED AS A FIELD AND AS NOTHING ELSE.
+    # `allowed_with_reason` has been in `tests/forbidden_names.json` and in the
+    # recut's carry-through since the file was created, always `{}`, and NOTHING
+    # HAS EVER READ IT. A declared exemption with no mechanism is the same defect
+    # as a stated limit with no mechanism, one column over, and it goes unnoticed
+    # for as long as the map stays empty. This is the line that makes it real.
+    #
+    # It is needed because the public schema does not describe four keys the real
+    # contract carries -- see that map's own reasons. Each entry costs a written
+    # reason, which is the price of the exception and the thing a reviewer reads.
+    committed = load_committed()
+    if committed:
+        for name, why in (committed.get("allowed_with_reason") or {}).items():
+            if not name.startswith("_") and why:
+                allow.add(name)
     return allow
 
 
@@ -217,6 +274,12 @@ def derive(session_dirs, quiet=False):
     else:
         per_source["manifest"] = None  # not fetched; see --check's named skip
 
+    con = os.path.join(ROOT, CATALOGUE_CONTRACT)
+    if os.path.exists(con):
+        per_source["catalogue_contract"] = names_of_json(con)
+    else:
+        per_source["catalogue_contract"] = None  # not fetched; same named skip
+
     fixture = set()
     for path in session_files(os.path.join(ROOT, SESSION_FIXTURE)):
         fixture |= names_of_json(path)
@@ -235,7 +298,7 @@ def derive(session_dirs, quiet=False):
             continue
         kept[source] = {n for n in names if forbidden_shape(n) and n not in allow}
     if not quiet:
-        for source in ("manifest", "session_fixture", "session_live"):
+        for source in ("manifest", "catalogue_contract", "session_fixture", "session_live"):
             names = per_source[source]
             if names is None:
                 print("  %-16s not present" % source)
@@ -279,10 +342,22 @@ def explained_by_allow(allow):
     return {digest(n): n for n in allow if forbidden_shape(n)}
 
 
+# The sources that arrive by fetch and can therefore be legitimately absent in a
+# clone. Named as a LIST so a third one cannot be added to `derive()` without the
+# skip and the refusal below reaching it -- the way `catalogue_contract` was
+# added to neither for the four months it did not exist.
+FETCHED_SOURCES = ("manifest", "catalogue_contract")
+
+
+def absent_fetched(kept):
+    """Which fetched sources did not derive. Empty means every one was present."""
+    return [s for s in FETCHED_SOURCES if kept.get(s) is None]
+
+
 def cmd_check(args):
     print("== deriving ==")
     kept, allow = derive(args.session)
-    if kept["manifest"] is None:
+    if absent_fetched(kept):
         # THE NAMED SKIP, AND THE FLAG THAT STOPS THE GATE TAKING IT. A clone
         # without the bytes cannot re-derive and must not be told it is broken;
         # a gate that fetched them and then skipped would go green having
@@ -292,12 +367,14 @@ def cmd_check(args):
         # once sat ABOVE the transport step in tools/verify.sh, where the bytes
         # were not yet present, and the skip was taken silently.
         if args.require_bytes:
-            print("-- REFUSED: --require-bytes was passed and the manifest is not fetched.")
-            print("   The gate fetches it first (tools/fetch_artefacts.py --require")
-            print("   assets/dressing/da6-compact/PIN); a run that skipped here would")
-            print("   compare nothing and say so in the voice of a pass.")
+            print("-- REFUSED: --require-bytes was passed and these fetched sources are")
+            print("   absent: %s" % ", ".join(absent_fetched(kept)))
+            print("   The gate fetches them first (tools/fetch_artefacts.py --require")
+            print("   assets/dressing/da6-compact/PIN and assets/dressing/PIN); a run that")
+            print("   skipped here would compare nothing and say so in the voice of a pass.")
             return 1
-        print("-- SKIPPED THE MANIFEST HALF: the artefact is not fetched. This is the named")
+        print("-- SKIPPED %d FETCHED SOURCE(S) -- %s -- not fetched. This is the named"
+              % (len(absent_fetched(kept)), ", ".join(absent_fetched(kept))))
         print("   skip a clone takes and the gate must not, which --require-bytes enforces.")
         print("   The enforcement half in tests/run_headless.gd needs no artefact and ran.")
         return 0
@@ -359,9 +436,10 @@ def cmd_check(args):
 def cmd_recut(args):
     print("== deriving ==")
     kept, allow = derive(args.session)
-    if kept["manifest"] is None:
-        print("-- REFUSED: the manifest is not fetched, so a re-cut would drop every name")
-        print("   derived from it. Fetch it first.")
+    if absent_fetched(kept):
+        print("-- REFUSED: these fetched sources are not present -- %s -- so a re-cut"
+              % ", ".join(absent_fetched(kept)))
+        print("   would drop every name derived from them. Fetch them first.")
         return 1
     live_names = set()
     for names in kept.values():
@@ -460,6 +538,7 @@ def _document(committed, kept, derived_digests, explicit_digests):
                                   "asked for by a person."),
         "sources": {
             "manifest": MANIFEST,
+            "catalogue_contract": CATALOGUE_CONTRACT,
             "session_fixture": SESSION_FIXTURE,
             "session_live": "passed with --session; absent in this tree by decision 2149 (1)",
             "allow_side": [VOCABULARY, SCHEMA],

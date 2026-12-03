@@ -434,6 +434,12 @@ func _initialize() -> void:
     _run(test_the_massing_instances_are_read_from_the_boxes_and_never_recomputed, "test_the_massing_instances_are_read_from_the_boxes_and_never_recomputed")
     _run(test_the_band_is_swapped_in_whole_and_the_view_says_it_is_pending, "test_the_band_is_swapped_in_whole_and_the_view_says_it_is_pending")
     _run(test_the_shared_selection_is_the_explorers_rule_and_not_a_second_copy, "test_the_shared_selection_is_the_explorers_rule_and_not_a_second_copy")
+    _run(test_the_war_document_crosses_as_five_fields_and_refuses_a_sixth, "test_the_war_document_crosses_as_five_fields_and_refuses_a_sixth")
+    _run(test_the_war_row_projections_carry_no_run_internal, "test_the_war_row_projections_carry_no_run_internal")
+    _run(test_the_severity_order_is_derived_from_the_contract_and_not_typed, "test_the_severity_order_is_derived_from_the_contract_and_not_typed")
+    _run(test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against, "test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against")
+    _run(test_the_retirement_bound_is_exercised_by_a_real_contract_at_last, "test_the_retirement_bound_is_exercised_by_a_real_contract_at_last")
+    _run(test_the_four_fields_are_verified_against_the_war_and_aftermath_rows, "test_the_four_fields_are_verified_against_the_war_and_aftermath_rows")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -625,6 +631,31 @@ func _artefacts_seen() -> Dictionary:
                 _pin_first_file_present("res://assets/dressing/ga-1504000507/"),
         "centres_second_city":
                 _pin_first_file_present("res://assets/dressing_renders/ga-1504000507/"),
+        # ---- GA-6 and GA-7's TWO, ADDED AT §25 BACKLOG 826/831 ----
+        #
+        # ⚠⚠ AND THE BLOCK ABOVE CALLED THIS A FOURTH PLACE A NEW FETCHED
+        # DIRECTORY MUST BE NAMED, having already been missed twice. The count is
+        # now NINE, and this window found the last two of them the hard way: the
+        # fetch refused both new pins because `fetch_artefacts.py`'s PINS tuple
+        # did not list them (the EIGHTH place), and these two rows are the NINTH.
+        #
+        # ⚠ THIS ROW IS THE MOST DANGEROUS ONE TO FORGET, which is why it gets
+        # the loudest note. `_fallen_checks` compares `_artefacts_seen()` against
+        # the pin's copy and REFUSES THE WHOLE COMPARISON when they differ -- so
+        # a pin written with two new rows while this function still returned the
+        # old twenty would not report a fall or a rise. It would print "NOT
+        # ENFORCED" and take the entire check-count guard, all 13,565 of it,
+        # silently dark. Every other omission in this file costs a wrong report;
+        # this one costs the report.
+        #
+        # ONE ROW PER PIN, as every row here is: the war and the aftermath are two
+        # generators with two pins, the aftermath can be rebuilt without the war
+        # moving, and "the war's rows are fetched but the aftermath's are not" has
+        # to be a state this dictionary can express -- in that state the fold can
+        # read a tile's damage and not its decay, which is a different look
+        # rather than a smaller one.
+        "war_rows": _pin_first_file_present("res://assets/war/91e847f256c9cfb7/"),
+        "aftermath_rows": _pin_first_file_present("res://assets/aftermath/91e847f256c9cfb7/"),
     }
 
 
@@ -955,6 +986,11 @@ const FORBIDDEN_DIGESTS := "res://tests/forbidden_names.json"
 const SESSION_FIXTURE_DIR := "res://tests/session_fixture"
 const VOCABULARY_PATH := "res://contract/dressing_vocabulary.json"
 const SCHEMA_PATH := "res://contract/schema.json"
+## The catalogue contract's PUBLIC, COMMITTED schema. The allow side's third
+## source, named here independently of `tools/recut_forbidden.py`'s own constant:
+## §25 backlog 741 clause (b) makes the two derivations deliberately separate, so
+## a shared constant would be the shared code the independence exists to avoid.
+const CONTRACT_SCHEMA_PATH := "res://contract/catalogue_contract_schema.json"
 const SCANNED_DIR := "res://src"
 
 ## THE RULE, and the same numbers `tools/recut_forbidden.py` applies. Two
@@ -1090,6 +1126,36 @@ static func _allow_set() -> Dictionary:
         for s in seen:
             if row_name.search(str(s)) != null:
                 allow[str(s)] = true
+    # ⚠ THE CATALOGUE CONTRACT'S PUBLIC SCHEMA, KEYS ONLY -- the third allow
+    # source, and it is here because the forbidden side gained the fetched
+    # contract as a derivation source. ADDING ONE WITHOUT THE OTHER FORBIDS
+    # NAMES THIS CLIENT'S OWN READER MUST WRITE: `available_from`,
+    # `damage_states`, `model_ref` and three more are KEYS of the contract, and
+    # `CatalogueContract` cannot implement the contract without naming them.
+    #
+    # THE SCHEMA AND NOT THE INSTANCE, and keys and not values: the schema is
+    # committed and public and names the format's FIELDS, where the fetched
+    # instance supplies the catalogue TYPES that must not cross. Measured at
+    # this landing: 36 keys, and ZERO catalogue type names, so it admits the
+    # fields and lets no type through.
+    var cschema = JSON.parse_string(FileAccess.get_file_as_string(CONTRACT_SCHEMA_PATH))
+    if cschema != null:
+        var ckeys := {}
+        _collect_keys(cschema, ckeys)
+        for k in ckeys:
+            allow[str(k)] = true
+    # ⚠ AND THE NAMED EXCEPTIONS, read from the committed digest file's own
+    # `allowed_with_reason`. Four keys the public schema does not describe though
+    # the real contract carries them. Each costs a written reason over there;
+    # this side only honours them, and honouring them is what keeps the two
+    # derivations agreeing about the allow side without sharing code.
+    var pinfile = JSON.parse_string(FileAccess.get_file_as_string(FORBIDDEN_DIGESTS))
+    if typeof(pinfile) == TYPE_DICTIONARY:
+        var reasons = (pinfile as Dictionary).get("allowed_with_reason", {})
+        if typeof(reasons) == TYPE_DICTIONARY:
+            for name in (reasons as Dictionary):
+                if not str(name).begins_with("_") and str((reasons as Dictionary)[name]) != "":
+                    allow[str(name)] = true
     return allow
 
 
@@ -1399,13 +1465,63 @@ func test_the_forbidden_set_re_derives_from_the_artefacts_it_claims() -> void:
     check(manifest_digests.size() > 0,
             "the manifest derived no forbidden names, which cannot be true of this artefact: "
                     + "the derivation or the rule is broken")
+
+    # ---- THE CATALOGUE CONTRACT, THE THIRD SOURCE, ADDED AT §25 BACKLOG 826 ----
+    #
+    # ⚠⚠ GATE 44 FAILED FOR THE WANT OF THIS AND WAS RIGHT TO. The forbidden set
+    # gained the fetched catalogue contract as a derivation source in
+    # `tools/recut_forbidden.py`, and this side was not taught about it -- so the
+    # 59 digests the contract contributes derived from NEITHER source here and
+    # the `extra` check below refused them as departed names. The refusal was
+    # correct: from this side a name that no source derives is indistinguishable
+    # from a name the artefact dropped.
+    #
+    # ⚠ AND THE DUPLICATION IS DELIBERATE, SO DO NOT COLLAPSE IT. §25 backlog
+    # 741's clause (b) is that a mismatch must not be fixable by pasting the
+    # tool's output, which is only true while the two derivations are written
+    # separately. Adding a source means writing it in BOTH places, by hand, and
+    # the cost of that is the whole guarantee. A shared list would make this
+    # check an echo of the tool rather than a second opinion about it.
+    #
+    # FETCHED, SO IT CAN SKIP IN A CLONE -- AND THE GATE MUST NOT. Same footing
+    # as the manifest above and for the same reason: a clone without the bytes
+    # cannot re-derive and must not be told it is broken, while a run that
+    # fetched them and then skipped would compare nothing in the voice of a pass.
+    var contract_path := CatalogueContract.PATH
+    if not FileAccess.file_exists(contract_path):
+        print("forbidden-set re-derivation: SKIPPED the contract half -- it is not fetched. "
+                + "The session and manifest halves above ran.")
+        return
+    var contract_digests := _derive_digests(_names_of_json(contract_path), allow)
+    check(contract_digests.size() > 0,
+            "the catalogue contract derived no forbidden names, which cannot be true of an "
+                    + "artefact naming 52 types: the derivation or the allow side is broken")
+    # ⚠ AND THE CONTRACT MUST CONTRIBUTE SOMETHING THE OTHER TWO DO NOT, or
+    # adding it proved nothing. Measured at this landing: of the contract's
+    # compound names, THREE were already derivable from the manifest and the rest
+    # were not -- which is exactly why the guard's reach over catalogue types had
+    # been an accident of which dressing happened to be staged.
+    var only_contract := 0
+    for d in contract_digests:
+        if not manifest_digests.has(str(d)) and not fixture_digests.has(str(d)):
+            only_contract += 1
+    check(only_contract > 0,
+            "every name the contract derives was already derivable from the manifest or the "
+                    + "fixture, so this third source adds nothing and the catalogue's types "
+                    + "are covered by coincidence rather than by design")
+
     var missing := 0
     for d in manifest_digests:
         if not committed.has(str(d)):
             missing += 1
+    for d in contract_digests:
+        if not committed.has(str(d)):
+            missing += 1
     var extra := 0
     for d in committed:
-        if not manifest_digests.has(str(d)) and not fixture_digests.has(str(d)):
+        if not manifest_digests.has(str(d)) \
+                and not fixture_digests.has(str(d)) \
+                and not contract_digests.has(str(d)):
             extra += 1
     # COUNTS AND NEVER DIGESTS. §25 backlog 741's clause (b): a mismatch must not
     # be fixable by pasting this check's own output, so there is nothing here to
@@ -2414,13 +2530,13 @@ func test_the_shading_follows_density_and_an_unknown_class_is_reported() -> void
 
     var unknown := {}
     var fold := {"1,0,0": {"class": "residential_low", "density_per_km2": 500.0},
-            "1,0,1": {"class": "chemical_plant", "density_per_km2": 0.0},
+            "1,0,1": {"class": "zz_not_a_class", "density_per_km2": 0.0},
             "1,0,2": {"class": null, "density_per_km2": 0.0}}
     var rows := DressingDraw.tile_rows(fold, pal, 1000.0, unknown)
     check(rows.size() == 2,
             "%d tiles drawn: a null class is ground the dressing touched and did not build "
             % rows.size() + "on, and is not drawn -- but it is not a defect either")
-    check(unknown.has("chemical_plant"),
+    check(unknown.has("zz_not_a_class"),
             "a class the palette does not name was not reported: %s" % str(unknown.keys()))
     check(not unknown.has("residential_low"),
             "a class the palette DOES name was reported unknown, so the report is noise")
@@ -17179,7 +17295,7 @@ func test_a_float64_coordinate_survives_the_emission_bit_for_bit() -> void:
 
     var good := "sha256:" + "f".repeat(64)
     var pf := PinFile.over(good, good)
-    check(pf.add_pin({"pin_id": "c1", "kind": "feature", "type": "rail_yard",
+    check(pf.add_pin({"pin_id": "c1", "kind": "feature", "type": "zz_feature_type",
             "from": 1877, "authored_by": "owner", "polygon": [[a, b]]}),
             "the coordinate witness pin was refused: %s" % pf.why_refused)
     var text := pf.to_json()
@@ -19490,10 +19606,29 @@ func test_the_four_unexercised_massing_fields_are_constant_in_the_oracle() -> vo
     `damage`, `damage_year`, `decay` and `occupied` take ONE value each across
     every oracle state -- null, null, 0, false -- so comparing a fold's values
     against them discriminates nothing: a fold that hard-coded those four would
-    pass identically to one that implemented the rules. That is a limitation of
-    the DRESSING and not of the fold: the city's 70,586 rows carry six event
-    types and no `cleared`, `renewed`, `sink_designated`, `decayed` or
-    `occupied` row anywhere, because the war and the aftermath are GA-6 and GA-7.
+    pass identically to one that implemented the rules.
+
+    ⚠⚠ THE REASON MOVED AND THIS PARAGRAPH SAID THE OLD ONE. It read: *that is
+    a limitation of the DRESSING and not of the fold: the city's 70,586 rows
+    carry six event types and no `cleared`, `renewed`, `sink_designated`,
+    `decayed` or `occupied` row anywhere, BECAUSE THE WAR AND THE AFTERMATH ARE
+    GA-6 AND GA-7.* They are built now, and their rows are fetched beside this
+    suite -- so that sentence is false while the constancy it explains is still
+    true. The real reason is the ORACLE: all three check files declare years
+    1890, 1940, 1990 and 2039, and `t_war` is 2040, so THE ORACLE'S LATEST YEAR
+    IS EXACTLY ONE BEFORE THE WAR. No fetch can make it discriminate these four.
+
+    ⚠ SO THE PREMISE IS NOW ASSERTED FROM THE FILES RATHER THAN EXPLAINED. Both
+    halves are read -- the oracle's own declared years and `war.json`'s `t_war`
+    -- and if an oracle is ever re-emitted at post-war years this goes red and
+    NAMES that as the reason. An explanation in a docstring is exactly what went
+    stale here, and twice before in this window.
+
+    ⚠ AND THIS TEST IS NOT THE ONLY INSTRUMENT ANY MORE. The four ARE verified,
+    against the real war and aftermath rows, by
+    `test_the_four_fields_are_verified_against_the_war_and_aftermath_rows`. They
+    are VERIFIED AGAINST THE ROWS and UNEXERCISED AGAINST THE ORACLE: two
+    different claims, both true, and neither is "retired".
 
     ⚠ WITHOUT THIS TEST, "those four are unverifiable here" IS A SENTENCE IN A
     HAND-BACK THAT COULD QUIETLY STOP BEING TRUE. With it, the day a dressing or
@@ -19521,6 +19656,24 @@ func test_the_four_unexercised_massing_fields_are_constant_in_the_oracle() -> vo
                         + "the oracle can now discriminate it, so move it from "
                         + "DERIVED_NOT_EXERCISED into DERIVED_AND_VERIFIED and compare it")
         widest = maxi(widest, values.size())
+    # ⚠ THE PREMISE, ASSERTED FROM BOTH FILES. This is what makes the constancy
+    # above a measured consequence rather than a claim: the oracle cannot show
+    # these four because it stops before the war. Read, never typed.
+    var latest := -1
+    for y in (check_doc.get("years", []) as Array):
+        latest = maxi(latest, int(y))
+    var w := WarRows.load_from(WAR_DOC)
+    if w.doc.is_empty():
+        print("massing constancy: the oracle's latest year is %d; t_war unread (the war's "
+                % latest + "rows are not fetched), so the premise is not asserted this run")
+    else:
+        check(latest > 0 and latest < w.t_war(),
+                ("the oracle's latest declared year is %d and t_war is %d. If the oracle now "
+                        + "REACHES the war, these four are no longer unexercisable here: that "
+                        + "is not a defect, it is the signal to compare them against the "
+                        + "oracle as well as against the rows.") % [latest, w.t_war()])
+        print("massing constancy: the oracle stops at %d and t_war is %d, so the four cannot "
+                % [latest, w.t_war()] + "vary here whatever is fetched")
     print("massing constancy: %d fields measured across %d oracle states; each took %s "
                     % [MassingFold.DERIVED_NOT_EXERCISED.size(), states.size(),
                             "one value" if widest == 1 else "up to %d values" % widest]
@@ -20527,7 +20680,7 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
     #
     # It passed 58 of 58 on the ground city at 3b and again at 3c and 3d, and it
     # was verifying a seat that is WRONG on da6-compact. The reason is structural:
-    # EVERY FEATURE ON THE GROUND CITY SEATS WHOLE except `tank_farm` at exactly
+    # EVERY FEATURE ON THE GROUND CITY SEATS WHOLE except ONE at exactly
     # 500 per mille, so the slide always succeeds and `seat_in_box`'s CLIP NEVER
     # RUNS THERE. da6 is the only city that clips, and the clip searched the wrong
     # region -- the box instead of the centred rectangle -- putting the refinery
@@ -21659,9 +21812,9 @@ func test_the_bulk_route_index_agrees_with_the_verified_per_tile_route_facts() -
 ## rectangle -- decision 2227; it was their catalogue plan until contract
 ## version 5, and the cases below are unchanged in arithmetic because they pass
 ## the same two numbers either way.
-## Measured against the PLAN, on the ground city: `tank_farm` seated at exactly
-## 500 per mille (catalogue 400 x 400, seated 200 x 400) and `sewage_works` at
-## exactly 500 (300 x 200, seated 100 x 300): ONE AXIS HALVED, which is what a
+## Measured against the PLAN, on the ground city: TWO FEATURES seated at exactly
+## 500 per mille -- one 400 x 400 in the catalogue, seated 200 x 400; the other
+## 300 x 200, seated 100 x 300: ONE AXIS HALVED, which is what a
 ## centred band does to a centred rectangle when the clip keeps one side. So ANY
 ## feature cut on its centre line landed exactly on the threshold, and read as
 ## `<=` the count
@@ -25658,7 +25811,7 @@ func test_the_readouts_per_feature_boxed_rectangle_and_fit_match_the_reference()
 ## moved the denominator -- and the strict comparison tested on both sides of it.
 ##
 ## ⚠⚠ THE SET IS MEASURED AND NOT INHERITED. Against the catalogue plan,
-## `tank_farm` and `sewage_works` sat at exactly 500 per mille and ANY feature
+## TWO FEATURES sat at exactly 500 per mille and ANY feature
 ## cut on its centre line landed there; read as `<=`, condition 3 would shut the
 ## owner's walk gate on a correct derivation (§25 backlog 792). Against `boxed_m`
 ## that arithmetic describes neither of them -- both read `plan_fit_pm` 500, so
@@ -29027,3 +29180,369 @@ func test_the_citys_ground_in_the_running_scene_lands_on_the_terrain() -> void:
                     + "passing says nothing")
     print("813: the drawn city lands within %.6f m over %d centres; the mirrored "
             % [worst_ok, n] + "control misses by %.3f m" % worst_flipped)
+
+
+# --------------------------------------------------------------------------
+# §25 backlogs 826 and 831: the war's and the aftermath's rows
+# --------------------------------------------------------------------------
+
+const WAR_DIR := "res://assets/war/91e847f256c9cfb7/"
+const AFT_DIR := "res://assets/aftermath/91e847f256c9cfb7/"
+const WAR_DOC := WAR_DIR + "war.json"
+
+
+func test_the_war_document_crosses_as_five_fields_and_refuses_a_sixth() -> void:
+    """DECISION 973's WHITELIST, CHECKED AS A MECHANISM AND NOT AS A COMMENT.
+
+    `war.json` is 56,848 bytes of which the look needs five fields. The rest is
+    the war's working: a per-node contest map, thirty named parameters, the
+    run's own counts, and two prose strings that cite decision and backlog
+    numbers directly. So BOTH halves of the whitelist are asserted here --
+    that the loaded object holds only the five, and that asking it for anything
+    else is REFUSED rather than merely absent.
+
+    ⚠ THE DIFFERENCE BETWEEN REFUSED AND ABSENT IS THE POINT. After the
+    projection, a sixth name could only come back null, and null reads like a
+    field the artefact did not carry. A test that only checked for null would
+    pass against a reader with no whitelist at all.
+    """
+    var w := WarRows.load_from(WAR_DOC)
+    if w.doc.is_empty():
+        print("the war document: SKIPPED -- the war's rows are not fetched")
+        return
+    check(w.problem == "", "the war document refused to load: %s" % w.problem)
+    check(w.doc.size() == WarRows.DOC_FIELDS.size(),
+            "the loaded war document holds %d fields, not the %d that cross -- the "
+                    % [w.doc.size(), WarRows.DOC_FIELDS.size()]
+                    + "projection let something through")
+    for name in WarRows.DOC_FIELDS:
+        check(w.doc.has(name), "the war document did not carry `%s`, one of the five" % name)
+    # ⚠ THE REFUSED NAMES ARE READ FROM THE ARTEFACT AND NEVER TYPED HERE.
+    # Typing even three of them would put three of war.json's mechanism field
+    # names into this public tree -- which is the leak caught an hour earlier in
+    # a vocabulary note that LISTED the names it was forbidding. A probe is in
+    # what it probes. So the document is re-read raw and every key outside the
+    # five is required to be refused: whatever the artefact carries, not three
+    # names this lane chose.
+    #
+    # It is also the stronger test. A new mechanism field upstream is covered
+    # automatically, where a typed triple would keep passing while saying
+    # nothing about it.
+    var raw_doc := _doc_at(WAR_DOC)
+    var outside: Array = []
+    for k in raw_doc:
+        if not WarRows.DOC_FIELDS.has(str(k)):
+            outside.append(str(k))
+    check(outside.size() > 0,
+            "war.json carries nothing outside the five, so the refusal below is vacuous")
+    for i in outside.size():
+        w.problem = ""
+        var got = w.field(str(outside[i]))
+        # ⚠ THE INDEX AND NOT THE NAME IN THE MESSAGE, deliberately. A failure
+        # here prints into a gate log, and a gate log is quoted into hand-back
+        # notes -- so a message naming the field would carry a mechanism name out
+        # of this run by the one route the committed-file guard does not watch.
+        check(got == null and w.problem != "",
+                ("field #%d of the %d outside the five was NOT refused: it came back as an "
+                        + "ordinary absent value, so the whitelist's second half is not "
+                        + "enforcing. Read war.json's key order to see which.")
+                        % [i, outside.size()])
+    # And the five ARE reachable, so the refusal is not simply refusing everything.
+    for allowed in WarRows.DOC_FIELDS:
+        w.problem = ""
+        var v = w.field(allowed)
+        check(v != null and w.problem == "",
+                "`field(\"%s\")` refused one of the five, so the whitelist refuses " % allowed
+                        + "everything and discriminates nothing")
+    # `t_war` read and never typed, and its definition checked from the file.
+    check(w.t_war() == int(w.doc["last_complete_year"]) + 1,
+            "t_war %d is not the year after last_complete_year %d, which decision 2168 "
+                    % [w.t_war(), int(w.doc["last_complete_year"])]
+                    + "defines it to be and this file carries both halves of")
+    var years := w.declared_years()
+    check(years.size() == 2, "the declared looks are %d years, not two" % years.size())
+    check(years[0] == w.t_war() + 1 and years[1] == w.t_war() + WarRows.HORIZON_YEARS,
+            "the declared looks %s are not t_war+1 and t_war+%d derived from the file"
+                    % [str(years), WarRows.HORIZON_YEARS])
+    print("the war document: five fields crossed, three mechanism names refused, "
+            + "t_war %d read, looks %s derived" % [w.t_war(), str(years)])
+
+
+func test_the_war_row_projections_carry_no_run_internal() -> void:
+    """`p`, `u` AND `contest` ARE ON EVERY STRUCTURE AND INSTALLATION ROW.
+
+    They are the draw's probability, the uniform variate it was compared
+    against, and the node's reach value: how the war decided, not what it
+    decided. The projection is what keeps them out; this is the check that
+    would notice the projection being edited to let them through.
+
+    ⚠ AND THE NON-EMPTY GUARD IS NOT A FORMALITY HERE. A projection over zero
+    rows carries no run internal either, so a path typo would pass this test
+    perfectly. The row counts are asserted first.
+    """
+    var problems: Array = []
+    var st := WarRows.rows_from(WAR_DIR + "structures.jsonl",
+            WarRows.STRUCTURE_FIELDS, problems)
+    if st.is_empty() and problems.is_empty():
+        print("the war row projections: SKIPPED -- the war's rows are not fetched")
+        return
+    var ins := WarRows.rows_from(WAR_DIR + "installations.jsonl",
+            WarRows.INSTALLATION_FIELDS, problems)
+    var mat := WarRows.rows_from(WAR_DIR + "materiel.jsonl",
+            WarRows.MATERIEL_FIELDS, problems)
+    check(problems.is_empty(), "a projection refused: %s" % ", ".join(PackedStringArray(problems)))
+    check(st.size() == 1827, "structures: %d rows, not the artefact's 1,827" % st.size())
+    check(ins.size() == 542, "installations: %d rows, not the artefact's 542" % ins.size())
+    check(mat.size() == 823, "materiel: %d rows, not the artefact's 823" % mat.size())
+    var leaks := 0
+    for group in [st, ins, mat]:
+        for entry in (group as Array):
+            if WarRows.run_internal_in(entry as Dictionary) != "":
+                leaks += 1
+    check(leaks == 0, "%d projected row(s) still carry a run internal" % leaks)
+    # THE CONTROL: the internals ARE in the source, so a projection that did
+    # nothing would have been caught. Read one raw line and require all three.
+    var raw := DressingFold.read_rows(WAR_DIR + "structures.jsonl")
+    check(raw.size() == st.size(),
+            "the raw read saw %d rows and the projection %d" % [raw.size(), st.size()])
+    var raw_internals := 0
+    for entry in raw:
+        if WarRows.run_internal_in(entry as Dictionary) != "":
+            raw_internals += 1
+    check(raw_internals == raw.size(),
+            "only %d of %d SOURCE rows carry a run internal, so this test's control is "
+                    % [raw_internals, raw.size()]
+                    + "weaker than it reads and a do-nothing projection could pass it")
+    print("the war row projections: %d rows projected, 0 internals through, "
+            % (st.size() + ins.size() + mat.size())
+            + "%d of %d source rows carry one" % [raw_internals, raw.size()])
+
+
+func test_the_severity_order_is_derived_from_the_contract_and_not_typed() -> void:
+    """"THE GRAVEST STATE WINS" PRESUPPOSES AN ORDER, AND THE CONTRACT HAS ONE.
+
+    Every type's `damage_states` list is written gravest-last, and the longest
+    list contains every shorter one AS A SUBSEQUENCE -- so the order is a
+    reading of the contract rather than a construal of this lane's. Nothing is
+    typed here, and a contract that stopped admitting a single order is refused
+    instead of being silently ranked by a list in this tree.
+
+    ⚠ THE SUBSEQUENCE CHECK IS WHAT A MEMBERSHIP CHECK WOULD MISS, and the
+    control below is a list that passes membership while inverting the order.
+    """
+    var c := CatalogueContract.load_from()
+    if c.types.is_empty():
+        print("the severity order: SKIPPED -- the catalogue contract is not fetched")
+        return
+    var rows: Array = []
+    for name in c.types:
+        rows.append({"type": name, "damage_states": (c.types[name] as Dictionary)["damage_states"]})
+    check(rows.size() == 52, "the contract names %d types, not 52" % rows.size())
+    var order := WarFold.severity_order(rows)
+    check(order.size() == 4, "the derived severity order has %d states, not four" % order.size())
+    check(order[0] == WarFold.UNTOUCHED,
+            "the order begins with `%s`, so an untouched tile is not the mildest state" % order[0])
+    var probs := WarFold.severity_problems(rows, order, c.row_to_state, c.decay_to_state)
+    check(probs.is_empty(),
+            "the contract admits no single severity order: %s" % ", ".join(probs))
+    # THE CONTROL, and it is the reason this test is not a formality: a list
+    # naming only admitted states, in the wrong ORDER, must be reported.
+    var inverted: Array = [{"type": "zz_control", "damage_states": [order[3], order[1]]}]
+    var cprobs := WarFold.severity_problems(inverted, order, c.row_to_state, c.decay_to_state)
+    check(not cprobs.is_empty(),
+            "a damage_states list in the WRONG ORDER was accepted, so this check tests "
+                    + "membership and not order, and (cleared, damaged) would rank inverted")
+    # And the aftermath's stages must climb that order, since its clock runs one way.
+    check(c.decay_to_state.size() == 3,
+            "decay_to_state names %d stages, not three" % c.decay_to_state.size())
+    # ⚠ `last` STARTS AT THE MILDEST STATE'S RANK AND NOT AT -1, and the
+    # difference is a real one the manager's question found. Starting at -1 makes
+    # the FIRST of these three checks assert only that stage 1 names a state the
+    # order knows -- a stage mapping to `intact` (rank 0) would have passed it.
+    # Starting at the mildest state's rank makes it the claim it reads as: stage
+    # 1 is GRAVER THAN UNTOUCHED. So these three are 1-graver-than-intact,
+    # 2-graver-than-1, 3-graver-than-2, which is what "the clock runs one way"
+    # means over three stages.
+    var last := WarFold.rank(order, WarFold.UNTOUCHED)
+    for stage in [1, 2, 3]:
+        var r := WarFold.rank(order, str(c.decay_to_state.get(str(stage), "")))
+        check(r > last, "decay stage %d does not land graver than the state before it" % stage)
+        last = r
+    print("the severity order: %s derived from 52 types, 0 problems, "
+            % str(order) + "the inverted control reported")
+
+
+func test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against() -> void:
+    """TWO ARTEFACTS, TWO INDEPENDENT FIELDS, ONE EQUALITY.
+
+    The contract names the catalogue it was emitted from; `war.json` names the
+    catalogue the war read. If those differ, every state this client draws is
+    read through a contract describing a different catalogue than the one the
+    rows were generated against -- and nothing else in the suite would notice,
+    because both files would be internally consistent.
+
+    Cheap, and it is the only check here that compares two fetched artefacts to
+    each other rather than either to this tree.
+    """
+    var w := WarRows.load_from(WAR_DOC)
+    var doc := _doc_at(CatalogueContract.PATH)
+    if w.doc.is_empty() or doc.is_empty():
+        print("the contract/war agreement: SKIPPED -- an artefact is not fetched")
+        return
+    var contract_says := str(doc.get("catalogue", ""))
+    # `inputs` is NOT one of the five fields that cross, so it is read from the
+    # document here rather than through WarRows -- deliberately, and this is the
+    # one place that is right: the equality is a check ON the artefact, not a
+    # value the look draws from.
+    var war_doc := _doc_at(WAR_DOC)
+    var war_says := str((war_doc.get("inputs", {}) as Dictionary).get("catalogue", ""))
+    check(contract_says != "", "the contract names no `catalogue` digest")
+    check(war_says != "", "war.json's `inputs` names no `catalogue` digest")
+    check(contract_says == war_says,
+            "the contract was emitted from catalogue %s and the war was run against %s, "
+                    % [contract_says.substr(0, 24), war_says.substr(0, 24)]
+                    + "so the states this client draws describe a different catalogue")
+    print("the contract/war agreement: both name catalogue %s" % contract_says.substr(0, 24))
+
+
+func test_the_retirement_bound_is_exercised_by_a_real_contract_at_last() -> void:
+    """THE UPPER BOUND WAS A CONTROL NO REAL FILE COULD FAIL, AND NOW ONE CAN.
+
+    `offers()`'s own note said so: decision 2177 (b) stated `available_to` was
+    null on every row, so every emitted contract passed the bound vacuously and
+    only a synthetic fixture exercised it. The v3 contract retires five types in
+    2040 -- the war's installations, placeable only in the war year -- so the
+    bound is live.
+
+    ⚠ AND 2177 (b) IS NOT CONTRADICTED: it was true on its date and stays. What
+    is tested here is that RETIREMENT GATES NEW PLACEMENT ONLY, which is why
+    nothing in the draw path consults `offers()` and why the installations the
+    war placed still stand at both declared looks.
+    """
+    var c := CatalogueContract.load_from()
+    var w := WarRows.load_from(WAR_DOC)
+    if c.types.is_empty() or w.doc.is_empty():
+        print("the retirement bound: SKIPPED -- an artefact is not fetched")
+        return
+    var t_war := w.t_war()
+    var retiring: Array = []
+    for name in c.types:
+        if c.retires(name):
+            retiring.append(name)
+    check(retiring.size() == 5,
+            "%d type(s) retire in this contract, not the five the war adds -- the bound's "
+                    % retiring.size() + "first real exerciser is not what this test reads")
+    for name in retiring:
+        check(c.available_to(name) == t_war,
+                "a retiring type retires in %d and not in t_war %d"
+                        % [c.available_to(name), t_war])
+        check(c.offers(name, t_war),
+                "a type retiring in t_war is not offerable IN t_war, so the bound is "
+                        + "exclusive where decision 2177 (b) makes it inclusive")
+        check(not c.offers(name, t_war + 1),
+                "a type retiring in t_war is still offerable the year after, so the upper "
+                        + "bound is not read at all")
+    # The other 47 must be unaffected, or the bound is firing on everything.
+    var still := 0
+    for name in c.types:
+        if not c.retires(name) and c.offers(name, t_war + 1):
+            still += 1
+    check(still == c.types.size() - retiring.size(),
+            "%d of %d non-retiring types are offerable after t_war; the bound is firing "
+                    % [still, c.types.size() - retiring.size()] + "where nothing retires")
+    print("the retirement bound: %d types retire at t_war %d and %d do not -- the first "
+            % [retiring.size(), t_war, still] + "real file to exercise it")
+
+
+func test_the_four_fields_are_verified_against_the_war_and_aftermath_rows() -> void:
+    """THE SECOND INSTRUMENT: the four fields the ORACLE cannot discriminate.
+
+    `damage`, `damage_year`, `decay` and `occupied` stay in
+    `MassingFold.DERIVED_NOT_EXERCISED` because no ORACLE comparison on them
+    verifies anything -- all three check files declare years 1890, 1940, 1990
+    and 2039, and t_war is 2040, so the oracle's latest year is exactly one
+    before the war. That is asserted in the constancy test, from the files.
+
+    THIS is where the four are discriminable: over the real war and aftermath
+    rows, folded in decision 2168's order. So the window ends with them
+    VERIFIED AGAINST THE ROWS and still UNEXERCISED AGAINST THE ORACLE, which
+    are two different claims and are both true.
+
+    ⚠ AND BOTH READINGS ARE COMPARED, NOT JUST THE RULED ONE. Last-writer-wins
+    is decision 2168's held-log order; gravest-wins is the other reading of
+    "the gravest state wins". They agree on every published tile. Keeping both
+    means the day they diverge is a FAILING CHECK rather than one reading
+    quietly repainting the other -- a measurement taken once is a fact about
+    one artefact.
+    """
+    var c := CatalogueContract.load_from()
+    var w := WarRows.load_from(WAR_DOC)
+    if c.types.is_empty() or w.doc.is_empty():
+        print("the four fields against the rows: SKIPPED -- an artefact is not fetched")
+        return
+    check(not c.decay_to_state.is_empty(),
+            "the contract's `decay_to_state` is empty, so a decay STAGE cannot be turned "
+                    + "into a state and the aftermath's half of the crossing is unread")
+    var rows: Array = []
+    for name in c.types:
+        rows.append({"type": name, "damage_states": (c.types[name] as Dictionary)["damage_states"]})
+    var order := WarFold.severity_order(rows)
+    var t_war := w.t_war()
+    # The two cities, with the counts the manager and this lane measured
+    # independently from different code over the same artefact.
+    var want := {"ga-1503010406": [279, 238], "ga-1504000507": [10, 7]}
+    var seen := 0
+    for city in ["ga-1503010406", "ga-1504000507"]:
+        var dr := DressingFold.read_rows("res://assets/dressing/%s/tiles.jsonl" % city)
+        var wr := DressingFold.read_rows(WAR_DIR + "tiles.%s.jsonl" % city)
+        var ar := DressingFold.read_rows(AFT_DIR + "tiles.%s.jsonl" % city)
+        if dr.is_empty() or wr.is_empty() or ar.is_empty():
+            print("  %s: SKIPPED -- a tile source is not fetched" % city)
+            continue
+        var held := WarFold.held_log(dr, wr, ar)
+        for year in w.declared_years():
+            var struck := 0
+            var with_aftermath := 0
+            var milder := 0
+            var disagree := 0
+            for k in held:
+                var tile_rows: Array = held[k]
+                var war_state := WarFold.war_state(tile_rows, year, c.row_to_state)
+                if war_state == "":
+                    continue
+                struck += 1
+                var ruled := WarFold.state_at(tile_rows, year, c.row_to_state, c.decay_to_state)
+                var gravest := WarFold.gravest_at(tile_rows, year, order,
+                        c.row_to_state, c.decay_to_state)
+                if ruled != gravest:
+                    disagree += 1
+                if WarFold.rank(order, ruled) < WarFold.rank(order, war_state):
+                    milder += 1
+                var cond := MassingFold.condition_for(tile_rows, year, c.row_to_state)
+                if int(cond.get("decay", 0)) > 0:
+                    with_aftermath += 1
+            # ⚠ THE NON-EMPTY GUARD, FIRST. "No tile is milder than its war row"
+            # is true of zero tiles, so the count is asserted before the
+            # property. A path typo would otherwise pass this test perfectly.
+            check(struck == int((want[city] as Array)[0]),
+                    "%s at %d: %d war-struck tiles, not the measured %d -- the rows are not "
+                            % [city, year, struck, int((want[city] as Array)[0])]
+                            + "reaching the fold and every property below is vacuous")
+            check(with_aftermath == int((want[city] as Array)[1]),
+                    "%s at %d: %d struck tiles carry an aftermath row, not the measured %d"
+                            % [city, year, with_aftermath, int((want[city] as Array)[1])])
+            check(milder == 0,
+                    "%s at %d: %d tile(s) fold MILDER than their own war row. A later "
+                            % [city, year, milder]
+                            + "regrowth may not undo the war in the look")
+            check(disagree == 0,
+                    "%s at %d: last-writer-wins and gravest-wins disagree on %d tile(s). "
+                            % [city, year, disagree]
+                            + "Decision 2168's held-log order is the ruled reading; this "
+                            + "says the two no longer agree and the divergence needs ruling")
+            seen += 1
+    check(seen == 4,
+            "the fold was measured at %d city-year pairs, not four -- a loop that visited "
+                    % seen + "fewer would otherwise pass")
+    print("the four fields against the rows: 4 city-year pairs, 0 milder, 0 disagreements, "
+            + "guards 279/238 and 10/7 met")
