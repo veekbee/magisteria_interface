@@ -449,6 +449,7 @@ func _initialize() -> void:
     _run(test_the_basin_label_is_read_once_and_typed_nowhere_else, "test_the_basin_label_is_read_once_and_typed_nowhere_else")
     _run(test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked, "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked")
     _run(test_the_basin_scene_actually_carries_its_scripts, "test_the_basin_scene_actually_carries_its_scripts")
+    _run(test_the_basin_binds_through_the_production_read_not_a_replica_of_it, "test_the_basin_binds_through_the_production_read_not_a_replica_of_it")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -30071,6 +30072,115 @@ func test_the_basin_scene_actually_carries_its_scripts() -> void:
     inst.free()
     print("the basin scene: root is BasinRoot, Plan is BasinNode, and get_class() alone "
             + "cannot tell either from a bare Node2D")
+
+
+## The counts this view must bind, DERIVED FROM THE ARTEFACTS' OWN BYTES rather
+## than typed from a run's output. A typed 1827 is a faithful copy of one run and
+## passes every self-consistent check even when the run was wrong; a line count of
+## the file the view reads is a DIFFERENT READ OF THE SAME BYTES, which is a fair
+## oracle. The manager ruled this and it is the stronger half of the ruling.
+func _artefact_row_count(path: String) -> int:
+    var f := FileAccess.open(path, FileAccess.READ)
+    if f == null:
+        return -1
+    var n := 0
+    for line in f.get_as_text().split("\n"):
+        if line.strip_edges() != "":
+            n += 1
+    return n
+
+
+## How many distinct nodes the overview itself names. NOT the transform -- see the
+## binding test's note on why re-reading the transform here would be the defect.
+func _manifest_node_count() -> int:
+    var f := FileAccess.open(TERRAIN_DIR + "residence_overview.json", FileAccess.READ)
+    if f == null:
+        return -1
+    var doc = JSON.parse_string(f.get_as_text())
+    if typeof(doc) != TYPE_DICTIONARY:
+        return -1
+    var ni = (doc as Dictionary).get("node_index", {})
+    if typeof(ni) != TYPE_DICTIONARY:
+        return -1
+    return (ni as Dictionary).size()
+
+
+func test_the_basin_binds_through_the_production_read_not_a_replica_of_it() -> void:
+    """⚠⚠ THIS TEST EXISTS BECAUSE GATE 49 WENT GREEN ON A VIEW THAT COULD NOT OPEN.
+
+    `basin_node.gd` read `client_layer["raster_transform"]`. The manifest's key
+    is `transform`. The field rename that `Node2D.transform` forced -- a native
+    member cannot be shadowed -- was applied to the JSON KEY LOOKUP as well, and
+    the field name is this lane's to choose while the key belongs to the artefact.
+    The owner opened the scene and got a dark screen with a refusal.
+
+    ⚠ WHY 13,626 PASSING CHECKS COULD NOT SEE IT, which is the lesson and the
+    reason this test is shaped the way it is: the suite's `_basin_transform()`
+    helper reads the manifest with the CORRECT key. It is a REPLICA of the
+    production read, not the production read. So the suite proved the manifest
+    carries a good six-number transform, and proved the arithmetic round-trips on
+    it, while the one line that fetches one from the other WAS NEVER EXECUTED. No
+    test called `bind_basin()`; the scene test asserts `extents.is_empty()`, i.e.
+    deliberately unbound. The test was right, the manifest was right, the code was
+    wrong, and nothing compared them.
+
+    ⚠⚠ SO THIS TEST MUST NOT READ THE MANIFEST'S TRANSFORM. If it did, it would
+    become the replica one level up and would pass on the next wrong key just as
+    happily. It calls `bind_basin()` and reads only what the VIEW ended up with.
+    The two helpers above touch `node_index` and jsonl row counts -- different
+    quantities, never the transform.
+
+    ⚠ AND THERE IS NO `SKIPPED` PATH, ON PURPOSE. A guard that returns quietly
+    when an artefact is absent is how a test stops exercising anything while still
+    reporting a pass; `verify.sh` `--require`s these directories upstream, so an
+    absence here is a real failure and is reported as one.
+    """
+    var plan := BasinNode.new()
+    plan.bind_basin()
+
+    # (a) IT BOUND. A wrong key leaves a non-empty `problem` and nothing drawn,
+    # which is exactly what the owner saw, so this is the check that was missing.
+    check(plan.problem.is_empty(),
+            "the basin refused to bind: %s -- this is the production read, so a "
+                    % plan.problem + "non-empty problem here is the view failing to open")
+    check(plan.raster_transform.size() == BasinView.TRANSFORM_LEN,
+            "the view bound %d transform numbers, not %d, so the manifest read did not "
+                    % [plan.raster_transform.size(), BasinView.TRANSFORM_LEN]
+                    + "land the six numbers the projection needs")
+
+    # (b) THE COUNTS, against the artefacts' own bytes.
+    var want_nodes := _manifest_node_count()
+    var want_str := _artefact_row_count(BasinNode.WAR_DIR + "structures.jsonl")
+    var want_inst := _artefact_row_count(BasinNode.WAR_DIR + "installations.jsonl")
+    var want_mat := _artefact_row_count(BasinNode.WAR_DIR + "materiel.jsonl")
+    check(want_nodes > 0 and want_str > 0 and want_inst > 0 and want_mat > 0,
+            "an oracle came back empty (nodes %d, structures %d, installations %d, "
+                    % [want_nodes, want_str, want_inst, want_mat]
+                    + "materiel %d), so the comparisons below would compare nothing")
+    check(plan.extents.size() == want_nodes,
+            "the view bound %d nodes; the overview names %d"
+                    % [plan.extents.size(), want_nodes])
+    check(plan.structures.size() == want_str,
+            "the view bound %d structures; the file carries %d rows"
+                    % [plan.structures.size(), want_str])
+    check(plan.installations.size() == want_inst,
+            "the view bound %d installations; the file carries %d rows"
+                    % [plan.installations.size(), want_inst])
+    check(plan.materiel.size() == want_mat,
+            "the view bound %d materiel rows; the file carries %d rows"
+                    % [plan.materiel.size(), want_mat])
+
+    # (c) THE DECLARED LOOKS, derived from `t_war` and never typed.
+    var years := plan.declared_years()
+    check(years.size() == 2,
+            "the view declares %d looks, not the pair the horizon defines" % years.size())
+    check(years.size() == 2 and years[1] - years[0] == WarRows.HORIZON_YEARS - 1,
+            "the declared looks %s are not one year and forty years past the last complete "
+                    % str(years) + "year, so the pair is not the horizon's")
+    plan.free()
+    print("the basin binds: %d nodes, %d structures, %d installations, %d materiel rows, "
+            % [want_nodes, want_str, want_inst, want_mat]
+            + "looks %s -- through the production read, counts from the artefacts" % str(years))
 
 
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:

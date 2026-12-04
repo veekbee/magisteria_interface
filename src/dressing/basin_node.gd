@@ -52,10 +52,10 @@ const FOOTPRINT_ALPHA := 0.10
 const MARKER_PX := 2.5
 const DRESSED_MARKER_PX := 4.5
 
-## ⚠ NAMED `raster_transform` AND NOT `raster_transform`, WHICH IS NOT STYLE.
+## ⚠ THE FIELD IS NAMED `raster_transform`; THE MANIFEST'S KEY IS `transform`.
 ## `Node2D.transform` is the engine's own `Transform2D`, so a field called
-## `raster_transform` here is a REDEFINITION of a native member -- Godot refuses the
-## script outright ("Member \"raster_transform\" redefined"), and the refusal is the
+## `transform` here is a REDEFINITION of a native member -- Godot refuses the
+## script outright ("Member \"transform\" redefined"), and the refusal is the
 ## good case. The bad case was visible in the same probe: the scene still
 ## INSTANTIATED, with all three children, because a script that fails to compile
 ## simply does not attach -- so `Plan` came through as a bare `Node2D` and the
@@ -83,9 +83,9 @@ func bind_basin() -> void:
         problem = "the residence manifest did not parse."
         return
     var manifest: Dictionary = doc
-    raster_transform = (manifest.get("client_layer", {}) as Dictionary).get("raster_transform", [])
+    raster_transform = (manifest.get("client_layer", {}) as Dictionary).get("transform", [])
     if raster_transform.size() < BasinView.TRANSFORM_LEN:
-        problem = "the residence manifest carries no six-number raster_transform."
+        problem = "the residence manifest's client_layer carries no six-number `transform`."
         return
     var layer := ResidenceLayer.load_from(manifest, RESIDENCE_IMAGE)
     if not layer.is_loaded():
