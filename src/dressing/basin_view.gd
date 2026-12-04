@@ -196,3 +196,234 @@ static func edge_segment(node_a: String, node_b: String, extents_by_id: Dictiona
 ## half of this fix.
 static func basin_layer_label() -> String:
     return "the basin layer shows the war's year; the aftermath acts inside the two dressings only"
+
+
+# --------------------------------------------------------------------------
+# THE FRAME: WHAT IS VISIBLE, AT WHAT SCALE, AND HOW BIG THE WINDOW IS
+#
+# The owner's picks of 2026-12-03, in their own labels: "Pan and zoom
+# (Recommended)" and "Full screen / bigger window", after the first look at
+# the basin plan returned "the resolution of the map is too small, I can't
+# resolve the details". The manager's mechanism rulings 2252: the fit is
+# DERIVED from the measured extents and the live viewport and never typed, the
+# window follows the display, and marker sizes are screen pixels.
+#
+# ⚠⚠ A BIGGER WINDOW ON ITS OWN GIVES NO MORE DETAIL, AND THAT IS WHY THESE
+# TWO CHANGES ARE ONE. `project.godot` sets `stretch/mode` to `disabled`, so
+# the root viewport is resized to the window rather than scaled to it: a larger
+# window shows MORE AREA at the same scale. Enlarging the window alone would
+# have grown the 703 px of empty margin instead of closing it. The detail comes
+# from re-deriving the zoom for the new viewport, which is what `fit_zoom`
+# below is for, and the owner — who picked the bigger window expecting detail —
+# would have been right to expect it only because the fit was ruled with it.
+#
+# Nothing here draws, allocates a node, reads a window or makes a `Vector2`.
+# The display read and the camera writes live in `basin_root.gd`, one layer up,
+# so every rule below is exercisable by a gate that opens no window.
+# --------------------------------------------------------------------------
+
+## One drawn unit is one raster pixel is one kilometre of ground.
+##
+## `BasinNode._px` rebases metres to RASTER PIXELS before anything becomes a
+## `Vector2`, so the drawing space is the 1 km residence grid and a Camera2D
+## `zoom` of 1.0 puts one kilometre on one screen pixel. That is the whole
+## reason m/px can be stated as a division: **m/px = 1000 / zoom**.
+const METRES_PER_DRAWN_UNIT := 1000.0
+
+## The closest the view can be taken, as a `zoom`, which is 125 m per screen
+## pixel.
+##
+## ⚠ IT IS A MAXIMUM BECAUSE OF THE DATA, NOT BECAUSE OF TASTE. At zoom 8 a
+## median node footprint (607 pixels, ~35 drawn units across) is about 280 px
+## wide and the installations sitting at distinct `position` fractions inside
+## one node separate cleanly. Past that there is nothing further to resolve:
+## the footprints are quantised to the 1 km raster they are derived from, so
+## more magnification enlarges a block without adding information. The
+## blockiness is honest — those rectangles are the actual outer pixel edges —
+## but it is not detail, and a zoom that keeps going implies detail that is not
+## in the artefact.
+const MAX_ZOOM := 8.0
+
+## How much of the display's usable rect the window takes.
+##
+## Not 1.0: a window exactly the usable rect has its own chrome pushed off the
+## screen on macOS, and the owner's step is to LOOK, which needs the title bar
+## they close it with. The number is a fraction of a measured display rather
+## than a size, which is the point — see `window_size_for`.
+const WINDOW_FILL := 0.92
+
+
+## The drawn-space bounding box of every node, as
+## `[min_x, min_y, max_x, max_y]` in RASTER PIXELS; `[]` when nothing is bound.
+##
+## ⚠ THE EDGES ARE THE OUTER EDGES OF THE EXTREME PIXELS, matching
+## `footprint_m`'s convention and for the same reason: a box over pixel CENTRES
+## is half a kilometre short on each side, and the fit derived from it would
+## clip the basin's own border by exactly that.
+##
+## ⚠ AND IT IS THE NODES' BOX, NOT THE RASTER'S. The image is 998 x 1487
+## pixels; the nodes do not fill it. Fitting the image would waste the margin
+## the owner is complaining about, which is why this takes the extents — the
+## same measured dictionary the footprints are drawn from — and why the gate
+## asserts the box is SMALLER than the image it came from.
+static func bbox_px(extents_by_id: Dictionary) -> Array:
+    var lo_x := INF
+    var lo_y := INF
+    var hi_x := -INF
+    var hi_y := -INF
+    for id in extents_by_id:
+        var e: Dictionary = extents_by_id[id]
+        if int(e.get("n", 0)) <= 0:
+            continue
+        if not (e.has("min_col") and e.has("min_row")
+                and e.has("max_col") and e.has("max_row")):
+            continue
+        lo_x = minf(lo_x, float(e["min_col"]) - 0.5)
+        lo_y = minf(lo_y, float(e["min_row"]) - 0.5)
+        hi_x = maxf(hi_x, float(e["max_col"]) + 0.5)
+        hi_y = maxf(hi_y, float(e["max_row"]) + 0.5)
+    if lo_x > hi_x or lo_y > hi_y:
+        return []
+    return [lo_x, lo_y, hi_x, hi_y]
+
+
+## The zoom at which the whole basin is CONTAINED by the viewport; `0.0` when
+## it cannot be derived.
+##
+## ⚠ RULED (2252): FIT-TO-CONTAIN, `min(w / bbox_w, h / bbox_h)`, AND THE
+## RECORD SHOULD SAY SO RATHER THAN CALLING IT A DEVIATION. On today's numbers
+## the two candidate rules agree exactly: a 997 x 1486 basin in any landscape
+## window is height-limited, so the `min` selects the height term and the
+## result IS fit-to-height's number. They diverge only when the window is
+## narrower than the basin's aspect — at which point fit-to-height pushes the
+## basin's sides out of view. Fit-to-contain is the same decision that survives
+## a window shape nobody predicted, and surviving an unpredicted shape is the
+## entire reason this is derived instead of typed.
+##
+## A zero or negative extent returns `0.0` rather than dividing: an unmeasurable
+## basin must refuse to produce a zoom, because the alternative is `INF` reaching
+## a camera.
+static func fit_zoom(view_w: float, view_h: float, bbox: Array) -> float:
+    if bbox.size() < 4 or view_w <= 0.0 or view_h <= 0.0:
+        return 0.0
+    var w := float(bbox[2]) - float(bbox[0])
+    var h := float(bbox[3]) - float(bbox[1])
+    if w <= 0.0 or h <= 0.0:
+        return 0.0
+    return minf(view_w / w, view_h / h)
+
+
+## A zoom brought inside the reachable range; `0.0` when the range is unknown.
+##
+## ⚠ THE MINIMUM IS THE FIT ZOOM ITSELF, which is the property worth naming:
+## zooming out cannot lose the basin, because the furthest out the view goes is
+## the view that contains it. There is no "where did it go" state to recover
+## from, and the reset key exists for returning to it deliberately rather than
+## for rescue.
+##
+## `maxf(lo, MAX_ZOOM)` keeps the range non-empty if a window is ever large
+## enough that the whole basin already exceeds 125 m/px — then the fit IS the
+## closest useful zoom and must stay reachable. `clampf` with lo > hi would
+## otherwise return the wrong end.
+static func clamp_zoom(zoom: float, view_w: float, view_h: float,
+        bbox: Array) -> float:
+    var lo := fit_zoom(view_w, view_h, bbox)
+    if lo <= 0.0:
+        return 0.0
+    return clampf(zoom, lo, maxf(lo, MAX_ZOOM))
+
+
+## Ground metres per screen pixel at a zoom; `0.0` when the zoom is unusable.
+##
+## Exists so the owner's complaint and the fix are stated in the same unit. The
+## first look was 2,294 m/px; the closest zoom is 125 m/px; the fit on their own
+## display is read at runtime and printed into the legend rather than guessed at
+## here.
+static func metres_per_screen_px(zoom: float) -> float:
+    if zoom <= 0.0:
+        return 0.0
+    return METRES_PER_DRAWN_UNIT / zoom
+
+
+## One axis of the camera clamp. Centres when the view is wider than the box.
+static func _clamp_axis(c: float, lo: float, hi: float, half: float) -> float:
+    if 2.0 * half >= hi - lo:
+        return (lo + hi) * 0.5
+    return clampf(c, lo + half, hi - half)
+
+
+## A camera centre in drawn pixels, brought somewhere the basin is still on
+## screen; `[]` when the frame is unknown.
+##
+## Two regimes, and the second is the one that matters for a reset:
+## - **zoomed in** (the view is narrower than the box on that axis): the centre
+##   is clamped so the VISIBLE RECT stays inside the box, so a drag cannot pan
+##   off into void;
+## - **zoomed out** (the view already contains the box on that axis): the
+##   centre is pinned to the box's centre, because any other value would push
+##   the basin off to one side of a window that could show all of it.
+##
+## The axes are independent on purpose: at the fit zoom one axis is exactly
+## contained and the other is usually wider, and treating them together would
+## either forbid legal panning or allow the basin to drift into a corner.
+static func clamp_camera_px(cx: float, cy: float, zoom: float, view_w: float,
+        view_h: float, bbox: Array) -> Array:
+    if bbox.size() < 4 or zoom <= 0.0 or view_w <= 0.0 or view_h <= 0.0:
+        return []
+    var half_w := view_w / (2.0 * zoom)
+    var half_h := view_h / (2.0 * zoom)
+    return [_clamp_axis(cx, float(bbox[0]), float(bbox[2]), half_w),
+            _clamp_axis(cy, float(bbox[1]), float(bbox[3]), half_h)]
+
+
+## A length in DRAWN units for a length wanted in SCREEN pixels.
+##
+## ⚠ IT IS NOT ONLY FOR RADII, AND THE NAME SAYS SO AFTER COSTING A FINDING.
+## Written as `marker_radius_drawn` it covered the two circle radii and left the
+## CONVEYANCE LINE WIDTH behind: `draw_line(..., 1.0)` is 1.0 drawn unit, which
+## is **1,000 m of ground**. At the fit that renders as about half a screen pixel
+## — the handover note's "thin lines" — and at the maximum zoom it becomes 8
+## screen pixels, so 1,583 conveyances would each be eight pixels wide and bury
+## the detail the zoom exists to reveal. One conversion with two uses; a second
+## function doing the same division would have been the same hazard twice.
+##
+## ⚠ THE CONSEQUENCE THE OWNER MUST BE TOLD: markers stay the same size on
+## screen at every zoom. That is the point — a radius fixed in drawn units
+## inflates each dot into a blob as the view closes in, re-hiding exactly what
+## the zoom was for — but it means **zooming in separates the markers without
+## enlarging them**. What grows is the footprints, the conveyances and the
+## spacing. The owner declined "larger markers", so the interim keeps today's
+## on-screen size; if 2.25 px across still reads too small at the next look, it
+## is now one number in one place, named for its unit.
+##
+## A non-positive zoom returns `0.0` — nothing drawn — rather than a radius
+## that would cover the basin. An invisible marker is a visible failure; a
+## screen-filling disc at an unusable zoom looks like a rendering bug anywhere
+## else in the view.
+static func drawn_for_screen_px(screen_px: float, zoom: float) -> float:
+    if zoom <= 0.0 or screen_px <= 0.0:
+        return 0.0
+    return screen_px / zoom
+
+
+## The window to open on a display of this size, as `[w, h]`; `[]` if the
+## display cannot be measured.
+##
+## ⚠ NOTHING ABOUT THIS GOES IN `project.godot`. That file's own comment says it
+## is minimal by intent and that the engine strips every comment when it
+## rewrites it, so a window size placed there is a decision stored in the one
+## file that cannot keep the reason for it. The size is set in code, from the
+## display read at runtime, and the numbers the owner's machine produced are
+## printed into the legend.
+##
+## ONE RULE AND NO FLOOR. A minimum window size would be a number with no
+## measurement behind it, and it is not needed: fit-to-contain derives a working
+## zoom for any viewport, so there is no size at which this view breaks — only
+## sizes at which it is small. The fraction is applied to both axes equally, so
+## the window keeps the display's own shape and the gate can assert that rather
+## than two independent numbers.
+static func window_size_for(screen_w: int, screen_h: int) -> Array:
+    if screen_w <= 0 or screen_h <= 0:
+        return []
+    return [int(floor(float(screen_w) * WINDOW_FILL)),
+            int(floor(float(screen_h) * WINDOW_FILL))]

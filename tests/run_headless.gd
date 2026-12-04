@@ -450,6 +450,14 @@ func _initialize() -> void:
     _run(test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked, "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked")
     _run(test_the_basin_scene_actually_carries_its_scripts, "test_the_basin_scene_actually_carries_its_scripts")
     _run(test_the_basin_binds_through_the_production_read_not_a_replica_of_it, "test_the_basin_binds_through_the_production_read_not_a_replica_of_it")
+    _run(test_the_fit_zoom_contains_the_basin_in_either_window_shape, "test_the_fit_zoom_contains_the_basin_in_either_window_shape")
+    _run(test_the_basin_bbox_comes_from_the_extents_and_not_the_raster, "test_the_basin_bbox_comes_from_the_extents_and_not_the_raster")
+    _run(test_the_zoom_clamps_keep_the_whole_basin_reachable, "test_the_zoom_clamps_keep_the_whole_basin_reachable")
+    _run(test_the_camera_clamp_cannot_strand_the_view_off_the_basin, "test_the_camera_clamp_cannot_strand_the_view_off_the_basin")
+    _run(test_a_drawn_size_in_screen_pixels_is_constant_across_the_zoom_range, "test_a_drawn_size_in_screen_pixels_is_constant_across_the_zoom_range")
+    _run(test_the_window_size_follows_the_display_and_not_a_literal, "test_the_window_size_follows_the_display_and_not_a_literal")
+    _run(test_the_cameras_zoom_is_written_in_exactly_one_place, "test_the_cameras_zoom_is_written_in_exactly_one_place")
+    _run(test_the_legend_is_outside_the_cameras_canvas_so_a_zoom_cannot_take_it, "test_the_legend_is_outside_the_cameras_canvas_so_a_zoom_cannot_take_it")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -30153,10 +30161,18 @@ func test_the_basin_binds_through_the_production_read_not_a_replica_of_it() -> v
     var want_str := _artefact_row_count(BasinNode.WAR_DIR + "structures.jsonl")
     var want_inst := _artefact_row_count(BasinNode.WAR_DIR + "installations.jsonl")
     var want_mat := _artefact_row_count(BasinNode.WAR_DIR + "materiel.jsonl")
+    # ⚠ THE PARENTHESES ARE THE FIX FOR A REAL DEFECT, NOT A STYLE. `%` BINDS
+    # TIGHTER THAN `+`, so written as `"...3 specifiers..." % [4 args] + "...a
+    # fourth specifier..."` the format applied to the FIRST fragment only: four
+    # arguments into three slots, the engine logged "String formatting error:
+    # not all arguments converted", and **the suite still reported green** --
+    # because a message is only read when its check fails, and this one passed.
+    # Same family as gate 46's wrapped label: a string assembled across a `+` is
+    # not the string it reads as.
     check(want_nodes > 0 and want_str > 0 and want_inst > 0 and want_mat > 0,
-            "an oracle came back empty (nodes %d, structures %d, installations %d, "
-                    % [want_nodes, want_str, want_inst, want_mat]
+            ("an oracle came back empty (nodes %d, structures %d, installations %d, "
                     + "materiel %d), so the comparisons below would compare nothing")
+                    % [want_nodes, want_str, want_inst, want_mat])
     check(plan.extents.size() == want_nodes,
             "the view bound %d nodes; the overview names %d"
                     % [plan.extents.size(), want_nodes])
@@ -30181,6 +30197,664 @@ func test_the_basin_binds_through_the_production_read_not_a_replica_of_it() -> v
     print("the basin binds: %d nodes, %d structures, %d installations, %d materiel rows, "
             % [want_nodes, want_str, want_inst, want_mat]
             + "looks %s -- through the production read, counts from the artefacts" % str(years))
+
+
+# --------------------------------------------------------------------------
+# §25 backlog 826: THE FRAME. Pan, zoom, the fit and the window.
+#
+# The owner's verdict on the first look was "the resolution of the map is too
+# small, I can't resolve the details", and their picks were "Pan and zoom" and
+# "Full screen / bigger window". Every test below is pure arithmetic or a source
+# scan: none opens a window, starts a process or draws, which is the suite's
+# standing constraint and also the honest boundary — what these CANNOT see is
+# stated in each one rather than left as an impression.
+# --------------------------------------------------------------------------
+
+## A hand-made box, so a fit can be checked against numbers a reader can divide.
+const FRAME_BBOX := [0.0, 0.0, 100.0, 200.0]
+
+
+## Lines that are not whole-line comments.
+##
+## ⚠ THE SCANS BELOW MUST NOT READ PROSE AS CODE, and this is not fastidiousness:
+## `basin_root.gd`'s own comment says the window is read from the display "rather
+## than at the project's 1152 x 648", and `basin_node.gd`'s says the constants
+## "were `MARKER_PX` and `DRESSED_MARKER_PX`". A scan over raw text would find
+## both and report a literal and a draw call that do not exist. The cost is that
+## a commented-out assignment is invisible to the matcher, which is right: a
+## commented-out line is not a path.
+static func _code_lines(text: String) -> PackedStringArray:
+    var out := PackedStringArray()
+    for line in text.split("\n"):
+        if str(line).strip_edges().begins_with("#"):
+            continue
+        out.append(str(line))
+    return out
+
+
+func test_the_fit_zoom_contains_the_basin_in_either_window_shape() -> void:
+    """RULED (2252): FIT-TO-CONTAIN, AND THE RULING IS THE INTERESTING PART.
+
+    On today's numbers fit-to-contain and fit-to-height agree exactly: a
+    997 x 1486 basin in any landscape window is height-limited, so `min` picks
+    the height term. They diverge only when the window is NARROWER than the
+    basin's aspect, and there fit-to-height pushes the basin's sides off screen.
+    So the check that matters is the one on a window shape nobody has yet used,
+    and it is the whole reason the fit is derived rather than typed.
+
+    ⚠ AND A ZERO EXTENT MUST REFUSE RATHER THAN DIVIDE. The alternative is `INF`
+    reaching a camera's zoom, which is not a crash — it is a blank window with no
+    error, the exact failure this window already paid for once.
+    """
+    var landscape := BasinView.fit_zoom(1000.0, 500.0, FRAME_BBOX)
+    check(is_equal_approx(landscape, 2.5),
+            "the fit in a 1000x500 window is %.4f, not the 2.5 that min(1000/100, 500/200) "
+                    % landscape + "gives: the rule is not fit-to-contain")
+    check(100.0 * landscape <= 1000.0 + 1e-9 and 200.0 * landscape <= 500.0 + 1e-9,
+            "the basin at the landscape fit is %.1f x %.1f in a 1000x500 window, so the fit "
+                    % [100.0 * landscape, 200.0 * landscape] + "does not contain it")
+    var portrait := BasinView.fit_zoom(500.0, 1000.0, FRAME_BBOX)
+    check(is_equal_approx(portrait, 5.0),
+            "the fit in a 500x1000 window is %.4f, not 5.0" % portrait)
+    check(100.0 * portrait <= 500.0 + 1e-9 and 200.0 * portrait <= 1000.0 + 1e-9,
+            "the basin at the portrait fit is %.1f x %.1f in a 500x1000 window, so the fit "
+                    % [100.0 * portrait, 200.0 * portrait] + "does not contain it")
+    # ⚠ THE SHAPE THAT SEPARATES THE TWO RULES. A 100x1000 window is narrower
+    # than this box's aspect, so fit-to-height would be 5.0 and would draw the
+    # box 500 px wide in a 100 px window.
+    var narrow := BasinView.fit_zoom(100.0, 1000.0, FRAME_BBOX)
+    var height_only := 1000.0 / 200.0
+    check(is_equal_approx(narrow, 1.0) and 100.0 * narrow <= 100.0 + 1e-9,
+            "in a window narrower than the basin, the fit is %.4f and draws it %.1f px wide "
+                    % [narrow, 100.0 * narrow] + "in 100 px: fit-to-contain is not selecting "
+                    + "the width term")
+    check(100.0 * height_only > 100.0,
+            "fit-to-height would also contain the basin in a 100x1000 window, so this shape "
+                    + "does not separate the two rules and the check above proves nothing")
+    check(BasinView.fit_zoom(1000.0, 500.0, [0.0, 0.0, 0.0, 200.0]) == 0.0,
+            "a box with no width produced a zoom instead of refusing, so INF can reach a "
+                    + "camera and the window goes blank with no error")
+    check(BasinView.fit_zoom(0.0, 500.0, FRAME_BBOX) == 0.0
+                    and BasinView.fit_zoom(1000.0, -1.0, FRAME_BBOX) == 0.0,
+            "a viewport with no area produced a zoom instead of refusing")
+    print("the fit: %.3f landscape, %.3f portrait, %.3f in a window narrower than the basin "
+            % [landscape, portrait, narrow] + "(fit-to-height would be %.3f there)"
+            % height_only)
+
+
+func test_the_basin_bbox_comes_from_the_extents_and_not_the_raster() -> void:
+    """THE FIT'S INPUT IS THE NODES' BOX, NOT THE IMAGE'S.
+
+    The residence raster is 998 x 1487 pixels and the nodes do not fill it.
+    Fitting the IMAGE would spend the margin the owner is complaining about on
+    nothing, and the mistake would be invisible: a basin drawn slightly small
+    looks like a basin drawn slightly small.
+
+    ⚠ THE EDGES ARE OUTER PIXEL EDGES, matching `footprint_m`. A box over pixel
+    CENTRES is half a kilometre short on every side, so the fit derived from it
+    clips the basin's own border by exactly that — half the width of the faintest
+    footprint on the screen, which nobody would see.
+
+    ⚠ AND THE REAL BOX IS CHECKED AGAINST A SECOND WALK OF THE RASTER rather than
+    against a number from a run. A typed 997 is a faithful copy of one run and
+    passes every self-consistent check even when the run was wrong; the second
+    walk reads the same bytes through a different loop, which is a fair oracle.
+    """
+    var synthetic := {
+        "a": {"n": 9, "min_col": 10, "min_row": 20, "max_col": 12, "max_row": 22},
+        "b": {"n": 4, "min_col": 100, "min_row": 5, "max_col": 101, "max_row": 6},
+        # ⚠ AN EMPTY EXTENT, WHICH MUST NOT WIDEN THE BOX. A node counted zero
+        # pixels has no geometry, and letting its placeholder bounds through
+        # would blow the fit out to a region with nothing in it.
+        "c": {"n": 0, "min_col": -5000, "min_row": -5000, "max_col": 5000, "max_row": 5000},
+    }
+    var box := BasinView.bbox_px(synthetic)
+    check(box.size() == 4 and is_equal_approx(box[0], 9.5) and is_equal_approx(box[1], 4.5)
+                    and is_equal_approx(box[2], 101.5) and is_equal_approx(box[3], 22.5),
+            "the hand-computed box is [9.5, 4.5, 101.5, 22.5] and the function gave %s"
+                    % str(box))
+    check(box.size() == 4 and is_equal_approx(box[0], 10.0 - 0.5),
+            "the box's left edge is %s, which is the extreme pixel's CENTRE rather than its "
+                    % str(box) + "outer edge: every fit derived from it clips the border")
+    check(BasinView.bbox_px({}).is_empty(),
+            "an empty extents dictionary produced a box, so a view that bound nothing would "
+                    + "still derive a frame for it")
+    var rl := residence()
+    if rl == null or not rl.is_loaded():
+        print("the basin's box: SKIPPED -- the residence layer is not loaded")
+        return
+    var real := BasinView.bbox_px(BasinView.extents(rl))
+    check(real.size() == 4, "the real extents produced no box at all")
+    if real.size() != 4:
+        return
+    # THE SECOND WALK: the same raster through a different loop, tracking four
+    # numbers instead of a dictionary per node.
+    var lo_c := rl.width
+    var lo_r := rl.height
+    var hi_c := -1
+    var hi_r := -1
+    for row in rl.height:
+        for col in rl.width:
+            if rl.node_index_at(col, row) == 0:
+                continue
+            lo_c = mini(lo_c, col)
+            lo_r = mini(lo_r, row)
+            hi_c = maxi(hi_c, col)
+            hi_r = maxi(hi_r, row)
+    check(hi_c >= 0 and hi_r >= 0,
+            "the second walk found no node pixels at all, so the comparison below would "
+                    + "compare nothing")
+    check(is_equal_approx(float(real[0]), float(lo_c) - 0.5)
+                    and is_equal_approx(float(real[1]), float(lo_r) - 0.5)
+                    and is_equal_approx(float(real[2]), float(hi_c) + 0.5)
+                    and is_equal_approx(float(real[3]), float(hi_r) + 0.5),
+            "the extents' box %s is not the raster's own node bounds [%d, %d, %d, %d] read "
+                    % [str(real), lo_c, lo_r, hi_c, hi_r] + "by a second walk")
+    var w := float(real[2]) - float(real[0])
+    var h := float(real[3]) - float(real[1])
+    check(w < float(rl.width) or h < float(rl.height),
+            "the nodes' box is %.0f x %.0f and the image is %d x %d: the box is the IMAGE, "
+                    % [w, h, rl.width, rl.height] + "so the fit would spend the margin on "
+                    + "nothing")
+    print("the basin's box: %.1f x %.1f drawn units inside a %d x %d image, outer pixel "
+            % [w, h, rl.width, rl.height] + "edges, agreeing with a second walk of the raster")
+
+
+func test_the_zoom_clamps_keep_the_whole_basin_reachable() -> void:
+    """THE MINIMUM IS THE FIT, WHICH IS THE PROPERTY AND NOT A SIDE EFFECT.
+
+    Zooming out cannot lose the basin, because the furthest out the view goes is
+    the view that contains it. There is no "where did it go" state, so the reset
+    key is for returning deliberately rather than for rescue.
+
+    ⚠ AND THE MAXIMUM IS A STATEMENT ABOUT THE DATA. 125 m per screen pixel is
+    where a 1 km-quantised footprint stops gaining information: past it the
+    rectangles get bigger without getting more detailed, and a zoom that keeps
+    going implies detail the artefact does not carry.
+    """
+    var fit := BasinView.fit_zoom(1000.0, 500.0, FRAME_BBOX)
+    check(is_equal_approx(BasinView.clamp_zoom(0.001, 1000.0, 500.0, FRAME_BBOX), fit),
+            "zooming far out settled at %.4f rather than the fit %.4f, so the whole basin is "
+                    % [BasinView.clamp_zoom(0.001, 1000.0, 500.0, FRAME_BBOX), fit]
+                    + "not the furthest-out view and can be lost")
+    check(is_equal_approx(BasinView.clamp_zoom(1.0e9, 1000.0, 500.0, FRAME_BBOX),
+                    BasinView.MAX_ZOOM),
+            "zooming far in settled at %.4f rather than the %.1f maximum"
+                    % [BasinView.clamp_zoom(1.0e9, 1000.0, 500.0, FRAME_BBOX),
+                            BasinView.MAX_ZOOM])
+    check(is_equal_approx(BasinView.metres_per_screen_px(BasinView.MAX_ZOOM), 125.0),
+            "the closest zoom is %.1f m per screen pixel, not the 125 the range was chosen "
+                    % BasinView.metres_per_screen_px(BasinView.MAX_ZOOM)
+                    + "for: one drawn unit is no longer one kilometre")
+    check(is_equal_approx(BasinView.metres_per_screen_px(fit), 400.0),
+            "the fit reads as %.1f m per screen pixel where 1000/2.5 is 400"
+                    % BasinView.metres_per_screen_px(fit))
+    # MONOTONE, so the wheel never reverses: a clamp built with the ends swapped
+    # would satisfy both bounds above and still invert in the middle.
+    var worst := 0.0
+    var previous := -1.0
+    for i in 41:
+        var asked := 0.1 * pow(1.2, float(i))
+        var got := BasinView.clamp_zoom(asked, 1000.0, 500.0, FRAME_BBOX)
+        worst = maxf(worst, previous - got)
+        previous = got
+    check(worst <= 0.0,
+            "the clamp is not monotone: an increasing request fell by %.6f somewhere, so a "
+                    % worst + "wheel notch inwards would take the view outwards")
+    check(BasinView.clamp_zoom(1.0, 1000.0, 500.0, []) == 0.0,
+            "a clamp with no box produced a zoom, so an unmeasurable basin would still have "
+                    + "one written to its camera")
+    # ⚠ THE DEGENERATE RANGE: a box so small that its own fit is closer than the
+    # maximum. `clampf` with lo > hi returns the wrong end, so the fit must stay
+    # reachable by construction rather than by the numbers happening to be kind.
+    var tiny := [0.0, 0.0, 1.0, 1.0]
+    var tiny_fit := BasinView.fit_zoom(1000.0, 500.0, tiny)
+    check(tiny_fit > BasinView.MAX_ZOOM
+                    and is_equal_approx(BasinView.clamp_zoom(1.0, 1000.0, 500.0, tiny),
+                            tiny_fit)
+                    and is_equal_approx(BasinView.clamp_zoom(1.0e9, 1000.0, 500.0, tiny),
+                            tiny_fit),
+            "a box whose fit (%.1f) exceeds the maximum (%.1f) does not clamp to its fit, so "
+                    % [tiny_fit, BasinView.MAX_ZOOM] + "the reachable range is empty and the "
+                    + "whole basin cannot be shown")
+    print("the zoom range: %.3f (%.0f m/px) to %.1f (%.0f m/px), monotone, and the fit stays "
+            % [fit, BasinView.metres_per_screen_px(fit), BasinView.MAX_ZOOM,
+                    BasinView.metres_per_screen_px(BasinView.MAX_ZOOM)]
+            + "reachable even where it exceeds the maximum")
+
+
+func test_the_camera_clamp_cannot_strand_the_view_off_the_basin() -> void:
+    """A DRAG MUST NOT BE ABLE TO LEAVE THE BASIN BEHIND.
+
+    ⚠ AND THE CONTROL IS THE HALF THAT MATTERS: the same position UNCLAMPED must
+    put the view somewhere the basin is not. Without it, "the clamped view
+    intersects the box" is also satisfied by a clamp that does nothing at all,
+    on a box large enough that any position overlaps it.
+
+    The two regimes are checked separately because they are different rules.
+    Zoomed in, the visible rect is held inside the box so a drag cannot reach
+    void. Zoomed out, the centre is PINNED to the box's centre, because any other
+    value would push the basin to one side of a window that could show all of it.
+    """
+    var zoomed := 8.0
+    var at := BasinView.clamp_camera_px(1.0e6, 1.0e6, zoomed, 1000.0, 500.0, FRAME_BBOX)
+    check(at.size() == 2 and is_equal_approx(float(at[0]), 50.0)
+                    and is_equal_approx(float(at[1]), 168.75),
+            "a pan to a million clamped to %s, where the hand-computed answer is "
+                    % str(at) + "[50, 168.75]: x centres because the view is wider than the "
+                    + "box, y stops half a view short of the bottom edge")
+    var half_w := 1000.0 / (2.0 * zoomed)
+    var half_h := 500.0 / (2.0 * zoomed)
+    check(at.size() == 2
+                    and float(at[0]) + half_w > float(FRAME_BBOX[0])
+                    and float(at[0]) - half_w < float(FRAME_BBOX[2])
+                    and float(at[1]) + half_h > float(FRAME_BBOX[1])
+                    and float(at[1]) - half_h < float(FRAME_BBOX[3]),
+            "the clamped view does not overlap the basin at all, so the clamp put the camera "
+                    + "somewhere there is nothing to see")
+    # THE CONTROL: unclamped, the same request is nowhere near the basin.
+    check(not (1.0e6 - half_w < float(FRAME_BBOX[2])),
+            "the UNCLAMPED pan still overlaps the basin, so this box is too large for the "
+                    + "check above to be evidence of anything")
+    # ZOOMED OUT TO THE FIT: both axes contained, so the centre is the box's.
+    var fit := BasinView.fit_zoom(1000.0, 500.0, FRAME_BBOX)
+    var centred := BasinView.clamp_camera_px(1.0e6, -1.0e6, fit, 1000.0, 500.0, FRAME_BBOX)
+    check(centred.size() == 2 and is_equal_approx(float(centred[0]), 50.0)
+                    and is_equal_approx(float(centred[1]), 100.0),
+            "at the fit the camera settled at %s rather than the box's centre [50, 100], so "
+                    % str(centred) + "the whole basin can sit off to one side of a window "
+                    + "that could show all of it")
+    # AND A LEGAL POSITION IS NOT MOVED, so this is not a clamp that drags
+    # everything to one place and passes both checks above by doing so.
+    var legal := BasinView.clamp_camera_px(50.0, 100.0, zoomed, 1000.0, 500.0, FRAME_BBOX)
+    check(legal.size() == 2 and is_equal_approx(float(legal[0]), 50.0)
+                    and is_equal_approx(float(legal[1]), 100.0),
+            "a position already inside the basin was moved to %s, so panning fights the "
+                    % str(legal) + "hand everywhere rather than only at the edges")
+    check(BasinView.clamp_camera_px(0.0, 0.0, 0.0, 1000.0, 500.0, FRAME_BBOX).is_empty()
+                    and BasinView.clamp_camera_px(0.0, 0.0, 1.0, 1000.0, 500.0,
+                            []).is_empty(),
+            "the clamp answered with no zoom or no box, so a camera could be positioned by "
+                    + "arithmetic over numbers that were never measured")
+    print("the camera clamp: a pan to a million lands at %s with the basin still on screen, "
+            % str(at) + "unclamped it does not, and at the fit the box is centred")
+
+
+func test_a_drawn_size_in_screen_pixels_is_constant_across_the_zoom_range() -> void:
+    """RULED: DRAWN SIZES IN SCREEN PIXELS, DIVIDED BY THE ZOOM.
+
+    The ruling named the marker radii. It applies to every length that is not
+    geography, and the conveyance WIDTH was one -- missed on the first pass and
+    checked here, which is why this test is named for a drawn size rather than
+    for a marker. The footprints are deliberately NOT in this class: a node's
+    box is ground, and ground is supposed to grow when the view closes in.
+
+    ⚠ THE CONSEQUENCE IS THE OWNER'S TO KNOW: the dots stay the same size at
+    every zoom. That is the point — a radius fixed in drawn units inflates each
+    dot into a blob as the view closes in, re-hiding what the zoom was for — but
+    it means zooming in SEPARATES the markers without enlarging them. What grows
+    is the footprints, the conveyances and the spacing.
+
+    ⚠ AND THE CONTROL IS THE OLD FORM. "Radius times zoom is constant" is also
+    satisfied by arithmetic that is wrong in some other way, so the drawn-unit
+    form must be shown NOT to satisfy it. That is the defect the rename retires:
+    `MARKER_PX` said px and meant 2,500 m.
+    """
+    var fit := BasinView.fit_zoom(1000.0, 500.0, FRAME_BBOX)
+    var worst := 0.0
+    var old_spread_lo := INF
+    var old_spread_hi := -INF
+    for i in 25:
+        var z: float = fit + (BasinView.MAX_ZOOM - fit) * (float(i) / 24.0)
+        var on_screen := BasinView.drawn_for_screen_px(BasinNode.MARKER_SCREEN_PX, z) * z
+        worst = maxf(worst, absf(on_screen - BasinNode.MARKER_SCREEN_PX))
+        # The OLD form: a radius fixed in DRAWN units, measured on screen.
+        var old_on_screen := BasinNode.MARKER_SCREEN_PX * z
+        old_spread_lo = minf(old_spread_lo, old_on_screen)
+        old_spread_hi = maxf(old_spread_hi, old_on_screen)
+    check(worst < 1.0e-9,
+            "a marker's on-screen radius wanders by %.9f px across the zoom range, so it "
+                    % worst + "does not hold the size the constant names")
+    check(old_spread_hi / old_spread_lo > 2.0,
+            "the OLD drawn-unit form varies on screen by only %.2fx across the range, so "
+                    % (old_spread_hi / old_spread_lo) + "this control does not demonstrate "
+                    + "the difference and the check above proves nothing")
+    check(is_equal_approx(BasinNode.DRESSED_MARKER_SCREEN_PX / BasinNode.MARKER_SCREEN_PX,
+                    4.5 / 2.5),
+            "the dressed marker is %.4f times the plain one; it was 4.5/2.5 = 1.8 before the "
+                    % (BasinNode.DRESSED_MARKER_SCREEN_PX / BasinNode.MARKER_SCREEN_PX)
+                    + "rename, and the owner declined larger markers, so the ratio is "
+                    + "preserved rather than chosen again")
+    check(BasinView.drawn_for_screen_px(BasinNode.MARKER_SCREEN_PX, 0.0) == 0.0
+                    and BasinView.drawn_for_screen_px(BasinNode.MARKER_SCREEN_PX, -1.0) == 0.0,
+            "an unusable zoom produced a radius instead of nothing: a division by a zoom "
+                    + "that is not there puts a disc over the whole basin, which reads as a "
+                    + "rendering bug rather than as a missing number")
+    # ⚠⚠ THE CONVEYANCE WIDTH IS THE SAME RULE, AND IT WAS MISSED ONCE.
+    # `draw_line(..., 1.0)` was 1.0 DRAWN unit, i.e. 1,000 m of ground: about half
+    # a screen pixel at the fit, and EIGHT at the closest zoom. It was invisible
+    # while the zoom could not move, which is why the test is named for a drawn
+    # size and not for a marker.
+    var w_worst := 0.0
+    for i in 25:
+        var z: float = fit + (BasinView.MAX_ZOOM - fit) * (float(i) / 24.0)
+        var on_screen := BasinView.drawn_for_screen_px(BasinNode.CONVEYANCE_SCREEN_PX, z) * z
+        w_worst = maxf(w_worst, absf(on_screen - BasinNode.CONVEYANCE_SCREEN_PX))
+    check(w_worst < 1.0e-9,
+            "a conveyance's on-screen width wanders by %.9f px across the zoom range, so the "
+                    % w_worst + "lines thicken as the view closes in and bury what it reveals")
+    # AND THE SIZE OF THE DEFECT, so the fix is not just asserted to be a fix: a
+    # width of one DRAWN unit at the closest zoom against the width now drawn.
+    check(1.0 * BasinView.MAX_ZOOM / BasinNode.CONVEYANCE_SCREEN_PX > 10.0,
+            "one drawn unit at the maximum zoom is %.1f px against the %.2f px now drawn, "
+                    % [1.0 * BasinView.MAX_ZOOM, BasinNode.CONVEYANCE_SCREEN_PX]
+                    + "a ratio of only %.1f: this control does not show that the old width "
+                    % (1.0 * BasinView.MAX_ZOOM / BasinNode.CONVEYANCE_SCREEN_PX)
+                    + "was a problem, so the check above proves nothing was fixed")
+    # ⚠⚠ THE DECLARED FLAG AGAINST THE DRAW CALLS. `DRESSED_MARKER_PX` was
+    # declared, described to the owner in the handover note as a choice they
+    # could keep or change -- and used in NO draw call. The city and town came
+    # through as ordinary markers, so what they were invited to judge was never
+    # on the screen. The flag records that, and this check is what stops the
+    # prose and the code drifting apart again.
+    var src := FileAccess.get_file_as_string("res://src/dressing/basin_node.gd")
+    check(src.length() > 0, "basin_node.gd could not be read, so the two checks below would "
+            + "report the file's absence as agreement")
+    # A constant is USED if it appears in a code line that is not its own
+    # declaration. Not "appears in a `draw_` call": the radii are computed into
+    # locals once per redraw, so the draw calls name the local and a scan for the
+    # constant beside `draw_` would find nothing and call it a clean result.
+    var dressed_used := false
+    var plain_used := false
+    var plain := RegEx.create_from_string("\\bMARKER_SCREEN_PX\\b")
+    for line in _code_lines(src):
+        var t := str(line)
+        if t.begins_with("const "):
+            continue
+        if t.contains("DRESSED_MARKER_SCREEN_PX"):
+            dressed_used = true
+        elif plain.search(t) != null:
+            plain_used = true
+    # THE POSITIVE CONTROL FIRST: the matcher must find the constant that IS
+    # used, or "the dressed one is not" is a broken search reporting a clean
+    # result.
+    check(plain_used,
+            "the scan found no use of MARKER_SCREEN_PX outside its declaration, so it is not "
+                    + "working and the flag check below means nothing")
+    check(dressed_used == BasinNode.DRESSED_MARKER_IS_DRAWN,
+            "basin_node.gd declares DRESSED_MARKER_IS_DRAWN = %s and its own code says %s. "
+                    % [str(BasinNode.DRESSED_MARKER_IS_DRAWN), str(dressed_used)]
+                    + "If the larger marker is now drawn, this check must be REPLACED by one "
+                    + "that the dressed settlements' radius DIFFERS from the rest -- not "
+                    + "updated to assert the new value, which would only assert that "
+                    + "someone typed it")
+    print("a drawn size in screen px: marker radius %.3f and conveyance width %.2f, both "
+            % [BasinNode.MARKER_SCREEN_PX, BasinNode.CONVEYANCE_SCREEN_PX]
+            + "holding to within %.9f px from zoom %.3f to %.1f, where the drawn-unit form "
+            % [maxf(worst, w_worst), fit, BasinView.MAX_ZOOM]
+            + "varied %.1fx and would have put a conveyance at %.1f px; the dressed radius "
+            % [old_spread_hi / old_spread_lo, 1.0 * BasinView.MAX_ZOOM]
+            + "is declared unused and is unused")
+
+
+func test_the_window_size_follows_the_display_and_not_a_literal() -> void:
+    """(B) AND (G): THE WINDOW IS A READING OF THE DISPLAY, NOT A NUMBER.
+
+    ⚠⚠ AND (B) ON ITS OWN WOULD HAVE CHANGED NOTHING THE OWNER COULD SEE, which
+    is worth stating here because this is the test named after their pick.
+    `stretch/mode` is `disabled`, so the viewport is RESIZED to the window rather
+    than scaled to it: a bigger window shows more AREA at the same scale. The
+    detail comes from the fit being re-derived for the new viewport. The two are
+    one change, and the owner — who picked the bigger window expecting detail —
+    would have been right to expect it only because the fit was ruled with it.
+
+    This cannot see that a window actually opens at that size; that is the look's
+    job. What it pins is that the size is derived from a measured display and that
+    no literal viewport number survives anywhere in the path.
+    """
+    for case in [[3024, 1964, 2782, 1806], [1200, 1920, 1104, 1766], [800, 600, 736, 552]]:
+        var got := BasinView.window_size_for(int(case[0]), int(case[1]))
+        check(got.size() == 2 and int(got[0]) == int(case[2]) and int(got[1]) == int(case[3]),
+                "a %d x %d display gives a %s window where %d x %d is the fraction floored"
+                        % [case[0], case[1], str(got), case[2], case[3]])
+        check(got.size() == 2 and int(got[0]) <= int(case[0])
+                        and int(got[1]) <= int(case[1]),
+                "the window %s does not fit on the %d x %d display it was derived from"
+                        % [str(got), case[0], case[1]])
+        # ONE FRACTION IN BOTH AXES, so the window keeps the display's shape.
+        # Two independent numbers would pass the equalities above and still
+        # distort every fit derived from the result.
+        check(got.size() == 2
+                        and absf(float(got[0]) / float(case[0])
+                                - float(got[1]) / float(case[1])) < 0.01,
+                "the window %s is %.4f of the display's width and %.4f of its height, so it "
+                        % [str(got), float(got[0]) / float(case[0]),
+                                float(got[1]) / float(case[1])]
+                        + "does not keep the display's shape")
+    check(BasinView.window_size_for(0, 1000).is_empty()
+                    and BasinView.window_size_for(1000, -1).is_empty(),
+            "a display with no area produced a window size, so a failed display read would "
+                    + "size the window from nothing")
+    # ⚠ NO VIEWPORT LITERAL ANYWHERE IN THE PATH. `project.godot` keeps 1152 x
+    # 648 for every other scene; this view must not carry a copy of it, because a
+    # copy is what makes a window size stop following the display the day
+    # somebody resizes one of the two.
+    for path in ["res://src/dressing/basin_view.gd", "res://src/dressing/basin_root.gd"]:
+        var text := FileAccess.get_file_as_string(path)
+        check(text.length() > 0, "%s could not be read, so its absence of literals is the "
+                % path + "absence of the file")
+        var found := ""
+        for line in _code_lines(text):
+            if str(line).contains("1152") or str(line).contains("648"):
+                found = str(line).strip_edges()
+                break
+        check(found == "",
+                "%s carries the project's viewport size in code: `%s`. The frame is derived "
+                        % [path, found] + "from the display, so a literal here is a second "
+                        + "source that disagrees with it on every other machine")
+    print("the window: 0.92 of the usable display in both axes, derived on three display "
+            + "shapes, with no viewport literal in either file of the path")
+
+
+func test_the_cameras_zoom_is_written_in_exactly_one_place() -> void:
+    """⚠⚠ NAMING THE REDRAW TRAP IS NOT ENOUGH. RULED (2252): IT GETS A GUARD.
+
+    `_draw` is not re-run when a camera's zoom changes. With marker radii
+    computed as `screen_px / zoom`, a zoom written without a `queue_redraw()`
+    leaves every marker at its PREVIOUS radius: correct arithmetic, stale canvas,
+    and **no headless test can see it, because no headless test draws**. A
+    comment warning about it is a stated limit with no mechanism, and this
+    window's own defect is the proof that care is not the remedy — a view that
+    could not open at all passed 13,626 checks.
+
+    So the guard is structural: one setter, and this test fails if the camera's
+    zoom is assigned anywhere else under `src/`. What it converts is the failure
+    mode — a second zoom path added in six months becomes a gate failure instead
+    of something the owner notices for me.
+
+    ⚠ WHAT IT CANNOT SEE, STATED RATHER THAN IMPLIED: that the redraw actually
+    renders, that the drag pans, that the wheel is bound, or that anything is
+    legible. Those stay the look's job.
+
+    ⚠ AND THE PLANTED ASSIGNMENT LIVES IN THIS FILE, NOT UNDER `src/`. A matcher
+    whose own fixture sat in the tree it scans would match itself — the
+    probe-in-what-it-probes shape, which has cost this lane repeatedly. The
+    `>= 1` check before the `== 1` check is gate 46's lesson: a search that finds
+    nothing fails both, and without the first the second's number means nothing.
+    """
+    # `.zoom`, optionally a component, optionally a compound operator, then a
+    # single `=`. The trailing `[^=]` is what keeps `==` out; a compound `*=` is
+    # in because a zoom multiplied in place is a zoom written.
+    var assign := RegEx.create_from_string(
+            "\\.\\s*zoom\\s*(\\.[xy]\\s*)?([-+*/])?=[^=]")
+    var planted := "func _elsewhere() -> void:\n    var cam := Camera2D.new()\n" \
+            + "    cam.zoom = Vector2(2.0, 2.0)\n"
+    var hits := 0
+    for line in _code_lines(planted):
+        if assign.search(str(line)) != null:
+            hits += 1
+    check(hits == 1,
+            "the matcher found %d assignments in a synthetic source carrying exactly one, so "
+                    % hits + "it cannot see a second zoom path and a clean scan below would "
+                    + "prove nothing")
+    # THE NEGATIVE CONTROL: a read, a comparison and a mention are not writes. A
+    # matcher that refused these would make every file a carrier and the count
+    # meaningless in the other direction.
+    var benign := "func _reads(cam: Camera2D) -> bool:\n    var z := cam.zoom\n" \
+            + "    if cam.zoom == Vector2.ONE:\n        return z.x > 0.0\n" \
+            + "    return cam.zoom.x != 0.0\n"
+    var false_hits := 0
+    for line in _code_lines(benign):
+        if assign.search(str(line)) != null:
+            false_hits += 1
+    check(false_hits == 0,
+            "the matcher called %d reads or comparisons an assignment, so it would report "
+                    % false_hits + "carriers that write nothing")
+    var carriers := PackedStringArray()
+    var carrier_line := ""
+    for path in _gd_files("res://src"):
+        var text := FileAccess.get_file_as_string(path)
+        var found := ""
+        for line in _code_lines(text):
+            if assign.search(str(line)) != null:
+                found = str(line).strip_edges()
+                break
+        if found != "":
+            carriers.append(path)
+            carrier_line = found
+    check(carriers.size() >= 1,
+            "no file under src/ assigns a camera's zoom, so this scan is not working and the "
+                    + "count below means nothing")
+    check(carriers.size() == 1,
+            "%d files under src/ write a camera's zoom: %s. There is one setter by design, "
+                    % [carriers.size(), str(carriers)] + "and a second path would leave every "
+                    + "marker at its previous radius with nothing failing")
+    check(carriers.size() == 1 and str(carriers[0]).ends_with("basin_root.gd"),
+            "the zoom is written in %s rather than in basin_root.gd, where the clamp and the "
+                    % str(carriers) + "redraw are")
+    # AND THE SETTER'S OWN BODY MUST CALL `queue_redraw()`. The single path is
+    # only worth having because of what it does; a lone setter that forgot the
+    # redraw would satisfy every check above.
+    var body := ""
+    if carriers.size() == 1 and carrier_line != "":
+        var lines := FileAccess.get_file_as_string(carriers[0]).split("\n")
+        var at := -1
+        for i in lines.size():
+            if str(lines[i]).strip_edges() == carrier_line:
+                at = i
+                break
+        var start := -1
+        if at >= 0:
+            for i in range(at, -1, -1):
+                if str(lines[i]).begins_with("func "):
+                    start = i
+                    break
+        if start >= 0:
+            var stop := lines.size()
+            for i in range(start + 1, lines.size()):
+                if str(lines[i]).begins_with("func "):
+                    stop = i
+                    break
+            var collected := PackedStringArray()
+            for i in range(start, stop):
+                collected.append(str(lines[i]))
+            body = "\n".join(collected)
+    check(body.contains("queue_redraw()"),
+            "the function that writes the zoom does not call queue_redraw(), so every marker "
+                    + "keeps its previous radius after a zoom -- correct arithmetic on a "
+                    + "stale canvas, which nothing headless can see")
+    # ⚠ AND THE SCENE IS THE PATH THE src/ SCAN CANNOT SEE. The camera used to
+    # carry `zoom = Vector2(0.45, 0.45)` and a typed position in basin.tscn: a
+    # frame written where no scan of `src/` would ever find it, and one that
+    # disagrees with the derived fit on every display but the one it was typed
+    # against.
+    var scene := FileAccess.get_file_as_string("res://scenes/basin.tscn")
+    var in_camera := false
+    var camera_found := false
+    var typed := PackedStringArray()
+    for line in scene.split("\n"):
+        var t := str(line).strip_edges()
+        if t.begins_with("["):
+            in_camera = t.begins_with("[node name=\"Camera\"")
+            camera_found = camera_found or in_camera
+            continue
+        if in_camera and (t.begins_with("zoom") or t.begins_with("position")):
+            typed.append(t)
+    check(camera_found,
+            "basin.tscn declares no node named Camera, so the absence of a typed frame below "
+                    + "is the absence of the camera")
+    check(typed.is_empty(),
+            "basin.tscn types the camera's frame: %s. The fit is derived from the display and "
+                    % str(typed) + "the extents, so a typed zoom or position is a second "
+                    + "source no window shape agrees with twice")
+    print("the camera's zoom: one carrier under src/ (%s), its setter calls queue_redraw(), "
+            % str(carriers) + "the matcher sees a planted write and no read, and the scene "
+            + "types no frame")
+
+
+func test_the_legend_is_outside_the_cameras_canvas_so_a_zoom_cannot_take_it() -> void:
+    """⚠⚠ A `Label` PARENTED TO A `Node2D` IS IN THE CAMERA'S CANVAS.
+
+    It is translated and scaled by the camera exactly like the basin is. With the
+    old typed zoom of 0.45 the legend happened to land near the top-left of the
+    screen and looked perfectly fine; **the first pan or wheel notch would have
+    carried it off the screen**, taking the gestures, the counts, the layer label
+    and the m/px reading with it. Pan and zoom are what make this a defect: it
+    was dormant while the frame could not move.
+
+    ⚠ AND LOSING THE LEGEND FAILS NOTHING, which is why the path is a constant
+    and why this test exists. `_say` tolerates a null legend on purpose — it
+    still prints, so a headless run is unaffected — so a renamed or reparented
+    Label leaves the view silent on screen with every check green. That is a
+    stated tolerance with no mechanism behind it, and the mechanism is here.
+
+    ⚠ THE CONTROL IS THE PLAN. "Not governed by the camera" is also satisfied by
+    a scene where NOTHING is governed by the camera, which would be a basin that
+    no longer pans or zooms at all. So the drawing layer must still be a plain
+    child of the root.
+
+    What this cannot see: that the legend renders, or where. The scene is
+    instantiated and never added to the tree — `BasinRoot` binds only when it is
+    the running scene, and a test that added it would pay the raster pass.
+    """
+    var packed = load("res://scenes/basin.tscn")
+    check(packed is PackedScene, "scenes/basin.tscn did not load as a PackedScene")
+    if not (packed is PackedScene):
+        return
+    var inst = (packed as PackedScene).instantiate()
+    var hud = inst.get_node_or_null("Hud")
+    check(hud != null and hud is CanvasLayer,
+            "the basin scene has no `Hud` CanvasLayer, so the legend is in the camera's own "
+                    + "canvas and the first wheel notch takes it off the screen")
+    # THE MECHANISM ITSELF: a CanvasLayer that follows the viewport is moved by
+    # the camera after all, which is the same defect wearing the fix's clothes.
+    check(hud != null and hud is CanvasLayer and not (hud as CanvasLayer).follow_viewport_enabled,
+            "the Hud CanvasLayer follows the viewport, so the camera governs it anyway and "
+                    + "putting the legend on a layer changed nothing")
+    # EXACTLY ONE Label, FOUND BY WALKING, so this does not assume the path it
+    # is about to assert.
+    var labels := PackedStringArray()
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var node: Node = stack.pop_back()
+        for child in node.get_children():
+            stack.append(child)
+            if child is Label:
+                labels.append(str(inst.get_path_to(child)))
+    check(labels.size() == 1 and str(labels[0]) == BasinRoot.LEGEND_PATH,
+            "the scene's Label(s) sit at %s and BasinRoot reads `%s`: the legend the owner "
+                    % [str(labels), BasinRoot.LEGEND_PATH] + "reads the counts and the "
+                    + "gestures from would be null, and `_say` would still print and pass")
+    # THE CONTROL: the drawing layer IS a child of the root, so the camera still
+    # governs the basin and this is not a scene where nothing moves.
+    var plan = inst.get_node_or_null("Plan")
+    check(plan != null and plan.get_parent() == inst,
+            "the Plan is not a direct child of the root, so the camera may not govern the "
+                    + "drawing either and the check above is satisfied by a view that cannot "
+                    + "pan or zoom at all")
+    inst.free()
+    print("the legend: one Label at %s on a CanvasLayer the camera does not govern, with the "
+            % BasinRoot.LEGEND_PATH + "Plan still in the camera's canvas")
 
 
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:

@@ -16,10 +16,17 @@ extends Node2D
 ## `BasinView` hands up float64 metres because the basin's x0 is
 ## −1,809,292.9365744274, where float32's ulp is about 0.134 m. `Vector2` is
 ## float32, so a drawn position must be rebased BEFORE it becomes one — and this
-## layer rebases all the way to RASTER PIXELS, 0..998 by 0..1486, where float32's
-## ulp is around 1e-4 of a pixel. That is the one conversion in the whole path,
-## it happens in `_px`, and after it the loss is a ten-thousandth of a drawn
-## pixel rather than an eighth of a metre on a measured quantity.
+## layer rebases all the way to RASTER PIXELS — 0..997 by 0..1485, on the 998 x
+## 1486 raster the manifest declares — where float32's ulp is around 1e-4 of a
+## pixel. That is the one conversion in the whole path, it happens in `_px`, and
+## after it the loss is a ten-thousandth of a drawn pixel rather than an eighth of
+## a metre on a measured quantity.
+##
+## (The bound read "0..998 by 0..1486" until 2026-12-04: the SIZE written as the
+## last index, off by one in each axis. It changed no arithmetic — nothing reads
+## these numbers — but a comment is the surface decision 973 says to inspect, and
+## a reader checking the precision claim would have been checking it against the
+## wrong grid.)
 ##
 ## Rebasing matters more than the float width: §25 backlog 813 found the city's
 ## LOCAL coordinates reaching 472,200 m, where float32's step is 0.03125 m
@@ -39,18 +46,59 @@ const FOOTPRINT_ALPHA := 0.10
 
 ## ⚠ TWO CHOICES BELOW AND IN `state_colour` ARE THIS LANE'S, NOT THE OWNER'S.
 ## The owner ruled "markers only" for the city and town, and "faint footprints".
-## They did NOT rule that the two dressed settlements should be drawn LARGER
-## than other nodes, nor what the four state colours are. Both are mine, both
-## are judgeable at a glance, and both are named at the look (G) as choices for
-## the owner to keep or change -- because a look that silently inherits a
-## reader's taste is a look that cannot correct it.
+## They did NOT rule what the four state colours are, nor the marker sizes. Both
+## are mine, both are judgeable at a glance, and both are named at the look as
+## choices for the owner to keep or change — because a look that silently
+## inherits a reader's taste is a look that cannot correct it.
 ##
-## Marker radii in pixels. The two dressed settlements get the larger one
-## because they are the only places the OTHER view has tile detail for, and a
-## reader needs to know which two those are without being shown their tiles
-## here — the owner's "markers only" choice.
-const MARKER_PX := 2.5
-const DRESSED_MARKER_PX := 4.5
+## ⚠⚠ MARKER RADII IN **SCREEN PIXELS**, AND THE RENAME IS THE FIX FOR A REAL
+## HAZARD. These were `MARKER_PX` and `DRESSED_MARKER_PX` at 2.5 and 4.5 — and
+## they were DRAWN UNITS, so the names said "px" and meant 2,500 m and 4,500 m
+## of ground. The values here are radii on the owner's SCREEN, divided by the
+## live zoom in `_draw`, so a marker is the same size at every zoom. The interim
+## values are today's on-screen sizes at the first look's fit zoom of 0.45:
+## 2.5 x 0.45 = 1.125 and 4.5 x 0.45 = 2.025, i.e. 2.25 px and 4.05 px across.
+## The owner declined "larger markers", so the size is PRESERVED rather than
+## chosen again; `BasinView.drawn_for_screen_px` carries the consequence.
+const MARKER_SCREEN_PX := 1.125
+const DRESSED_MARKER_SCREEN_PX := 2.025
+
+## ⚠⚠ NOTHING DRAWS THE LARGER MARKER TODAY, AND THE OWNER WAS TOLD OTHERWISE.
+## The handover note for the first look said, under "two things in this view are
+## MY choice and not a ruling", that the two dressed settlements are drawn LARGER
+## than other node markers. `DRESSED_MARKER_PX` was declared and **used in no
+## line of code but its own declaration**, which is what the gate now reads and
+## what this flag records: the city and town came through as ordinary markers, so a
+## choice the owner was invited to keep or change was never on the screen they
+## were looking at, and "kept" meant nothing. Nothing in this client resolves a
+## dressing's `ga-` id to a residence node, and inventing that mapping to make
+## the sentence true would be building a proxy for data this tree does not
+## carry — so the value is kept, the prose is corrected here, and the gap goes
+## back as a row rather than as a guess.
+##
+## ⚠ WHEN THIS FLAG FLIPS, THE GATE'S CHECK MUST BE REPLACED, NOT UPDATED.
+## `CityNode.FOLDS_WAR_ROWS` carries the same instruction for the same reason: a
+## declaration lies in both directions, and asserting a flag's new value only
+## asserts that someone typed it. What replaces the check is that the dressed
+## settlements' markers are drawn at a DIFFERENT radius from the rest, read out
+## of this file's own draw calls.
+const DRESSED_MARKER_IS_DRAWN := false
+
+## A CONVEYANCE'S WIDTH IN SCREEN PIXELS, and it was a drawn unit until now.
+##
+## ⚠⚠ `draw_line(..., 1.0)` MEANT 1,000 m OF GROUND. A line's width is in the
+## item's own space, so the camera scales it: at the first look's zoom of 0.45 it
+## rendered as 0.45 of a screen pixel, which is the handover note's "thin lines",
+## and **at the maximum zoom it would render as 8 screen pixels** — 1,583
+## conveyances at eight pixels each, burying exactly the detail the owner asked
+## to be able to resolve. The defect was dormant while the zoom could not move,
+## and adding pan and zoom is what woke it.
+##
+## 0.45 is today's on-screen width preserved, by the same rule as the marker
+## radii and for the same reason: the owner ruled neither, so the interim keeps
+## what they saw rather than choosing for them. It is now one number in one
+## place, named for its unit.
+const CONVEYANCE_SCREEN_PX := 0.45
 
 ## ⚠ THE FIELD IS NAMED `raster_transform`; THE MANIFEST'S KEY IS `transform`.
 ## `Node2D.transform` is the engine's own `Transform2D`, so a field called
@@ -66,6 +114,20 @@ var structures: Array = []
 var installations: Array = []
 var materiel: Array = []
 var problem: String = ""
+
+## The camera's live zoom, so a radius wanted in SCREEN pixels can be turned
+## into one in drawn units at draw time.
+##
+## ⚠ WRITTEN ONLY BY `BasinRoot`'s SINGLE ZOOM SETTER, which sets it and calls
+## `queue_redraw()` in the same breath. That pairing is what the gate guards: a
+## zoom written anywhere else leaves every marker at its PREVIOUS radius —
+## correct arithmetic on a stale canvas, which no headless test can see because
+## no headless test draws.
+##
+## The default of 1.0 is deliberately NOT a plausible fit. Before the root has
+## bound and derived one there is nothing drawn to be wrong; a default that
+## looked like a real zoom would hide a setter that never ran.
+var screen_zoom: float = 1.0
 
 var _year: int = -1
 var _t_war: int = -1
@@ -157,6 +219,14 @@ func _px(x: float, y: float) -> Vector2:
 func _draw() -> void:
     if not problem.is_empty() or extents.is_empty():
         return
+    # THE RADII IN DRAWN UNITS FOR THIS REDRAW'S ZOOM, computed once rather than
+    # per row: 3,192 markers dividing the same two numbers would be the same two
+    # divisions done 3,192 times, and one value is also one thing to read when a
+    # marker comes out the wrong size.
+    var marker := BasinView.drawn_for_screen_px(MARKER_SCREEN_PX, screen_zoom)
+    var materiel_r := BasinView.drawn_for_screen_px(MARKER_SCREEN_PX * 0.6,
+            screen_zoom)
+    var conveyance_w := BasinView.drawn_for_screen_px(CONVEYANCE_SCREEN_PX, screen_zoom)
     # (1) THE FOOTPRINTS, FAINT AND BENEATH EVERYTHING. The owner's choice: a
     # node is 10 to 50 km across, so a bare dot claims a precision the rows do
     # not have. Drawn first so the markers sit on top of them.
@@ -179,7 +249,7 @@ func _draw() -> void:
         if seg.is_empty():
             continue
         draw_line(_px(seg[0], seg[1]), _px(seg[2], seg[3]),
-                Color(0.6, 0.6, 0.65, 0.5), 1.0)
+                Color(0.6, 0.6, 0.65, 0.5), conveyance_w)
     # (3) THE STRUCTURES, at their node anchors.
     for entry in structures:
         var r: Dictionary = entry
@@ -189,7 +259,7 @@ func _draw() -> void:
         var c := BasinView.centroid_m(extents[id], raster_transform)
         if c.is_empty():
             continue
-        draw_circle(_px(c[0], c[1]), MARKER_PX, state_colour(str(r.get("state", ""))))
+        draw_circle(_px(c[0], c[1]), marker, state_colour(str(r.get("state", ""))))
     # (4) THE INSTALLATIONS, placed by their fraction inside the node.
     for entry in installations:
         var r: Dictionary = entry
@@ -207,7 +277,7 @@ func _draw() -> void:
         var col := state_colour(str(r.get("state", "")))
         if bool(r.get("holdout", false)):
             col = Color(1.0, 0.85, 0.2, 1.0)
-        draw_circle(_px(at[0], at[1]), MARKER_PX, col)
+        draw_circle(_px(at[0], at[1]), marker, col)
     # (5) THE MATERIEL, same placement rule.
     for entry in materiel:
         var r: Dictionary = entry
@@ -220,7 +290,7 @@ func _draw() -> void:
             at = BasinView.position_in_node(pos as Array, extents[id], raster_transform)
         if at.is_empty():
             continue
-        draw_circle(_px(at[0], at[1]), MARKER_PX * 0.6,
+        draw_circle(_px(at[0], at[1]), materiel_r,
                 Color(0.5, 0.45, 0.4, 0.8))
 
 
