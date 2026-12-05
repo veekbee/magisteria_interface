@@ -172,6 +172,17 @@ static func run_internal_in(row: Dictionary) -> String:
 const STRUCTURE_FIELDS: Array[String] = ["key", "family", "type", "role", "state",
         "node", "edge", "held_by", "use", "from_month", "month", "dressing"]
 
+## The fields of a war or aftermath `tiles.<dressing>.jsonl` row the look reads.
+##
+## ⚠ THE SAME PROJECTION THE OTHER THREE GET, DELIBERATELY. These two files sit
+## outside `war/` and `aftermath/` respectively and nothing forced them through a
+## whitelist before — so a later author copying a row would have carried whatever
+## the producer added. Measured at this landing: across both files' 18,365 rows
+## the keys are exactly the ten below and **none of `p`, `u` or `contest`**, so
+## the projection costs nothing today and is the only reason that stays true.
+const TILE_FIELDS: Array[String] = ["by", "calendar_year", "cause", "class", "era",
+        "event", "feature", "stage", "storeys", "tile"]
+
 ## The fields of an `installations.jsonl` row the look reads.
 ##
 ## ⚠ `position` IS A FRACTION PAIR AND NOT A COORDINATE. Both components sit in

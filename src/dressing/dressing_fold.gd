@@ -48,6 +48,81 @@ extends RefCounted
 
 const DIR := "res://assets/dressing/da6-compact/"
 
+## ⚠⚠ THE DRESSINGS THIS CLIENT CAN OPEN, AND `DIR` IS STILL THE DEFAULT.
+## Ruled 2026-12-05: a SELECTION, never a repointed constant. The owner's words
+## were "keep the default on da6-compact and let me select the city".
+##
+## The reason there is a selection at all is that §25 826's second half asks for
+## the dressed settlements' tiles in their damage and decay states — and the war
+## and aftermath rows exist for `ga-1503010406` and `ga-1504000507` ONLY, while
+## the only view that draws tiles opened `da6-compact`, which has none. **The
+## damaged tiles had no view to be drawn in.**
+##
+## `DIR` is not repointed, so every caller that knew one dressing still gets the
+## same one; a test asserts `DIR` and `rows_dir(DEFAULT)` have not drifted apart.
+const DRESSINGS: Array[String] = ["da6-compact", "ga-1503010406", "ga-1504000507"]
+const DEFAULT_DRESSING := "da6-compact"
+
+## Which of the three carry the war's and the aftermath's own tile rows.
+##
+## ⚠ MEASURED, NOT ASSUMED FROM THE NAME: `da6-compact` has no war rows at all,
+## so a war row reaching it would mean the selection had crossed its wires, and
+## the gate checks exactly that.
+const DRESSINGS_WITH_A_WAR: Array[String] = ["ga-1503010406", "ga-1504000507"]
+
+## ⚠⚠ AND WHICH HAVE A PALETTE — WHICH IS NOT THE SAME LIST, AND THAT IS A
+## BLOCKER FOR §25 826's SECOND HALF.
+##
+## Measured 2026-12-05, in this tree AND on the artefact host: **the only
+## `palette.json` that exists anywhere is `da6-compact`'s.** The two `ga-`
+## render sets carry `centres.json` and nothing else, in every version the host
+## offers. So the city and the town can be SELECTED and their tiles PLACED, and
+## there is no artefact saying what colour a `residential_low` tile is in them.
+##
+## ⚠ AND `da6-compact`'s PALETTE IS NOT A SUBSTITUTE. It carries
+## `dressing_sha256: sha256:d3da07b0…`, stamping it to that dressing — and this
+## tree refuses a reference stamped with another dressing everywhere else
+## (`test_a_reference_stamped_with_another_dressing_is_refused`). Borrowing it
+## here would be the one exception, made silently, for the convenience of the
+## person who wanted the picture.
+##
+## The colours are not this build's to invent — `explorer_view` says exactly that
+## when a palette fails to parse — so this records the gap instead.
+##
+## ⚠ WHEN A `ga-` PALETTE LANDS, THIS LIST GROWS AND THE CHECK THAT READS IT
+## PASSES WITHOUT EDITING: the gate compares this list against the files on
+## disk, so the day the artefact arrives the list is what must change, and the
+## test says so rather than needing to be rewritten.
+const DRESSINGS_WITH_A_PALETTE: Array[String] = ["da6-compact"]
+
+
+## A dressing's rows directory.
+static func rows_dir(id: String) -> String:
+    return "res://assets/dressing/%s/" % id
+
+
+## The dressing a launch asked for: `{id, problem}`.
+##
+## ⚠ AN UNKNOWN ID IS REFUSED BY NAME, NOT DEFAULTED. Silently falling back to
+## `da6-compact` would answer a typo with the wrong city and say nothing — the
+## same shape as the post-war year that used to return the last pre-war state.
+## The refusal lists what it would have accepted.
+static func dressing_from_args(args: PackedStringArray) -> Dictionary:
+    var want := ""
+    for i in args.size():
+        var a := str(args[i])
+        if a == "--dressing" and i + 1 < args.size():
+            want = str(args[i + 1])
+        elif a.begins_with("--dressing="):
+            want = a.substr("--dressing=".length())
+    if want == "":
+        return {"id": DEFAULT_DRESSING, "problem": ""}
+    if not DRESSINGS.has(want):
+        return {"id": DEFAULT_DRESSING,
+                "problem": "`%s` is not a dressing this client carries. It has: %s."
+                        % [want, ", ".join(DRESSINGS)]}
+    return {"id": want, "problem": ""}
+
 ## The folded state's fields, which are the reference's own set. `tile` is NOT
 ## among them: it is the key a state is stored under, not part of the state.
 ##

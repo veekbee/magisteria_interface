@@ -72,7 +72,21 @@ const CITY_DIR := "res://assets/dressing/ga-1503010406/"
 ## from the city at the last pre-war year on at least one tile the war struck,
 ## read through this loader rather than around it. Asserting the flag's new value
 ## would only assert that someone typed it.
-const FOLDS_WAR_ROWS := false
+## ⚠⚠ FLIPPED TO `true` ON 2026-12-05, AND THE TEST WAS REPLACED, NOT UPDATED.
+## The paragraph above specified the replacement before this window existed: not
+## "assert the flag is true", which only asserts that someone typed it, but a
+## check that **the city at `t_war + 1` differs from the city at the last
+## pre-war year on at least one tile the war struck, read through this loader**.
+## That is what `test_the_loader_actually_folds_the_war_and_the_aftermath` does.
+const FOLDS_WAR_ROWS := true
+
+## The war's and the aftermath's own tile rows, one file per dressing.
+##
+## ⚠ TWO DIRECTORIES BECAUSE THEY ARE TWO ARTEFACTS WITH TWO LIFECYCLES, and
+## `WarFold.held_log` is the one place their order is decided (decision 2168).
+## Nothing here concatenates them.
+const WAR_TILES := "res://assets/war/91e847f256c9cfb7/"
+const AFTERMATH_TILES := "res://assets/aftermath/91e847f256c9cfb7/"
 const CITY_RENDERS := "res://assets/dressing_renders/ga-1503010406/"
 const CITY_DEM := "res://assets/dressing_dem/city/"
 const CONTRACT := "res://assets/dressing_massing/massing_contract.json"
@@ -115,6 +129,26 @@ static func load_city(year: int) -> Dictionary:
             FOLDS_WAR_ROWS)
     if why != "":
         return {"why": why}
+    # ⚠⚠ THE WAR AND THE AFTERMATH, READ THROUGH THE SAME WHITELIST THE OTHER
+    # WAR ROWS GET, so decision 973's `run_internal_in` guard covers them. These
+    # two files had never been read by any view.
+    var tprobs: Array = []
+    var war_tiles := WarRows.rows_from(WAR_TILES + "tiles.%s.jsonl" % CITY,
+            WarRows.TILE_FIELDS, tprobs)
+    var after_tiles := WarRows.rows_from(AFTERMATH_TILES + "tiles.%s.jsonl" % CITY,
+            WarRows.TILE_FIELDS, tprobs)
+    if not tprobs.is_empty():
+        return {"why": str(tprobs[0])}
+    if war_tiles.is_empty() or after_tiles.is_empty():
+        return {"why": ("%s's war or aftermath tile rows are not fetched (%d and %d), and "
+                % [CITY, war_tiles.size(), after_tiles.size()]
+                + "a city drawn undamaged at a post-war year is the hole this loader was "
+                + "given a refusal for in the first place")}
+    # COMPOSED, NOT FOLDED IN: see `WarFold.conditions_at` for the measurement
+    # that rules this out as an extension of `DressingFold.fold`.
+    var cat := CatalogueContract.load_from()
+    var conditions := WarFold.conditions_at(rows, war_tiles, after_tiles, year,
+            cat.row_to_state)
     var surface := MassingCity.surface_tiles(year, rows, frows, rrows)
     if surface.is_empty():
         return {"why": "%s at %d has an empty surface tile set, so there is no domain"
@@ -135,6 +169,7 @@ static func load_city(year: int) -> Dictionary:
                 + "wrong SILENTLY")}
     return {
         "centres": centres, "clip": clip, "surface": surface,
+        "conditions": conditions["by_tile"], "outside_the_dressing": conditions["orphans"],
         "tile_m": tile_m, "kerb_m": kerb_m, "taper_m": taper_m,
         "boxes_args": {"year": year, "seed": seed, "starts": starts, "rows": rows,
                 "frows": frows, "rrows": rrows, "cat": CatalogueContract.load_from(),

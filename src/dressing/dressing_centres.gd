@@ -56,6 +56,14 @@ extends RefCounted
 ## (owner ruling 973; the client's C3).
 
 const DIR := "res://assets/dressing_renders/da6-compact/"
+
+
+## A dressing's renders directory, where its palette and centres live.
+##
+## The sibling of `DressingFold.rows_dir`; `DIR` stays the default and is not
+## repointed. See that function for why a selection exists at all.
+static func renders_dir(id: String) -> String:
+    return "res://assets/dressing_renders/%s/" % id
 const FILE := "centres.json"
 const CRS := "EPSG:5070"
 

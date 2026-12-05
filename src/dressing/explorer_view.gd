@@ -37,6 +37,32 @@ const DECLARED := [1890, 1940, 1990, 2039]
 var _load: DressingLoad
 var _centres: DressingCentres
 var _pins: DressingPins
+
+## ⚠⚠ WHICH DRESSING THIS VIEW HAS OPEN. Ruled 2026-12-05, in the owner's own
+## words: "keep the default on da6-compact and let me select the city". Chosen at
+## LAUNCH (`--dressing <id>` after a `--`), not switched mid-session: re-binding
+## this view's eight bound things while a session is open is a larger change to
+## the owner's main instrument than §25 826's second half needs, and it is not
+## what they asked for.
+##
+## It exists because the war's and the aftermath's tile rows are for
+## `ga-1503010406` and `ga-1504000507` only, and this — the one view that draws
+## tiles — opened `da6-compact`, which has none. The damaged tiles had nowhere to
+## be drawn.
+var _dressing := DressingFold.DEFAULT_DRESSING
+
+## The war's and the aftermath's own tile rows for the open dressing, and the
+## per-tile conditions folded from them at `_year`. Empty for `da6-compact`,
+## which carries no war rows at all.
+var _war_tiles: Array = []
+var _after_tiles: Array = []
+var _conditions: Dictionary = {}
+var _severity: Array[String] = [] as Array[String]
+
+## Tiles the war or the aftermath names that this dressing does not have. NOT
+## DRAWN and NOT dropped silently: counted and said. Measured on the city: six,
+## all carrying one field base the war built outside the city's extent.
+var _outside: Array = []
 var _palette: Dictionary = {}
 var _tiles: Array = []
 var _features: Array = []
@@ -205,7 +231,17 @@ var _types_unnamed: Dictionary = {}
 
 
 func _ready() -> void:
-    _load = DressingLoad.load_from()
+    # ⚠ THE SELECTION IS RESOLVED BEFORE ANYTHING IS BOUND, and an unknown id is
+    # REFUSED BY NAME rather than defaulted. Falling back silently would answer a
+    # typo with the wrong city and say nothing.
+    var pick := DressingFold.dressing_from_args(OS.get_cmdline_user_args())
+    if str(pick["problem"]) != "":
+        _refusal = str(pick["problem"])
+        return
+    _dressing = str(pick["id"])
+    var rows_dir := DressingFold.rows_dir(_dressing)
+    var renders_dir := DressingCentres.renders_dir(_dressing)
+    _load = DressingLoad.load_from(rows_dir + "PIN", rows_dir)
     if not _load.is_present():
         _refusal = "The dressing is not fetched.\n\n%s" % _load.why_absent
         return
@@ -214,7 +250,7 @@ func _ready() -> void:
                 PackedStringArray(_load.identity_problems))
         return
     _centres = DressingCentres.load_from(_lattice_of_manifest(),
-            _load.computed_dressing_sha256)
+            _load.computed_dressing_sha256, renders_dir)
     if not _centres.is_present():
         _refusal = "The tile centres are not fetched.\n\n%s" % _centres.why_absent
         return
@@ -228,12 +264,12 @@ func _ready() -> void:
                 PackedStringArray(_pins.problems))
         return
     var pal = JSON.parse_string(FileAccess.get_file_as_string(
-            DressingCentres.DIR + "palette.json"))
+            renders_dir + "palette.json"))
     if typeof(pal) != TYPE_DICTIONARY:
         _refusal = "palette.json did not parse; the colours are not this build's to invent."
         return
     _palette = pal
-    _tiles = DressingFold.read_rows(DressingFold.DIR + "tiles.jsonl")
+    _tiles = DressingFold.read_rows(rows_dir + "tiles.jsonl")
     _rows_digest = str(_load.per_file.get("tiles.jsonl", {}).get("computed", ""))
     if _rows_digest.is_empty():
         # UNREACHABLE AS WIRED, AND CHECKED ANYWAY. `identity_holds()` above
@@ -244,10 +280,31 @@ func _ready() -> void:
         _refusal = ("The tile rows arrived without the identity the fold is keyed on, so "
                 + "this view cannot tell one rows set from another.")
         return
-    _features = DressingFold.read_rows(DressingFold.DIR + "features.jsonl")
-    _routes = DressingFold.read_rows(DressingFold.DIR + "routes.jsonl")
+    _features = DressingFold.read_rows(rows_dir + "features.jsonl")
+    _routes = DressingFold.read_rows(rows_dir + "routes.jsonl")
+    # ⚠ THE WAR AND THE AFTERMATH, ONLY WHERE THEY EXIST. `da6-compact` carries
+    # no war rows, so these stay empty and every tile's gravity is 0 -- which is
+    # exactly what the gate asserts, because "a war row never reaches the default
+    # dressing" is the way a crossed selection would show itself.
+    if DressingFold.DRESSINGS_WITH_A_WAR.has(_dressing):
+        var tprobs: Array = []
+        _war_tiles = WarRows.rows_from(CityNode.WAR_TILES + "tiles.%s.jsonl" % _dressing,
+                WarRows.TILE_FIELDS, tprobs)
+        _after_tiles = WarRows.rows_from(
+                CityNode.AFTERMATH_TILES + "tiles.%s.jsonl" % _dressing,
+                WarRows.TILE_FIELDS, tprobs)
+        if not tprobs.is_empty():
+            _refusal = str(tprobs[0])
+            return
     # NOT GUARDED BY A REFUSAL, FOR THE REASON AT `_contract`'s declaration.
     _contract = CatalogueContract.load_from()
+    # The severity order, from the contract and never typed: `gravity_of` ranks
+    # a damage state against it.
+    var types: Array = []
+    for name in _contract.types:
+        types.append({"type": name,
+                "damage_states": (_contract.types[name] as Dictionary)["damage_states"]})
+    _severity = WarFold.severity_order(types)
     _refresh_unnamed_types()
     set_year(_year)
     _open_session()
@@ -404,6 +461,17 @@ func set_year(y: int) -> void:
         queue_redraw()
         return
     var fold := _fold_now()
+    # ⚠⚠ THE CONDITIONS ARE RECOMPUTED HERE BECAUSE THEY MOVE WITH THE YEAR, and
+    # that is the whole point of §25 826's second half: the city at 2041 is not
+    # the city at 2039, and at 2080 the aftermath's decay has run. Computing them
+    # once at bind would draw the same damage at every year -- the mirror of the
+    # defect the post-war refusal was written for, where every year drew the same
+    # UNdamaged city.
+    if not _war_tiles.is_empty() or not _after_tiles.is_empty():
+        var got := WarFold.conditions_at(_tiles, _war_tiles, _after_tiles, _year,
+                _contract.row_to_state)
+        _conditions = got["by_tile"]
+        _outside = got["orphans"]
     # ⚠ THE REFUSAL, BEFORE ANYTHING IS DRAWN. A tile the centres do not place
     # is not skipped: a city drawn with pieces silently missing is exactly what
     # the owner cannot detect by looking, which is the one thing they are here
@@ -502,10 +570,28 @@ func _draw() -> void:
     _unknown_classes.clear()
     _unknown_routes.clear()
     for row: Dictionary in DressingDraw.tile_rows(fold, _palette,
-            float(_palette.get("density_ref", 1.0)), _unknown_classes):
+            float(_palette.get("density_ref", 1.0)), _unknown_classes,
+            _conditions, _severity):
         var c := _centres.centre_of(str(row["key"]))
         var p := _to_screen(c[0], c[1])
-        draw_rect(Rect2(p - Vector2(side, side) * 0.5, Vector2(side, side)), row["color"])
+        var r := Rect2(p - Vector2(side, side) * 0.5, Vector2(side, side))
+        draw_rect(r, row["color"])
+        # ⚠⚠ THE WAR AND THE AFTERMATH, AS AN OUTLINE WEIGHTED BY SEVERITY — the
+        # owner's ruling of 2026-12-05, after a measurement showed the two
+        # obvious axes were already spent: **hue carries the tile's class and
+        # lightness carries its density**, and at full density every class
+        # collapses to a luminance of 0.022..0.135, so a damaged tile drawn
+        # darker is indistinguishable from its neighbours. Outline, pattern and
+        # symbol were what remained.
+        #
+        # Weighted rather than coloured because the distribution is skewed past
+        # anything a colour can serve: decay stage 1 alone is 17,569 tiles, a
+        # third of the city, while stage 3 is TWO. A weight is quiet for the one
+        # and loud for the other; a colour loud enough for two tiles repaints
+        # seventeen thousand.
+        var w := DressingDraw.condition_width(int(row.get("gravity", 0)), side)
+        if w > 0.0:
+            draw_rect(r, DressingDraw.CONDITION_EDGE, false, w)
 
     var edge := DressingDraw.edge_color(_palette)
     # THE SAME TWO SORT RULES EITHER WAY. A session's rows are already standing

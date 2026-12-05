@@ -202,3 +202,85 @@ static func war_state(rows: Array, year: int, row_to_state: Dictionary) -> Strin
         if row_to_state.has(e):
             state = str(row_to_state[e])
     return state
+
+
+## Every tile the war or the aftermath touched, at `year`:
+## `{by_tile: {key: {damage, damage_year, decay, occupied}}, orphans: Array}`.
+##
+## ⚠⚠ THIS COMPOSES; IT DOES NOT EXTEND `DressingFold.fold`, AND THE MEASUREMENT
+## IS WHY. Appending these rows to the dressing's and folding them is the obvious
+## move and it is wrong in the way this view keeps being wrong: measured against
+## what `fold()` branches on, **18,324 of the city's 18,365 war and aftermath
+## rows FALL THROUGH** — `damaged`, `feature_placed`, `decayed` and `occupied`
+## are not events it knows. It would return a full state dictionary, every check
+## would stay green, and almost nothing would have happened.
+##
+## ⚠⚠ AND THE 41 IT *DOES* HANDLE ARE THE DANGEROUS ONES. `cleared` is a word
+## the dressing already owns, where it RESETS A TILE TO DEFAULT. The war emits 41
+## rows carrying the same word from a different producer. **Dispatch is on the
+## producer, never on the event word alone** (ruling 2252 R1): the war's rows
+## reach `condition_for`, which reads `cleared` through the contract's
+## `row_to_state` as a DAMAGE state, and they never reach the dressing's reset.
+## One name, two meanings — the `edge` hazard again, filed for the humans lane.
+##
+## ⚠ ORPHANS ARE REFUSED, NOT DROPPED AND NOT DRAWN (R2). Measured: **6 war and
+## 6 aftermath rows name tiles the city's dressing does not have**, and the town
+## has none. Dropped silently they are twelve invisible rows; admitted blindly
+## they are twelve tiles drawn where the dressing has no ground. They are counted
+## apart and returned by key so the view can say how many and the evidence can
+## enumerate which.
+static func conditions_at(dressing_rows: Array, war_rows: Array, aftermath_rows: Array,
+        year: int, row_to_state: Dictionary) -> Dictionary:
+    var known := {}
+    for entry in dressing_rows:
+        var d: Dictionary = entry
+        if d.has("tile"):
+            known[DressingFold.tile_key(d["tile"])] = true
+    var log := held_log(dressing_rows, war_rows, aftermath_rows)
+    var touched := {}
+    var orphans := {}
+    for source in [war_rows, aftermath_rows]:
+        for entry in (source as Array):
+            var r: Dictionary = entry
+            if not r.has("tile"):
+                continue
+            var k := DressingFold.tile_key(r["tile"])
+            if known.has(k):
+                touched[k] = true
+            else:
+                orphans[k] = true
+    var by_tile := {}
+    for k in touched:
+        by_tile[k] = MassingFold.condition_for(log.get(k, []), year, row_to_state)
+    var missing: Array = orphans.keys()
+    missing.sort()
+    return {"by_tile": by_tile, "orphans": missing}
+
+
+## How grave a tile's condition is, 0 (untouched) upward — the drawn weight's
+## input and nothing else.
+##
+## ⚠ THE OWNER RULED THE AXIS AFTER A MEASUREMENT, AND THE MEASUREMENT IS THE
+## REASON IT IS AN OUTLINE. In the city view **hue already carries the tile's
+## class** (ten of them) and **lightness already carries density** (darkened by
+## up to 55%), and at full density every class collapses to a luminance of
+## 0.022..0.135 — so a damaged tile drawn darker is indistinguishable from
+## `transport` and from its own neighbours. The city is also drawn on a LIGHT
+## ground (background luminance 0.905), the opposite of the basin's 0.073, so
+## every contrast intuition from that view inverts here.
+##
+## ⚠ AND THE DISTRIBUTION RULED THE WEIGHTING. Of the city's seven conditions,
+## **decay stage 1 alone is 17,569 tiles — a third of the dressing** — while
+## damaged is 238, cleared 41, stage 2 is 387 and stage 3 is **two tiles**. So
+## the common case must be quiet and the rare ones can be loud, which is what a
+## weight does and what a colour cannot.
+static func gravity_of(condition: Dictionary, order: Array[String]) -> int:
+    if condition.is_empty():
+        return 0
+    var g := 0
+    var damage = condition.get("damage", null)
+    if damage != null:
+        g = maxi(g, rank(order, str(damage)) + 1)
+    g = maxi(g, int(condition.get("decay", 0)))
+    return g
+

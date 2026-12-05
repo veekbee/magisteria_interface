@@ -58,8 +58,12 @@ static func _rgb(palette: Dictionary, group: String, name: String) -> Array:
 ##
 ## `unknown_classes` collects the classes the palette does not name, so the
 ## caller can say which rather than only that some existed.
+## ⚠ `conditions` AND `order` DEFAULT TO EMPTY, so a caller that knows nothing
+## about the war gets exactly what it got before — gravity 0 on every row, and no
+## outline. The explorer at a pre-war year is that caller.
 static func tile_rows(fold: Dictionary, palette: Dictionary, density_ref: float,
-        unknown_classes: Dictionary = {}) -> Array:
+        unknown_classes: Dictionary = {}, conditions: Dictionary = {},
+        order: Array[String] = [] as Array[String]) -> Array:
     var out: Array = []
     var pal = palette.get("PALETTE", {})
     var ref := density_ref if density_ref > 0.0 else 1.0
@@ -71,7 +75,8 @@ static func tile_rows(fold: Dictionary, palette: Dictionary, density_ref: float,
         if typeof(pal) == TYPE_DICTIONARY and not (pal as Dictionary).has(cls):
             unknown_classes[cls] = true
         var d := float(s["density_per_km2"]) if s["density_per_km2"] != null else 0.0
-        out.append({"key": key, "color": shade(_rgb(palette, "PALETTE", cls), d / ref)})
+        out.append({"key": key, "color": shade(_rgb(palette, "PALETTE", cls), d / ref),
+                "gravity": WarFold.gravity_of(conditions.get(key, {}), order)})
     return out
 
 
@@ -166,3 +171,56 @@ static func outline_keys(tile_keys: Array, centres: DressingCentres) -> PackedSt
             out.append(str(row["key"]))
     out.sort()
     return out
+
+
+# --------------------------------------------------------------------------
+# THE WAR AND THE AFTERMATH, DRAWN — §25 826's second half, the owner's rulings
+# of 2026-12-05: "a thin outline on the tile" for the common case, and "heavier
+# outline, scaling with severity" for the rare ones.
+#
+# ⚠⚠ WHY AN OUTLINE AND NOT A COLOUR, measured before proposing rather than
+# after: **hue is already spent on the ten tile classes and lightness on
+# density** (`shade` darkens by up to 55%), and at full density every class
+# collapses to a luminance of 0.022..0.135 — so a damaged tile drawn darker is
+# indistinguishable from `transport` and from its own neighbours. The city is
+# also drawn on a LIGHT ground (background luminance 0.905), the opposite of the
+# basin's 0.073, so every contrast intuition from that view inverts here.
+# Outline, pattern and symbol were the free axes; the owner took the outline.
+#
+# ⚠ AND THE WEIGHTING FOLLOWS THE DISTRIBUTION, which is wildly skewed: decay
+# stage 1 alone is 17,569 tiles — a third of the city — while damaged is 238,
+# cleared 41, stage 2 is 387 and **stage 3 is two tiles**. So the common case
+# must be quiet and the rare ones can be loud. A weight does that; a colour
+# cannot, because a colour loud enough for two tiles repaints seventeen thousand.
+# --------------------------------------------------------------------------
+
+## The condition outline's colour.
+##
+## ⚠ BLACK, AND THE WEAK CASE WAS MEASURED RATHER THAN ARGUED. No single colour
+## clears 3:1 against every ground here — the classes span luminance 0.022..0.777
+## once density is applied, over a 0.905 background — and black's worst ground is
+## `transport` at full density, which is nearly black itself. **Measured: zero
+## decayed tiles are `transport`.** The eight classes that actually decay are
+## residential, commercial, institutional, industrial, recreational and
+## warehouse, and black clears all of them. If a future artefact decays a
+## transport tile, this is the line that needs a casing — the holdout cross's
+## remedy — and the comment is here so that is a change rather than a discovery.
+const CONDITION_EDGE := Color(0.0, 0.0, 0.0, 0.85)
+
+## The thinnest and thickest a condition outline is drawn, in screen pixels.
+const CONDITION_MIN_PX := 1.0
+const CONDITION_MAX_PX := 4.0
+
+
+## How thick a tile's condition outline is, for a gravity and a tile's drawn side.
+##
+## ⚠ CAPPED AT A QUARTER OF THE TILE, because an outline wider than that stops
+## being an outline and becomes a fill — which would put us back on the lightness
+## axis that density already owns. At the zoomed-out end a tile is a few pixels
+## across and the cap is what keeps the weighting visible as weight.
+static func condition_width(gravity: int, side_px: float) -> float:
+    if gravity <= 0:
+        return 0.0
+    var w := clampf(float(gravity), CONDITION_MIN_PX, CONDITION_MAX_PX)
+    return minf(w, maxf(side_px * 0.25, 1.0))
+

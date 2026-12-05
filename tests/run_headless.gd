@@ -466,6 +466,9 @@ func _initialize() -> void:
     _run(test_the_key_names_every_mark_the_view_draws_and_only_those, "test_the_key_names_every_mark_the_view_draws_and_only_those")
     _run(test_materiel_fans_off_its_installation_and_clears_the_mark_it_sits_on, "test_materiel_fans_off_its_installation_and_clears_the_mark_it_sits_on")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
+    _run(test_the_loader_actually_folds_the_war_and_the_aftermath, "test_the_loader_actually_folds_the_war_and_the_aftermath")
+    _run(test_the_explorer_opens_any_of_the_three_dressings_and_defaults_to_one, "test_the_explorer_opens_any_of_the_three_dressings_and_defaults_to_one")
+    _run(test_a_tiles_condition_outline_weights_by_severity_and_nothing_else, "test_a_tiles_condition_outline_weights_by_severity_and_nothing_else")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
 
@@ -31800,6 +31803,277 @@ func test_materiel_fans_off_its_installation_and_clears_the_mark_it_sits_on() ->
     plan.free()
 
 
+func test_the_loader_actually_folds_the_war_and_the_aftermath() -> void:
+    """⚠⚠ THE REPLACEMENT `FOLDS_WAR_ROWS` SPECIFIED BEFORE THIS WINDOW EXISTED.
+
+    The constant's own comment, written when the flag was `false`, said what
+    had to replace the check that asserted it: NOT "assert the flag is true",
+    which only asserts that someone typed it, but **that the city at `t_war + 1`
+    differs from the city at the last pre-war year on at least one tile the war
+    struck, read through this loader rather than around it.** That is this test.
+
+    ⚠ IT GOES THROUGH `load_city`, NOT THROUGH THE FOLD. Reading the rows here
+    and calling `WarFold.conditions_at` myself would prove the arithmetic while
+    leaving the loader's own composition unexercised -- the replica shape that
+    certified a view which could not open, earlier in this row.
+
+    ⚠ AND THE PRE-WAR YEAR IS THE CONTROL. "The post-war city has damage" is
+    also satisfied by a loader that reports damage at every year, which would be
+    a different defect wearing this fix's clothes. The last pre-war year must
+    come back with NO damage anywhere, from the same call.
+    """
+    var before := CityNode.load_city(2039)
+    var after := CityNode.load_city(2041)
+    check(not before.has("why"),
+            "the city refuses its own last pre-war year: %s" % str(before.get("why", "")))
+    check(not after.has("why"),
+            "the city refuses %d though FOLDS_WAR_ROWS is true: %s"
+                    % [2041, str(after.get("why", ""))])
+    if before.has("why") or after.has("why"):
+        return
+    var c0: Dictionary = before.get("conditions", {})
+    var c1: Dictionary = after.get("conditions", {})
+    check(c0.size() > 0 and c1.size() > 0,
+            "the loader carried %d and %d conditions, so the comparison below compares "
+                    % [c0.size(), c1.size()] + "nothing")
+    # (a) THE CONTROL: no damage anywhere before the war.
+    var early := 0
+    for k in c0:
+        if (c0[k] as Dictionary).get("damage") != null:
+            early += 1
+    check(early == 0,
+            ("%d tiles carry damage at 2039, the last year before the war. The loader is "
+                    + "reporting damage at every year, which is a different defect wearing "
+                    + "this one's clothes") % early)
+    # (b) AND THE CITY DIFFERS AFTER IT, on tiles the war actually struck.
+    var struck := 0
+    var first := ""
+    for k in c1:
+        if (c1[k] as Dictionary).get("damage") != null:
+            struck += 1
+            if first == "":
+                first = str(k)
+    check(struck > 0,
+            "no tile carries damage at 2041, so the war's rows reached the loader and "
+                    + "changed nothing -- which is what folding them through "
+                    + "`DressingFold.fold` would have looked like")
+    # ⚠ THE NAMED TILE, BOTH WAYS: the one place the difference is pinned.
+    check(first != "" and (c0.get(first, {}) as Dictionary).get("damage") == null
+                    and (c1.get(first, {}) as Dictionary).get("damage") != null,
+            "tile %s does not differ between 2039 and 2041, so `differs on a tile the war "
+                    % first + "struck` is unproven on the very tile this test picked")
+    # (c) THE COUNT AGAINST THE ARTEFACT'S OWN BYTES, a different read of the
+    # same rows rather than a number typed from a run.
+    var f := FileAccess.open(CityNode.WAR_TILES + "tiles.%s.jsonl" % CityNode.CITY,
+            FileAccess.READ)
+    check(f != null, "the war's tile rows are not readable, so the oracle below is absent")
+    var want := {}
+    if f != null:
+        for line in f.get_as_text().split("\n"):
+            if str(line).strip_edges() == "":
+                continue
+            var doc = JSON.parse_string(str(line))
+            if typeof(doc) != TYPE_DICTIONARY:
+                continue
+            var e := str((doc as Dictionary).get("event", ""))
+            if e == "damaged" or e == "cleared":
+                want[DressingFold.tile_key((doc as Dictionary)["tile"])] = true
+    check(want.size() > 0, "the artefact names no damaged or cleared tile, so the "
+            + "comparison below is vacuous")
+    var missing := 0
+    for k in want:
+        if not c1.has(k):
+            continue
+        if (c1[k] as Dictionary).get("damage") == null:
+            missing += 1
+    check(missing == 0,
+            "%d tiles the artefact marks damaged or cleared carry no damage in the loader's "
+                    % missing + "own conditions")
+    # (d) THE AFTERMATH'S CLOCK RUNS: 2080 carries decay that 2041 does not.
+    var late := CityNode.load_city(2080)
+    check(not late.has("why"), "the city refuses 2080: %s" % str(late.get("why", "")))
+    if not late.has("why"):
+        var d1 := 0
+        var d2 := 0
+        for k in c1:
+            d1 += 1 if int((c1[k] as Dictionary).get("decay", 0)) > 0 else 0
+        var c2: Dictionary = late.get("conditions", {})
+        for k in c2:
+            d2 += 1 if int((c2[k] as Dictionary).get("decay", 0)) > 0 else 0
+        check(d2 > d1,
+                ("decay covers %d tiles at 2041 and %d at 2080. The aftermath's rows run to "
+                        + "2073, so the later look must carry more -- equal counts mean the "
+                        + "year is not reaching the fold") % [d1, d2])
+    # (e) THE SIX TILES OUTSIDE THE DRESSING, refused rather than dropped.
+    #
+    # ⚠ THEY ARE NOT A DATA ERROR, which the enumeration showed: all six carry
+    # ONE feature the war placed, caused by a single installation -- **which is
+    # one of the ten holdouts the BASIN view draws as a blue cross** -- and
+    # occupied by that same holdout in the aftermath. The war built on ground
+    # the city never built on, and an army is not confined to a city's extent.
+    # So the count is stated rather than silently dropped, and the view says
+    # what it is.
+    #
+    # ⚠⚠ AND THE TYPE IS NOT NAMED HERE, WHICH COST A GATE TO LEARN. The first
+    # version of this comment quoted the feature id and the installation key,
+    # both of which carry an installation TYPE NAME that decision 973 keeps out
+    # of this public tree. The leak guard caught it -- in this file and in the
+    # commit message that described the same finding -- and it caught it while I
+    # was pleased about the finding, which is exactly when a name gets copied
+    # somewhere to be admired. **The finding survives without the name**: six
+    # tiles, one feature, one installation, one holdout. Nothing above needed
+    # the type to be true.
+    var outside: Array = after.get("outside_the_dressing", [])
+    check(outside.size() == 6,
+            "%d tiles lie outside the dressing, not the 6 measured. If the artefact changed "
+                    % outside.size() + "this is the first place it shows")
+    for k in outside:
+        check(not c1.has(str(k)),
+                "tile %s is outside the dressing and carries a condition anyway, so it "
+                        % str(k) + "would be drawn on ground the dressing does not have")
+    print("the loader folds: 2039 clean, 2041 %d tiles struck (first %s), 2080 deeper decay, "
+            % [struck, first] + "%d tiles outside the dressing refused" % outside.size())
+
+
+func test_the_explorer_opens_any_of_the_three_dressings_and_defaults_to_one() -> void:
+    """⚠⚠ A SELECTION, NEVER A REPOINTED CONSTANT — ruled 2026-12-05, in the
+    owner's words: "keep the default on da6-compact and let me select the city".
+
+    §25 826's second half asks for the dressed settlements' tiles in their damage
+    and decay states, and the measurement that stopped the build was this: **the
+    war and aftermath tile rows exist for `ga-1503010406` and `ga-1504000507`
+    only, while the one view that draws tiles opened `da6-compact`, which has
+    none.** The damaged tiles had no view to be drawn in. Repointing
+    `DressingFold.DIR` would have given them one by taking the explorer's own
+    dressing away, so the dressing became a choice instead.
+
+    ⚠ `DIR` AND `rows_dir(DEFAULT)` ARE ASSERTED EQUAL. Two ways to name one
+    directory is two things to drift, and the whole reason `DIR` survives is that
+    callers who knew one dressing must keep getting it.
+
+    ⚠ AND A WAR ROW MUST NEVER REACH `da6-compact`. It carries none, so this
+    cannot fail today — which is exactly why it is worth checking: a crossed
+    selection would show itself here first and nowhere else.
+    """
+    check(DressingFold.DIR == DressingFold.rows_dir(DressingFold.DEFAULT_DRESSING),
+            "`DIR` is %s and `rows_dir(DEFAULT)` is %s: two names for one directory have "
+                    % [DressingFold.DIR, DressingFold.rows_dir(DressingFold.DEFAULT_DRESSING)]
+                    + "drifted apart")
+    check(DressingFold.DRESSINGS.has(DressingFold.DEFAULT_DRESSING),
+            "the default dressing is not one this client lists")
+    # ⚠ AND THE DEFAULT MUST BE ONE THAT CAN ACTUALLY BE DRAWN. A default without
+    # a palette would open the explorer in the UNKNOWN colour on every tile.
+    check(DressingFold.DRESSINGS_WITH_A_PALETTE.has(DressingFold.DEFAULT_DRESSING),
+            "the default dressing `%s` has no palette, so the view opens with every tile "
+                    % DressingFold.DEFAULT_DRESSING + "in the UNKNOWN colour")
+    # (a) ALL THREE OPEN. A listed dressing that cannot be read is a menu entry
+    # leading nowhere, which the owner would find by selecting it.
+    for id in DressingFold.DRESSINGS:
+        var rows := DressingFold.read_rows(DressingFold.rows_dir(str(id)) + "tiles.jsonl")
+        check(rows.size() > 0,
+                "dressing `%s` is listed and its tiles.jsonl reads %d rows" % [id, rows.size()])
+        # ⚠⚠ A PALETTE IS NOT A GIVEN, AND THAT IS §25 826's SECOND HALF'S BLOCKER.
+        # Measured in this tree and on the artefact host: the only `palette.json`
+        # anywhere is `da6-compact`'s, and it is STAMPED to that dressing. The
+        # city and the town can be selected and placed and have no colours. So
+        # the list is checked against the files rather than assumed — and the day
+        # a `ga-` palette lands, the LIST is what changes, not this test.
+        check(FileAccess.file_exists(DressingCentres.renders_dir(str(id)) + "palette.json")
+                        == DressingFold.DRESSINGS_WITH_A_PALETTE.has(str(id)),
+                ("dressing `%s`: a palette.json %s on disk while the list says %s. If one "
+                        + "has arrived, add it to DRESSINGS_WITH_A_PALETTE -- this view "
+                        + "cannot invent colours") % [id,
+                                "exists" if FileAccess.file_exists(
+                                        DressingCentres.renders_dir(str(id))
+                                        + "palette.json") else "does not exist",
+                                str(DressingFold.DRESSINGS_WITH_A_PALETTE.has(str(id)))])
+    # (b) THE ARGUMENT, in both spellings, with the default and the refusal.
+    check(str(DressingFold.dressing_from_args(PackedStringArray([]))["id"])
+                    == DressingFold.DEFAULT_DRESSING,
+            "a launch with no argument does not open the default dressing")
+    for spelling in [PackedStringArray(["--dressing", "ga-1503010406"]),
+            PackedStringArray(["--dressing=ga-1503010406"])]:
+        var got := DressingFold.dressing_from_args(spelling)
+        check(str(got["id"]) == "ga-1503010406" and str(got["problem"]) == "",
+                "the argument %s opened `%s`" % [str(spelling), str(got["id"])])
+    # ⚠ AN UNKNOWN ID IS REFUSED BY NAME, NOT DEFAULTED. Silently falling back
+    # would answer a typo with the wrong city and say nothing -- the same shape
+    # as the post-war year that used to return the last pre-war state.
+    var bad := DressingFold.dressing_from_args(PackedStringArray(["--dressing", "ga-nope"]))
+    check(str(bad["problem"]) != "" and str(bad["problem"]).contains("ga-nope"),
+            "an unknown dressing was accepted or refused without naming it: `%s`"
+                    % str(bad["problem"]))
+    # (c) WHICH CARRY A WAR, measured against the files rather than the names.
+    for id in DressingFold.DRESSINGS:
+        var has_war := FileAccess.file_exists(CityNode.WAR_TILES + "tiles.%s.jsonl" % id)
+        check(has_war == DressingFold.DRESSINGS_WITH_A_WAR.has(str(id)),
+                "dressing `%s`: the war tile file %s exist and the list says %s"
+                        % [id, "does" if has_war else "does not",
+                                str(DressingFold.DRESSINGS_WITH_A_WAR.has(str(id)))])
+    # (d) AND A WAR ROW NEVER REACHES THE DEFAULT DRESSING.
+    var plain := DressingFold.read_rows(
+            DressingFold.rows_dir(DressingFold.DEFAULT_DRESSING) + "tiles.jsonl")
+    var none := WarFold.conditions_at(plain, [], [], 2080, {})
+    check((none["by_tile"] as Dictionary).is_empty()
+                    and (none["orphans"] as Array).is_empty(),
+            "the default dressing produced %d conditions from no war rows at all, so "
+                    % (none["by_tile"] as Dictionary).size() + "something is reaching it "
+                    + "that should not")
+    print("the dressings: %d selectable (%s), default %s, %d with a war; an unknown id is "
+            % [DressingFold.DRESSINGS.size(), ", ".join(DressingFold.DRESSINGS),
+                    DressingFold.DEFAULT_DRESSING, DressingFold.DRESSINGS_WITH_A_WAR.size()]
+            + "refused by name")
+
+
+func test_a_tiles_condition_outline_weights_by_severity_and_nothing_else() -> void:
+    """THE OWNER'S AXIS, AND THE MEASUREMENT THAT CHOSE IT.
+
+    Hue carries the tile's class and lightness carries its density, and at full
+    density every class collapses to a luminance of 0.022..0.135 -- so a damaged
+    tile drawn darker is indistinguishable from `transport` and from its own
+    neighbours. The city is drawn on a LIGHT ground (0.905), the opposite of the
+    basin's, so the basin's contrast intuitions invert here. Outline, pattern and
+    symbol were free; the owner took "a thin outline" for the common case and
+    "heavier outline, scaling with severity" for the rare ones.
+
+    ⚠ WEIGHT AND NOT COLOUR, BECAUSE THE DISTRIBUTION IS SKEWED PAST WHAT A
+    COLOUR CAN SERVE: decay stage 1 alone is 17,569 tiles -- a third of the city
+    -- against 238 damaged, 41 cleared, 387 at stage 2 and **two** at stage 3.
+    """
+    check(DressingDraw.condition_width(0, 20.0) == 0.0,
+            "an untouched tile is given an outline, so a third of the city would be ringed "
+                    + "for nothing")
+    var thin := DressingDraw.condition_width(1, 20.0)
+    var thick := DressingDraw.condition_width(4, 20.0)
+    check(thin > 0.0 and thick > thin,
+            "the outline does not thicken with severity: %.2f at gravity 1 and %.2f at 4"
+                    % [thin, thick])
+    check(thick <= DressingDraw.CONDITION_MAX_PX,
+            "the outline reaches %.2f px, past its own maximum" % thick)
+    # ⚠ CAPPED AGAINST THE TILE, or an outline becomes a fill and we are back on
+    # the lightness axis that density already owns.
+    check(DressingDraw.condition_width(4, 2.0) <= 2.0 * 0.25 + 1.0,
+            "on a 2 px tile the outline is %.2f px wide, which is a fill"
+                    % DressingDraw.condition_width(4, 2.0))
+    # THE GRAVITY ITSELF, from the contract's order rather than a typed rank.
+    var c := CatalogueContract.load_from()
+    var types: Array = []
+    for name in c.types:
+        types.append({"type": name, "damage_states": (c.types[name] as Dictionary)["damage_states"]})
+    var order := WarFold.severity_order(types)
+    check(WarFold.gravity_of({}, order) == 0,
+            "an untouched tile has a gravity above zero")
+    var light := WarFold.gravity_of({"damage": null, "decay": 1, "occupied": false}, order)
+    var hit := WarFold.gravity_of({"damage": "damaged", "decay": 0, "occupied": false}, order)
+    var razed := WarFold.gravity_of({"damage": "cleared", "decay": 0, "occupied": false}, order)
+    check(light > 0 and hit > light and razed > hit,
+            ("gravity does not rise with severity: decay 1 gives %d, damaged %d, cleared %d "
+                    + "-- and the contract's order is %s") % [light, hit, razed, str(order)])
+    print("the condition outline: gravity 0 draws none; decay-1 %d < damaged %d < cleared %d; "
+            % [light, hit, razed] + "%.1f..%.1f px, capped at a quarter of the tile"
+            % [thin, thick])
+
+
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:
     """THE HAZARD, CLOSED AND CONTROLLED BOTH WAYS.
 
@@ -31861,14 +32135,24 @@ func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:
     check(WarRows.post_war_refusal("x", last + 1, last, true) == "",
             "a caller that folds the war's rows is still refused, so the refusal cannot be "
                     + "lifted and §25 backlog 826's second half would have to route around it")
-    # THE REAL LOADER, at a post-war year, must return that same text.
+    # ⚠⚠ THE LOADER NO LONGER REFUSES, AND THAT IS THE POINT OF THIS WINDOW.
+    # `FOLDS_WAR_ROWS` is `true` as of 2026-12-05: the city reads the war's and
+    # the aftermath's own tile rows, so a post-war year is answerable and the
+    # refusal correctly lifts. What used to be checked here -- that
+    # `load_city(last + 1)` returns the refusal -- WOULD NOW BE ASSERTING THE
+    # HOLE IS STILL OPEN.
+    #
+    # The replacement is NOT "assert the flag is true", which only asserts that
+    # someone typed it. It is
+    # `test_the_loader_actually_folds_the_war_and_the_aftermath`, which the
+    # constant's own comment specified before this window existed: the city at
+    # `t_war + 1` must DIFFER from the city at the last pre-war year on a tile
+    # the war struck, read through the loader.
     var bundle := CityNode.load_city(last + 1)
-    check(bundle.has("why"),
-            "CityNode.load_city(%d) returned a drawable bundle: the hazard is open and the "
-                    % (last + 1) + "undamaged city would be drawn at a post-war year")
-    check(str(bundle.get("why", "")) == refusal,
-            "the loader's refusal is not `WarRows.post_war_refusal`'s words, so the hole "
-                    + "is described in two places and they can drift")
+    check(not bundle.has("why"),
+            "CityNode.load_city(%d) still refuses: %s -- the rows are read now, so a "
+                    % [last + 1, str(bundle.get("why", ""))] + "refusal here means the "
+                    + "fold did not reach the loader")
     # ⚠⚠ WHEN THIS FLAG FLIPS, THIS CHECK MUST BE REPLACED, NOT UPDATED.
     # A declaration lies in both directions: set `true` by hand with nothing
     # behind it, it lifts the refusal straight back into the hole -- the fold is
@@ -31879,10 +32163,8 @@ func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:
     # tile the war struck, read THROUGH the loader rather than around it. The
     # constant's own comment carries the same instruction, so whoever flips it
     # meets this from either side.
-    check(not CityNode.FOLDS_WAR_ROWS,
-            "CityNode declares it folds the war's rows. If that is now true this test's "
-                    + "premise is gone and this check must be REPLACED by one that the view "
-                    + "actually folds -- not updated to assert the new value, which would "
-                    + "only assert that someone typed it")
+    check(CityNode.FOLDS_WAR_ROWS,
+            "CityNode no longer declares that it folds the war's rows, so the refusal above "
+                    + "should be back and this test's shape is wrong for the code")
     print("the post-war refusal: %d answerable, %d refused with words naming both years, "
             % [last, last + 1] + "4 earlier years unaffected, and it lifts on a folding caller")
