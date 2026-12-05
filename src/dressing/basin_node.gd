@@ -55,13 +55,24 @@ const FOOTPRINT_ALPHA := 0.10
 ## HAZARD. These were `MARKER_PX` and `DRESSED_MARKER_PX` at 2.5 and 4.5 — and
 ## they were DRAWN UNITS, so the names said "px" and meant 2,500 m and 4,500 m
 ## of ground. The values here are radii on the owner's SCREEN, divided by the
-## live zoom in `_draw`, so a marker is the same size at every zoom. The interim
-## values are today's on-screen sizes at the first look's fit zoom of 0.45:
-## 2.5 x 0.45 = 1.125 and 4.5 x 0.45 = 2.025, i.e. 2.25 px and 4.05 px across.
-## The owner declined "larger markers", so the size is PRESERVED rather than
-## chosen again; `BasinView.drawn_for_screen_px` carries the consequence.
-const MARKER_SCREEN_PX := 1.125
-const DRESSED_MARKER_SCREEN_PX := 2.025
+## live zoom in `_draw`, so a marker is the same size at every zoom.
+##
+## ⚠⚠ THE SIZE IS THE OWNER'S RULING OF 2026-12-04 AND NO LONGER AN INTERIM.
+## They declined "larger markers" before the first look, saw it, and came back
+## with **"I couldn't resolve it. make the markers bigger"** — so this is their
+## number to judge now, not mine to preserve.
+##
+## WHY 5.0 AND NOT A GUESS. The previous radius of 1.125 drew a 2.25 px dot, and
+## px here are the FRAMEBUFFER's. Their display reports 3024 physical pixels wide
+## while macOS describes it to them as "looks like 1920", so one logical point is
+## about 1.575 physical pixels and that dot was **1.43 points across** — roughly
+## a single pixel on an ordinary screen, which is below what a coloured dot can
+## carry. 5.0 draws 10 px, about 6.3 points, which is a dot a reader can see is a
+## dot. Crowding was checked rather than hoped: at the fit the basin spans
+## 1172 x 1746 px and the three layers have ~1,545 DISTINCT points between them,
+## so 10 px discs cover about 6% of it.
+const MARKER_SCREEN_PX := 5.0
+const DRESSED_MARKER_SCREEN_PX := 9.0
 
 ## ⚠⚠ NOTHING DRAWS THE LARGER MARKER TODAY, AND THE OWNER WAS TOLD OTHERWISE.
 ## The handover note for the first look said, under "two things in this view are
@@ -113,6 +124,33 @@ var extents: Dictionary = {}
 var structures: Array = []
 var installations: Array = []
 var materiel: Array = []
+
+## Where the materiel rows can actually be drawn, from
+## `BasinView.materiel_points`. **The canvas iterates this and the legend counts
+## it**, so the number the owner reads is the number drawn by construction
+## rather than by a second count agreeing with the first.
+##
+## ⚠ IT IS SHORTER THAN `materiel`, AND THE GAP IS REPORTED RATHER THAN CLOSED:
+## 27 rows carry no `position`, and materiel gets no centroid fallback because
+## that would draw it where its row does not claim it is.
+var materiel_places: Array = []
+
+## Where each structure is drawn, `key -> [x, y]` in map metres, from
+## `BasinView.structure_points`. **Computed once at bind over the FULL table**,
+## so a later per-year filter changes which structures are drawn and not where
+## any of them sits.
+##
+## ⚠ THESE POSITIONS ARE DRAWN, NOT DATA. The row asserts a NODE of 104 to
+## 2,618 km2 and nothing finer; where inside it a structure appears is this
+## client's arrangement so a reader can tell two apart. The legend says exactly
+## that, in those words, and nothing writes these numbers anywhere.
+var structure_places: Dictionary = {}
+
+## What the arrangement cost: `min_d` in cells, the node that was tightest, and
+## any node it refused. Read by the legend so the owner is told the separation
+## they actually have rather than the one the biggest stack happens to get.
+var spread: Dictionary = {}
+
 var problem: String = ""
 
 ## The camera's live zoom, so a radius wanted in SCREEN pixels can be turned
@@ -171,6 +209,26 @@ func bind_basin() -> void:
             WarRows.MATERIEL_FIELDS, probs)
     if not probs.is_empty():
         problem = str(probs[0])
+        return
+    # ONCE, HERE: the placements every later read shares.
+    materiel_places = BasinView.materiel_points(materiel, extents, raster_transform)
+    # THE STRUCTURE SPREAD, over the FULL table and never per year (A1). The
+    # second raster pass is paid here, for the 523 nodes that carry structures
+    # only, and never for the other 631.
+    var wanted := {}
+    for entry in structures:
+        if typeof(entry) == TYPE_DICTIONARY:
+            wanted[str((entry as Dictionary).get("node", ""))] = true
+    var cells := BasinView.cells_by_node(layer, wanted)
+    spread = BasinView.structure_points(structures, cells, extents, raster_transform)
+    structure_places = spread["points"]
+    # ⚠ A3: A NODE THAT CANNOT SEPARATE ITS STRUCTURES IS REFUSED LOUDLY. Two
+    # structures sharing a cell would be two markers at one point wearing the
+    # appearance of a spread, which is worse than the stack it replaced because
+    # the legend would be claiming they had been told apart.
+    var refused: Array = spread["refused"]
+    if not refused.is_empty():
+        problem = "the structure spread could not place every structure: %s" % str(refused[0])
 
 
 ## The two declared looks, derived and never typed.
@@ -251,15 +309,24 @@ func _draw() -> void:
         draw_line(_px(seg[0], seg[1]), _px(seg[2], seg[3]),
                 Color(0.6, 0.6, 0.65, 0.5), conveyance_w)
     # (3) THE STRUCTURES, at their node anchors.
+    #
+    # ⚠⚠ SPREAD INSIDE THE NODE, AND THE POSITIONS ARE DRAWN AND NOT DATA.
+    # `structures.jsonl` carries `node` and no `position` — measured against
+    # `WarRows.STRUCTURE_FIELDS` and the artefact's own rows — so 1,827 rows
+    # resolved to 523 points and 97.5% of them were painted on top of another.
+    # The owner looked, could not resolve it, and chose (c): arrange them inside
+    # the node's own cells so they can be told apart.
+    #
+    # **What the row asserts is the NODE.** Where inside it each structure sits
+    # is this client's arrangement, stated as such in the legend, written
+    # nowhere. The place is looked up BY KEY so that a per-year filter could
+    # change which structures are drawn without moving any of them.
     for entry in structures:
         var r: Dictionary = entry
-        var id := str(r.get("node", ""))
-        if not extents.has(id):
+        var at: Array = structure_places.get(str(r.get("key", "")), [])
+        if at.is_empty():
             continue
-        var c := BasinView.centroid_m(extents[id], raster_transform)
-        if c.is_empty():
-            continue
-        draw_circle(_px(c[0], c[1]), marker, state_colour(str(r.get("state", ""))))
+        draw_circle(_px(at[0], at[1]), marker, state_colour(str(r.get("state", ""))))
     # (4) THE INSTALLATIONS, placed by their fraction inside the node.
     for entry in installations:
         var r: Dictionary = entry
@@ -278,18 +345,24 @@ func _draw() -> void:
         if bool(r.get("holdout", false)):
             col = Color(1.0, 0.85, 0.2, 1.0)
         draw_circle(_px(at[0], at[1]), marker, col)
-    # (5) THE MATERIEL, same placement rule.
-    for entry in materiel:
-        var r: Dictionary = entry
-        var id := str(r.get("node", ""))
-        if not extents.has(id):
-            continue
-        var pos = r.get("position", null)
-        var at: Array = []
-        if typeof(pos) == TYPE_ARRAY and (pos as Array).size() >= 2:
-            at = BasinView.position_in_node(pos as Array, extents[id], raster_transform)
-        if at.is_empty():
-            continue
+    # (5) THE MATERIEL, same placement rule — but NOT the same fallback.
+    #
+    # ⚠ 27 OF THE 823 ROWS CARRY NO `position` AND ARE DRAWN NOWHERE. An
+    # installation without one falls back to its node's centroid (section 4);
+    # materiel does not. Measured: 796 rows carry a position, and the 823 resolve
+    # to 480 distinct points.
+    #
+    # What changed is the REPORTING, not the drawing: the legend used to say "823
+    # materiel rows" while this loop drew 796, and it now states drawn and
+    # undrawn separately, from THIS list. A count that claims more than the
+    # canvas holds is the same defect as implying a separation the data lacks.
+    #
+    # The fallback is still NOT added, and not because it would be hard: materiel
+    # at a centroid is materiel drawn where its row does not claim it is. Whether
+    # those 27 rows owe a position is a data question, filed for the humans lane,
+    # and not a drawing decision to settle here.
+    for place in materiel_places:
+        var at: Array = place
         draw_circle(_px(at[0], at[1]), materiel_r,
                 Color(0.5, 0.45, 0.4, 0.8))
 

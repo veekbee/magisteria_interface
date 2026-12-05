@@ -392,9 +392,13 @@ static func clamp_camera_px(cx: float, cy: float, zoom: float, view_w: float,
 ## inflates each dot into a blob as the view closes in, re-hiding exactly what
 ## the zoom was for — but it means **zooming in separates the markers without
 ## enlarging them**. What grows is the footprints, the conveyances and the
-## spacing. The owner declined "larger markers", so the interim keeps today's
-## on-screen size; if 2.25 px across still reads too small at the next look, it
-## is now one number in one place, named for its unit.
+## spacing.
+##
+## ⚠ AND THAT CONSEQUENCE WAS PAID ALREADY. The first look kept the owner's
+## previous on-screen size, 2.25 px across, because they had declined larger
+## markers before seeing it. Their verdict afterwards was "I couldn't resolve it.
+## make the markers bigger", so the size is now THEIRS and lives in `BasinNode`.
+## The sentence above is why that was a constant and not a rework.
 ##
 ## A non-positive zoom returns `0.0` — nothing drawn — rather than a radius
 ## that would cover the basin. An invisible marker is a visible failure; a
@@ -427,3 +431,280 @@ static func window_size_for(screen_w: int, screen_h: int) -> Array:
         return []
     return [int(floor(float(screen_w) * WINDOW_FILL)),
             int(floor(float(screen_h) * WINDOW_FILL))]
+
+
+## Where each materiel row can actually be drawn, as `[x, y]` float64 pairs.
+##
+## ⚠⚠ THE LIST THE CANVAS ITERATES AND THE NUMBER THE LEGEND REPORTS ARE THE
+## SAME LIST, AND THAT IS THE WHOLE POINT OF THIS FUNCTION EXISTING. The legend
+## used to say "823 materiel rows" while `_draw` skipped every row without a
+## `position` — **27 of them, drawn nowhere, counted anyway.** A second count
+## computed beside the draw loop would be a replica of it, which is the shape
+## that let a view ship unopenable earlier in this window: it would prove
+## something true about the rows while the canvas did something else. So the
+## placement happens once, here, and both the drawing and the reported count
+## read this list.
+##
+## Rows are omitted when they name no known node or carry no usable `position`.
+## **NO CENTROID FALLBACK**, deliberately, and not because it would be hard:
+## materiel at a node's centroid is materiel drawn where its row does not claim
+## it is. Installations do fall back, because an installation's row asserts the
+## node itself. Which behaviour those 27 rows deserve is a data question for the
+## humans lane, not a drawing decision — so this reports the gap instead of
+## closing it.
+static func materiel_points(rows: Array, extents_by_id: Dictionary,
+        transform: Array) -> Array:
+    var out: Array = []
+    for entry in rows:
+        if typeof(entry) != TYPE_DICTIONARY:
+            continue
+        var r: Dictionary = entry
+        var id := str(r.get("node", ""))
+        if not extents_by_id.has(id):
+            continue
+        var pos = r.get("position", null)
+        if typeof(pos) != TYPE_ARRAY or (pos as Array).size() < 2:
+            continue
+        var at := position_in_node(pos as Array, extents_by_id[id], transform)
+        if at.is_empty():
+            continue
+        out.append(at)
+    return out
+
+
+## How many rows share a value of one field: `{rows, points, worst}`.
+##
+## ⚠ IT MEASURES THE DATA'S OWN GRANULARITY, NOT THE DRAWING — and the
+## distinction is the whole reason the legend can be honest. `structures.jsonl`
+## carries `node` and no `position`, so **the rows resolve to 1,827 over 523
+## nodes, 97.5% of them not alone, 38 at the densest**: that is a fact about the
+## artefact and stays true whatever the view does with it.
+##
+## Until the owner chose (c) it was also a fact about the canvas, because each
+## structure was drawn at its node's centroid — one point however many rows, which
+## is what they could not resolve. They are now spread inside the node's own cells
+## by `structure_points`, so the canvas separates what the data does not. **The
+## legend reports both**: the granularity from here, and the separation from the
+## spread, because reporting only the second would imply the rows located each
+## structure and reporting only the first would imply the view still stacks them.
+##
+## The numbers are derived at bind time and never written down here, because a
+## count typed into a legend is a claim about a run rather than a reading of one.
+static func stacking(rows: Array, field: String) -> Dictionary:
+    var per := {}
+    for entry in rows:
+        if typeof(entry) != TYPE_DICTIONARY:
+            continue
+        var key := str((entry as Dictionary).get(field, ""))
+        if key == "":
+            continue
+        per[key] = int(per.get(key, 0)) + 1
+    var worst := 0
+    for key in per:
+        worst = maxi(worst, int(per[key]))
+    return {"rows": rows.size(), "points": per.size(), "worst": worst}
+
+
+# --------------------------------------------------------------------------
+# THE STRUCTURE SPREAD -- owner's choice (c) of 2026-12-04, manager's mechanism
+# rulings 2252 with amendments A1-A4.
+#
+# ⚠⚠ WHY THIS EXISTS: `structures.jsonl` CARRIES NO `position`. Measured on the
+# fetched artefact -- 1,827 rows over 523 distinct nodes, 97.5% of rows not alone
+# at their node, 38 at the worst -- so drawing each at its node's centroid put
+# most of them exactly on top of one another, and the owner's verdict after the
+# look was "I couldn't resolve it". A bigger marker could not fix that and no
+# zoom could either.
+#
+# ⚠⚠ AND WHAT IS DRAWN HERE IS NOT WHAT THE DATA SAYS. The row asserts a NODE,
+# which is 104 to 2,618 square kilometres. Where inside it a structure appears is
+# this client's arrangement, chosen so a reader can tell two structures apart --
+# it is **drawn, not data**, the legend says so in those words, and it is written
+# to no artefact, export or pin. If it is ever mistaken for a position, the view
+# has done harm that no amount of accuracy elsewhere repairs.
+# --------------------------------------------------------------------------
+
+## Every cell each wanted node covers, as `node id -> Array[Vector2]` of
+## `(col, row)`.
+##
+## ⚠ A SECOND RASTER PASS, AND IT IS NOT FREE: ~314k cells over the 523 nodes
+## that carry structures, a few megabytes and a second or two at bind. `extents`
+## keeps only sums and bounds, which is right for a centroid and useless for a
+## spread, because a node's footprint is a NON-CONVEX set of 1 km cells -- the
+## worst stack's node is 63% of its own bounding box. Placing inside the box
+## would put structures in the 37% that is not the node.
+##
+## ⚠ `Vector2` IS SAFE HERE AND NOWHERE ELSE IN THIS FILE. These are CELL
+## INDICES, 0..997 by 0..1485, which float32 represents exactly; the file's ban on
+## `Vector2` is about MAP METRES, where the basin's x0 of -1,809,292.9 makes the
+## ulp 0.125 m. Cells become metres through `pixel_centre_m` at the end, in
+## float64, once.
+##
+## Plain `Array` and not `PackedVector2Array` during accumulation on purpose: a
+## packed array is a copy-on-write VALUE in GDScript, so `dict[key].append(x)`
+## silently mutates a temporary, and growing one through a dictionary 314k times
+## would copy it each time.
+static func cells_by_node(layer: ResidenceLayer, wanted: Dictionary) -> Dictionary:
+    var out := {}
+    if layer == null or not layer.is_loaded():
+        return out
+    for row in layer.height:
+        for col in layer.width:
+            var n := layer.node_index_at(col, row)
+            if n == 0:
+                continue
+            var id: String = layer.node_of_index.get(n, "")
+            if id == "" or not wanted.has(id):
+                continue
+            if not out.has(id):
+                out[id] = []
+            (out[id] as Array).append(Vector2(float(col), float(row)))
+    return out
+
+
+## A node's cells ordered by distance from its own centroid, ties by raster order.
+##
+## ⚠ THE ORDER IS THE AMENDMENT A4 FIX, AND THE ARTEFACT IT AVOIDS IS VISIBLE.
+## Walking raster order would make the first accepted cell the node's
+## top-left-most, so every SINGLETON -- 45 of them -- would sit against the upper
+## left edge of its area, in a line, which a reader would read as data. Ordering
+## from the centroid outward puts a lone structure at the centre of its node and
+## lets stacks grow outward from there. Still a total order, so still
+## deterministic: the tie-break on (row, col) is unique per cell.
+static func _cells_from_centre(cells: Array, cx: float, cy: float) -> Array:
+    var sorted := cells.duplicate()
+    sorted.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+        var da := (a.x - cx) * (a.x - cx) + (a.y - cy) * (a.y - cy)
+        var db := (b.x - cx) * (b.x - cx) + (b.y - cy) * (b.y - cy)
+        if da != db:
+            return da < db
+        if a.y != b.y:
+            return a.y < b.y
+        return a.x < b.x)
+    return sorted
+
+
+## `needed` cells from a node, as far apart as the node allows:
+## `{cells, d}` where `d` is the minimum separation achieved, in cells.
+##
+## Greedy: walk the centre-outward order and accept a cell only when it is at
+## least `d` from every cell already accepted, starting at
+## `floor(sqrt(cells / needed))` and stepping down until `needed` fit.
+##
+## ⚠ IT ALWAYS TERMINATES AT `d >= 1`, which is a property and not a hope: two
+## DISTINCT cells are at least 1 apart, so `d = 1` accepts every cell in order
+## and reaches `needed` whenever `needed <= cells.size()`. Capacity is the
+## caller's to refuse -- see `structure_points` -- and `d = -1` reports it here
+## rather than overlapping silently.
+##
+## No RNG, no clock, **no year**: the inputs are a cell set, a centroid and a
+## count. Amendment A1's deeper requirement -- that the COUNT not vary by year --
+## is the caller's, and `structure_points` takes the full table.
+static func spread_cells(cells: Array, cx: float, cy: float, needed: int) -> Dictionary:
+    if needed <= 0 or cells.is_empty():
+        return {"cells": [], "d": 0.0}
+    if needed > cells.size():
+        return {"cells": [], "d": -1.0}
+    var ordered := _cells_from_centre(cells, cx, cy)
+    var d := int(floor(sqrt(float(cells.size()) / float(needed))))
+    if d < 1:
+        d = 1
+    while d >= 1:
+        var acc: Array = []
+        for c in ordered:
+            var ok := true
+            for a in acc:
+                if (c as Vector2).distance_squared_to(a as Vector2) < float(d * d):
+                    ok = false
+                    break
+            if ok:
+                acc.append(c)
+                if acc.size() == needed:
+                    break
+        if acc.size() == needed:
+            return {"cells": acc, "d": float(d)}
+        d -= 1
+    return {"cells": [], "d": -1.0}
+
+
+## Where each structure is drawn, as `key -> [x, y]` float64 map metres, plus
+## what the arrangement cost: `{points, min_d, min_d_node, refused}`.
+##
+## ⚠ A1: THE LAYOUT IS COMPUTED OVER THE FULL TABLE AND NEVER PER YEAR. "No
+## year argument" is not enough on its own: fed only the rows visible in a drawn
+## year, a node's `needed` would change between 2041 and 2080, `d` would change
+## with it, and **every structure in that node would move** -- a view implying
+## the basin rearranged itself in forty years when the rows say nothing happened.
+## Nothing filters by year today (`_draw` never reads `_year`), so this is a guard
+## for the data that will. Positions are looked up BY KEY at draw time, so a
+## later year filter changes which are drawn and not where any of them is.
+##
+## ⚠ THE WITHIN-NODE ORDER IS A SORT ON `key`, which the artefact carries on
+## every row and which is unique across all 1,827 -- measured, not assumed. Never
+## file order: a re-emitted artefact with the same rows in another order would
+## otherwise move every structure.
+##
+## ⚠ A3: CAPACITY IS REFUSED, NOT ABSORBED. A node with fewer cells than
+## structures cannot separate them at all, and the caller must say so rather than
+## quietly stack two in one cell.
+static func structure_points(structures: Array, cells: Dictionary,
+        extents_by_id: Dictionary, transform: Array) -> Dictionary:
+    var keys_by_node := {}
+    for entry in structures:
+        if typeof(entry) != TYPE_DICTIONARY:
+            continue
+        var r: Dictionary = entry
+        var node := str(r.get("node", ""))
+        var key := str(r.get("key", ""))
+        if node == "" or key == "":
+            continue
+        if not keys_by_node.has(node):
+            keys_by_node[node] = []
+        (keys_by_node[node] as Array).append(key)
+    var points := {}
+    var refused: Array = []
+    var min_d := INF
+    var min_d_node := ""
+    for node in keys_by_node:
+        var keys: Array = keys_by_node[node]
+        keys.sort()
+        if not cells.has(node) or not extents_by_id.has(node):
+            refused.append("%s: no cells were collected for it" % node)
+            continue
+        var cs: Array = cells[node]
+        var e: Dictionary = extents_by_id[node]
+        var n := int(e.get("n", 0))
+        if n <= 0 or cs.size() < keys.size():
+            refused.append("%s carries %d structures and only %d cells"
+                    % [node, keys.size(), cs.size()])
+            continue
+        var cx := float(e["sum_col"]) / float(n)
+        var cy := float(e["sum_row"]) / float(n)
+        var got := spread_cells(cs, cx, cy, keys.size())
+        var placed: Array = got["cells"]
+        if placed.size() != keys.size():
+            refused.append("%s: the spread placed %d of %d structures"
+                    % [node, placed.size(), keys.size()])
+            continue
+        if float(got["d"]) < min_d:
+            min_d = float(got["d"])
+            min_d_node = node
+        for i in keys.size():
+            var c: Vector2 = placed[i]
+            points[str(keys[i])] = pixel_centre_m(c.x, c.y, transform)
+    return {"points": points, "min_d": 0.0 if min_d == INF else min_d,
+            "min_d_node": min_d_node, "refused": refused}
+
+
+## The zoom at which a separation of `d` cells reaches a marker's diameter.
+##
+## ⚠ A2: THE HONEST SEPARATION FIGURE IS THE TIGHTEST NODE'S, NOT THE BIGGEST
+## STACK'S. A node with few cells and three structures can end up closer together
+## than the 38-structure node does, so the number the owner is given comes from
+## the minimum `d` over every node, and this converts it into the thing they
+## actually experience: the zoom at which those two markers stop touching.
+static func zoom_to_separate(d_cells: float, marker_screen_px: float) -> float:
+    if d_cells <= 0.0:
+        return 0.0
+    return 2.0 * marker_screen_px / d_cells
+

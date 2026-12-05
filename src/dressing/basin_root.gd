@@ -277,9 +277,35 @@ func _say_bound(year: int, years: Array[int]) -> void:
     lines.append("%d  (the declared looks are %s)" % [year, str(years)])
     # The label, READ from the arithmetic layer.
     lines.append(_plan.label())
-    lines.append("%d nodes, %d structures, %d installations, %d materiel rows"
+    # ⚠ THE COUNTS SAY WHAT IS DRAWN, NOT WHAT WAS READ. The materiel line used
+    # to report every row while the canvas drew only the ones with a `position`.
+    var drawn_mat: int = _plan.materiel_places.size()
+    var undrawn_mat: int = _plan.materiel.size() - drawn_mat
+    lines.append("%d nodes, %d structures, %d installations, %d materiel drawn"
             % [_plan.extents.size(), _plan.structures.size(),
-                    _plan.installations.size(), _plan.materiel.size()])
+                    _plan.installations.size(), drawn_mat]
+            + ("; %d carry no position and are not drawn" % undrawn_mat
+                    if undrawn_mat > 0 else ""))
+    # ⚠⚠ THE SPREAD'S LABEL, AND IT MUST SAY "NOT DATA" PLAINLY. Structures carry
+    # a node and no position, so until the owner chose (c) a node's structures
+    # were ONE point however many rows -- 1,827 at 523 points, which is what they
+    # could not resolve. They are now arranged inside the node's own cells so they
+    # can be told apart, and **that arrangement is this client's, not the rows'**.
+    # A reader who mistook it for a position would be reading a 2,618 km2 claim as
+    # a street address, which no accuracy elsewhere in this view would repair.
+    var stack := BasinView.stacking(_plan.structures, "node")
+    lines.append("structures are spread inside their node's own area so they can be told "
+            + "apart; where each sits within it is DRAWN, NOT DATA")
+    # ⚠ THE SEPARATION IS THE TIGHTEST NODE'S, NOT THE DENSEST ONE'S (A2), and
+    # the figure that matters to a reader is the ZOOM at which two markers stop
+    # touching -- which is above the fit, so the whole-basin view stays merged and
+    # the legend says both numbers rather than implying the spread fixed it.
+    var min_d := float(_plan.spread.get("min_d", 0.0))
+    lines.append(("%d structures over %d nodes, %d at the densest; the tightest node parts "
+            + "them by %d km, so they separate at zoom %.1f and the whole basin sits at "
+            + "%.2f")
+            % [int(stack["rows"]), int(stack["points"]), int(stack["worst"]), int(min_d),
+                    BasinView.zoom_to_separate(min_d, BasinNode.MARKER_SCREEN_PX), _zoom])
     lines.append("the two dressed settlements are shown as node markers only; "
             + "their tiles are the city view's")
     # ⚠ THE SCALE IS STATED IN METRES PER SCREEN PIXEL, which is the unit the
@@ -290,6 +316,21 @@ func _say_bound(year: int, years: Array[int]) -> void:
             % [_found, int(round(BasinView.metres_per_screen_px(_zoom))),
                     int(round(BasinView.metres_per_screen_px(BasinView.MAX_ZOOM)))]
             + "closest zoom")
+    # ⚠⚠ THE DISPLAY'S OWN NUMBERS, PRINTED BECAUSE A MARKER'S SIZE IS IN
+    # FRAMEBUFFER PIXELS AND NOBODY IN THIS LANE HAS EVER READ THE SCALE.
+    # `screen_get_usable_rect` returned PHYSICAL pixels at the last look, so
+    # `MARKER_SCREEN_PX` is framebuffer pixels — which on a Retina panel is about
+    # half the size a reader expects, and may be most of "I couldn't resolve it".
+    # The ruled follow-up is to convert sizes through the scale; it is NOT done
+    # here, because dividing by a number nobody has printed is how a 27% error
+    # gets built in silently on a SCALED Retina mode, where the backing factor
+    # (likely 2.0) is not the ratio the eye sees (3024/1920 = 1.575).
+    #
+    # ⚠ THE pt AND mm BELOW ARE DERIVED FROM THE PRINTED FIGURES, NOT MEASURED.
+    # They are arithmetic on whatever the engine just reported, and they are
+    # labelled so because the whole reason this line exists is that an unread
+    # number was about to be trusted.
+    lines.append(_display_scale_line())
     lines.append(GESTURES)
     _say("\n".join(lines))
 
@@ -306,3 +347,21 @@ func show_other_look() -> void:
     var next: int = years[1] if _plan.current_look() == years[0] else years[0]
     _plan.set_look(next)
     _say_bound(next, years)
+
+
+## What the display reports, and what the marker size comes to under it.
+##
+## Read at the moment it is printed, never carried from a plan: see the line this
+## replaces in `basin_view.gd`'s frame section, where a number quoted from a plan
+## missed by 13% and a number guessed from an API missed by 80%.
+func _display_scale_line() -> String:
+    var i := DisplayServer.window_get_current_screen()
+    var scale := DisplayServer.screen_get_scale(i)
+    var size := DisplayServer.screen_get_size(i)
+    var dpi := DisplayServer.screen_get_dpi(i)
+    var across := 2.0 * BasinNode.MARKER_SCREEN_PX
+    var pt := across / scale if scale > 0.0 else 0.0
+    var mm := across / float(dpi) * 25.4 if dpi > 0 else 0.0
+    return ("scale %.2f, screen %d x %d, %d dpi · a marker is %.1f px across, "
+            + "which these figures imply is %.1f pt / %.2f mm (derived, not measured)") \
+            % [scale, size.x, size.y, dpi, across, pt, mm]

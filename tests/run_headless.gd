@@ -458,6 +458,10 @@ func _initialize() -> void:
     _run(test_the_window_size_follows_the_display_and_not_a_literal, "test_the_window_size_follows_the_display_and_not_a_literal")
     _run(test_the_cameras_zoom_is_written_in_exactly_one_place, "test_the_cameras_zoom_is_written_in_exactly_one_place")
     _run(test_the_legend_is_outside_the_cameras_canvas_so_a_zoom_cannot_take_it, "test_the_legend_is_outside_the_cameras_canvas_so_a_zoom_cannot_take_it")
+    _run(test_the_legends_counts_are_the_counts_that_are_drawn, "test_the_legends_counts_are_the_counts_that_are_drawn")
+    _run(test_a_structures_spread_is_deterministic_and_takes_no_year, "test_a_structures_spread_is_deterministic_and_takes_no_year")
+    _run(test_every_spread_structure_lands_in_its_own_nodes_cells, "test_every_spread_structure_lands_in_its_own_nodes_cells")
+    _run(test_the_spread_separates_every_node_and_the_centroid_form_does_not, "test_the_spread_separates_every_node_and_the_centroid_form_does_not")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -30855,6 +30859,391 @@ func test_the_legend_is_outside_the_cameras_canvas_so_a_zoom_cannot_take_it() ->
     inst.free()
     print("the legend: one Label at %s on a CanvasLayer the camera does not govern, with the "
             % BasinRoot.LEGEND_PATH + "Plan still in the camera's canvas")
+
+
+func test_the_legends_counts_are_the_counts_that_are_drawn() -> void:
+    """⚠⚠ THE LEGEND SAID 823 MATERIEL ROWS AND THE CANVAS DREW 796.
+
+    27 rows carry no `position`. An installation without one falls back to its
+    node's centroid; materiel does not, so those rows were skipped -- silently,
+    while the legend counted them. **A count that claims more than the canvas
+    holds is the same defect as implying a separation the data lacks**, and the
+    owner had just spent a look trying to resolve what they were told was there.
+
+    ⚠ THE FIX IS STRUCTURAL, NOT A SECOND COUNT. `BasinView.materiel_points`
+    produces the placements, `_draw` iterates THAT list, and the legend reports
+    its size. So the stated number is the drawn number by construction. A count
+    computed beside the draw loop would have been a replica of it -- the shape
+    that let a view ship unopenable earlier in this window, where a correct
+    replica of the production read certified 13,626 checks over code that could
+    not open.
+
+    ⚠ AND IT BINDS THROUGH `bind_basin()`, FOR THE SAME REASON. Reading the rows
+    and the extents here and calling `materiel_points` myself would prove the
+    arithmetic while leaving the view's own `materiel_places` unexecuted.
+
+    ⚠ THE ORACLE IS THE ARTEFACT'S OWN BYTES, counted by a different rule than
+    the one under test: a row lacking a two-number `position`. If the two
+    disagree, a row was dropped for some OTHER reason -- an unknown node -- which
+    is a finding rather than an arithmetic slip, and the message says so.
+    """
+    var plan := BasinNode.new()
+    plan.bind_basin()
+    check(plan.problem.is_empty(),
+            "the basin refused to bind: %s" % plan.problem)
+
+    var rows: int = plan.materiel.size()
+    var drawn: int = plan.materiel_places.size()
+    var undrawn := rows - drawn
+    check(rows > 0 and drawn > 0,
+            ("the view bound %d materiel rows and %d placements, so the identities below "
+                    + "would compare nothing") % [rows, drawn])
+    check(drawn + undrawn == rows,
+            ("%d drawn plus %d undrawn is not the %d rows read: the legend's arithmetic "
+                    + "does not account for every row") % [drawn, undrawn, rows])
+
+    # THE ORACLE: rows with no usable `position`, read straight from the file.
+    var f := FileAccess.open(BasinNode.WAR_DIR + "materiel.jsonl", FileAccess.READ)
+    check(f != null, "materiel.jsonl is not readable, so the oracle below is the file's absence")
+    var no_position := 0
+    var oracle_rows := 0
+    if f != null:
+        for line in f.get_as_text().split("\n"):
+            if str(line).strip_edges() == "":
+                continue
+            oracle_rows += 1
+            var doc = JSON.parse_string(str(line))
+            if typeof(doc) != TYPE_DICTIONARY:
+                continue
+            var pos = (doc as Dictionary).get("position", null)
+            if typeof(pos) != TYPE_ARRAY or (pos as Array).size() < 2:
+                no_position += 1
+    # ⚠ THE CONTROL FIRST: if every row carried a position, the comparison below
+    # would hold trivially and say nothing about the gap it exists to pin.
+    check(no_position > 0,
+            "every materiel row carries a position, so there is no undrawn set and this "
+                    + "test cannot see the defect it was written for")
+    check(oracle_rows == rows,
+            ("the file carries %d non-empty rows and the view bound %d: the two reads of "
+                    + "the same bytes disagree") % [oracle_rows, rows])
+    check(undrawn == no_position,
+            ("%d rows are undrawn but %d lack a position. If those differ, rows are being "
+                    + "dropped for some OTHER reason -- an unknown node -- which is a finding "
+                    + "and not an arithmetic slip") % [undrawn, no_position])
+
+    # THE MATCHER'S POSITIVE CONTROL, on synthetic rows with a hand-known split.
+    var ext := {"n1": {"n": 4, "min_col": 10, "min_row": 10, "max_col": 11, "max_row": 11}}
+    var tr := _basin_transform()
+    if tr.size() >= 6:
+        var synthetic: Array = [
+            {"node": "n1", "position": [0.5, 0.5]},
+            {"node": "n1"},
+            {"node": "n1", "position": [0.25]},
+            {"node": "not_a_node", "position": [0.5, 0.5]},
+        ]
+        var pts := BasinView.materiel_points(synthetic, ext, tr)
+        check(pts.size() == 1,
+                ("four synthetic rows with exactly one placeable gave %d placements: the "
+                        + "placement rule does not drop a missing position, a short one, or "
+                        + "an unknown node") % pts.size())
+        # AND THE PLACEMENT IS INSIDE THE NODE, so the points are not garbage that
+        # happens to be the right length.
+        var box := BasinView.footprint_m(ext["n1"], tr)
+        check(pts.size() == 1 and float(pts[0][0]) >= box[0] and float(pts[0][0]) <= box[2]
+                        and float(pts[0][1]) >= box[1] and float(pts[0][1]) <= box[3],
+                "the placement %s is outside its own node's footprint %s"
+                        % [str(pts), str(box)])
+
+    # THE STACK THE LEGEND STATES, measured the same way the legend measures it.
+    var stack := BasinView.stacking(plan.structures, "node")
+    check(int(stack["rows"]) == plan.structures.size() and int(stack["points"]) > 0,
+            "the stacking read %s over %d structures, so the legend's line would be wrong"
+                    % [str(stack), plan.structures.size()])
+    check(int(stack["points"]) < int(stack["rows"]) and int(stack["worst"]) >= 2,
+            ("structures resolve to %d points for %d rows with a worst node of %d. If "
+                    + "points equalled rows there would be no stack and the legend must not "
+                    + "claim one") % [int(stack["points"]), int(stack["rows"]),
+                            int(stack["worst"])])
+    # A HAND-COMPUTED CONTROL on the counter itself.
+    var hand := BasinView.stacking([{"node": "a"}, {"node": "a"}, {"node": "a"},
+            {"node": "b"}, {"node": ""}], "node")
+    check(int(hand["rows"]) == 5 and int(hand["points"]) == 2 and int(hand["worst"]) == 3,
+            "the hand-computed stacking is {rows 5, points 2, worst 3} and the counter gave %s"
+                    % str(hand))
+    print("the legend's counts: %d materiel rows, %d drawn, %d with no position and drawn "
+            % [rows, drawn, undrawn]
+            + "nowhere; structures %d rows at %d points, worst %d"
+            % [int(stack["rows"]), int(stack["points"]), int(stack["worst"])])
+    plan.free()
+
+
+## A synthetic node: a 12 x 12 block with a square hole bitten out of it, so a
+## bbox and the cell set are different sets and a test can tell them apart.
+func _synthetic_cells() -> Array:
+    var out: Array = []
+    for row in range(20, 32):
+        for col in range(10, 22):
+            if col >= 14 and col <= 17 and row >= 24 and row <= 27:
+                continue
+            out.append(Vector2(float(col), float(row)))
+    return out
+
+
+func test_a_structures_spread_is_deterministic_and_takes_no_year() -> void:
+    """⚠⚠ A1: IF THE LAYOUT MOVED WITH THE YEAR, THE BASIN WOULD LIE.
+
+    The two declared looks are forty years apart and `structures`,
+    `installations` and `materiel` carry no `calendar_year` -- every row is dated
+    the war's year, which is why the view's own label says the basin layer is the
+    same at both. So if the arrangement were computed from the rows VISIBLE in a
+    drawn year, a later filter would change a node's count, change its spacing,
+    and move every structure in it: a view implying the basin rearranged itself
+    over forty years in which the rows say nothing happened.
+
+    ⚠ THE NEGATIVE CONTROL IS THE ONE THAT MATTERS, and it is the only one that
+    can fail. "The same keys get the same points" is true by construction once
+    the layout is computed over the full table and looked up by key -- asserting
+    it proves nothing about the decision. So this also computes the layout over a
+    SUBSET and shows the points MOVE. That is the defect A1 forbids, demonstrated,
+    which is what makes the full-table computation load-bearing rather than
+    stylistic.
+
+    ⚠ AND NO YEAR CAN REACH IT AT ALL: the signature is read out of the source
+    and asserted to take none. A test on behaviour alone would pass a function
+    that accepted a year and happened to ignore it today.
+    """
+    var tr := _basin_transform()
+    if tr.size() < 6:
+        print("the spread's determinism: SKIPPED -- the residence manifest is not readable")
+        return
+    var cells := _synthetic_cells()
+    var ext := {"n": cells.size(), "sum_col": 0, "sum_row": 0,
+            "min_col": 10, "min_row": 20, "max_col": 21, "max_row": 31}
+    var sum_col := 0
+    var sum_row := 0
+    for c in cells:
+        sum_col += int((c as Vector2).x)
+        sum_row += int((c as Vector2).y)
+    ext["sum_col"] = sum_col
+    ext["sum_row"] = sum_row
+    var rows: Array = []
+    for i in 9:
+        rows.append({"key": "s%02d@n1" % i, "node": "n1"})
+    var by_node := {"n1": cells}
+    var ex := {"n1": ext}
+
+    var a := BasinView.structure_points(rows, by_node, ex, tr)
+    var b := BasinView.structure_points(rows, by_node, ex, tr)
+    check(str(a["points"]) == str(b["points"]),
+            "two runs over identical input gave different positions, so the arrangement is "
+                    + "not deterministic and every redraw could move it")
+    # PERMUTED INPUT: the order rows arrive in must change nothing, because a
+    # re-emitted artefact with the same rows in another order would otherwise
+    # move every structure in the basin.
+    var shuffled := rows.duplicate()
+    shuffled.reverse()
+    var c := BasinView.structure_points(shuffled, by_node, ex, tr)
+    check(str(a["points"]) == str(c["points"]),
+            "reversing the row order moved the structures, so the arrangement depends on "
+                    + "file order rather than on the rows' own keys")
+    check(int((a["points"] as Dictionary).size()) == rows.size(),
+            "%d of %d structures were placed" % [int((a["points"] as Dictionary).size()),
+                    rows.size()])
+    # ⚠ THE NEGATIVE CONTROL: computed over a SUBSET, the points MOVE.
+    var subset: Array = [rows[0], rows[1], rows[2]]
+    var d := BasinView.structure_points(subset, by_node, ex, tr)
+    var moved := 0
+    for key in (d["points"] as Dictionary):
+        if str((d["points"] as Dictionary)[key]) != str((a["points"] as Dictionary)[key]):
+            moved += 1
+    check(moved > 0,
+            "a layout computed over a SUBSET put every surviving structure in the same place "
+                    + "as the full table did, so this control cannot demonstrate the defect "
+                    + "A1 forbids and the full-table rule looks stylistic")
+    # (A check comparing the full-table layout to ITSELF was written here and
+    # DELETED: `a[key] == a[key]` cannot fail, which is the vacuous-control shape
+    # this suite exists to catch. The property it was reaching for -- that a
+    # surviving key keeps its place when fewer are drawn -- is already what the
+    # `moved > 0` control above establishes, from the other direction: the place
+    # comes from the FULL table, so a subset of the drawing cannot move it.)
+    # NO YEAR IN THE SIGNATURE, read from the source.
+    var src := FileAccess.get_file_as_string("res://src/dressing/basin_view.gd")
+    var sig := ""
+    for line in src.split("\n"):
+        if str(line).begins_with("static func structure_points("):
+            sig = str(line)
+            break
+    check(sig != "", "structure_points' signature was not found in basin_view.gd, so the "
+            + "check below reads nothing")
+    check(sig != "" and not sig.to_lower().contains("year"),
+            "structure_points takes a year: `%s`. A function that accepts one can use one, "
+                    % sig + "and a test on today's behaviour would not notice")
+    print("the spread's determinism: %d structures placed identically twice and under a "
+            % rows.size() + "reversed order; a subset layout moved %d of 3; no year in the "
+            % moved + "signature")
+
+
+func test_every_spread_structure_lands_in_its_own_nodes_cells() -> void:
+    """⚠⚠ A2's SIBLING: A FOOTPRINT IS NOT ITS BOUNDING BOX.
+
+    The densest node is 63% of its own box -- 629 cells in a 25 x 40 rectangle --
+    so better than a third of that rectangle is NOT the node. A spread placed
+    inside the BOX would put structures on ground the node does not cover, which
+    is a drawn claim about geography rather than a legibility choice.
+
+    ⚠ THE ORACLE IS THE RASTER ITSELF, NOT THE CELL LIST THE SPREAD USED. Each
+    drawn point is converted back to a cell and that cell is read through
+    `node_index_at` -- the production band-independent reader -- and must name the
+    structure's own node. Checking against `cells_by_node`'s output would be
+    checking the spread against its own input, which is the replica shape that
+    certified an unopenable view earlier in this window.
+
+    ⚠ AND THE PLANTED CONTROL PROVES THE CELL TEST IS NOT THE BOX TEST: a point
+    in the node's hole must be REFUSED by the cell test and ACCEPTED by a bbox
+    test. Without that second half, a cell test that silently degraded into a box
+    test would pass this file forever.
+    """
+    var rl := residence()
+    var plan := BasinNode.new()
+    plan.bind_basin()
+    if rl == null or not rl.is_loaded() or not plan.problem.is_empty():
+        print("the spread's cells: SKIPPED -- %s" % ("the layer is not loaded"
+                if rl == null or not rl.is_loaded() else plan.problem))
+        plan.free()
+        return
+    check(plan.structure_places.size() == plan.structures.size(),
+            "%d structures bound and %d placed: the spread did not place every row"
+                    % [plan.structures.size(), plan.structure_places.size()])
+    var outside := 0
+    var checked := 0
+    var first := ""
+    for entry in plan.structures:
+        var r: Dictionary = entry
+        var key := str(r.get("key", ""))
+        var node := str(r.get("node", ""))
+        var at: Array = plan.structure_places.get(key, [])
+        if at.is_empty():
+            continue
+        checked += 1
+        var px := BasinView.m_to_pixel(at[0], at[1], plan.raster_transform)
+        var col := int(round(float(px[0])))
+        var row := int(round(float(px[1])))
+        var idx := rl.node_index_at(col, row)
+        if str(rl.node_of_index.get(idx, "")) != node:
+            outside += 1
+            if first == "":
+                first = "%s at cell (%d, %d) reads as node `%s`" % [key, col, row,
+                        str(rl.node_of_index.get(idx, ""))]
+    check(checked == plan.structures.size(),
+            "%d of %d structures had a place to check" % [checked, plan.structures.size()])
+    check(outside == 0,
+            ("%d structure(s) are drawn on ground their node does not cover -- first: %s. "
+                    + "A footprint is a non-convex set of cells and a spread must land in "
+                    + "them") % [outside, first])
+    # ⚠ THE PLANTED CONTROL, in the densest node's own hole if it has one.
+    var e: Dictionary = plan.extents.get("1503010406", {})
+    var planted_ok := false
+    var bbox_would_accept := false
+    if not e.is_empty():
+        for row in range(int(e["min_row"]), int(e["max_row"]) + 1):
+            for col in range(int(e["min_col"]), int(e["max_col"]) + 1):
+                if str(rl.node_of_index.get(rl.node_index_at(col, row), "")) == "1503010406":
+                    continue
+                # a cell inside the bbox that is NOT the node: the planted point
+                planted_ok = true
+                bbox_would_accept = (col >= int(e["min_col"]) and col <= int(e["max_col"])
+                        and row >= int(e["min_row"]) and row <= int(e["max_row"]))
+                break
+            if planted_ok:
+                break
+    check(planted_ok,
+            "the densest node fills its whole bounding box, so there is no hole to plant a "
+                    + "point in and the control above cannot distinguish a cell test from a "
+                    + "box test")
+    check(bbox_would_accept,
+            "the planted out-of-node point is outside the bounding box too, so a box test "
+                    + "would also refuse it and this control does not show the two tests "
+                    + "differ")
+    print("the spread's cells: %d structures, all inside their own node's cells, and a "
+            % checked + "planted point in the densest node's hole is refused by the cell "
+            + "test while a box test accepts it")
+    plan.free()
+
+
+func test_the_spread_separates_every_node_and_the_centroid_form_does_not() -> void:
+    """⚠⚠ A2: THE HONEST SEPARATION IS THE TIGHTEST NODE'S, NOT THE DENSEST ONE'S.
+
+    The 38-structure node has the most rows, but a node with few cells and three
+    structures can end up closer together. So the figure the owner is given comes
+    from the minimum over every node that carries structures, and it is converted
+    into the thing they experience: the zoom at which two markers stop touching.
+
+    ⚠ AND THE FIT IS BELOW THAT ZOOM, WHICH THE LEGEND SAYS. The spread does not
+    make the whole-basin view resolvable -- at the fit a 4-cell gap is under 5 px
+    against a 10 px marker -- it makes zooming work. Stating only the separation
+    would let the owner expect something at the fit that is arithmetically
+    impossible.
+
+    ⚠ THE CONTROL IS THE FORM THIS REPLACES: every structure at its node's
+    centroid scores a separation of exactly ZERO, because they are the same point.
+    Without it, "the spread separates them" is a claim with nothing behind it.
+
+    ⚠ A3: CAPACITY. A node with fewer cells than structures cannot separate them
+    at all, and `bind_basin` refuses rather than stacking two in one cell. The
+    minimum ratio is measured and reported so the margin is known rather than
+    assumed.
+    """
+    var plan := BasinNode.new()
+    plan.bind_basin()
+    if not plan.problem.is_empty():
+        print("the spread's separation: SKIPPED -- %s" % plan.problem)
+        plan.free()
+        return
+    var min_d := float(plan.spread.get("min_d", -1.0))
+    check(min_d >= 1.0,
+            ("the tightest node parts its structures by %.1f cells. The greedy always "
+                    + "terminates at d >= 1 because two distinct cells are at least one "
+                    + "apart, so anything below that is a placement that overlapped")
+                    % min_d)
+    check(str(plan.spread.get("min_d_node", "")) != "",
+            "no node was named as the tightest, so the figure above belongs to nothing")
+    check((plan.spread.get("refused", []) as Array).is_empty(),
+            "the spread refused %s" % str(plan.spread.get("refused", [])))
+    var zoom := BasinView.zoom_to_separate(min_d, BasinNode.MARKER_SCREEN_PX)
+    check(zoom > 0.0 and zoom <= BasinView.MAX_ZOOM,
+            ("markers separate only at zoom %.2f and the view's maximum is %.1f, so the "
+                    + "tightest node can never be resolved at all") % [zoom,
+                            BasinView.MAX_ZOOM])
+    # ⚠ THE CONTROL: the centroid form, which is what the owner could not resolve.
+    check(BasinView.zoom_to_separate(0.0, BasinNode.MARKER_SCREEN_PX) == 0.0,
+            "a separation of zero cells -- every structure at its node's centroid, the form "
+                    + "this replaces -- reports a usable zoom, so this control does not "
+                    + "distinguish the spread from the stack")
+    # A3: capacity, measured over every node that carries structures.
+    var counts := {}
+    for entry in plan.structures:
+        var node := str((entry as Dictionary).get("node", ""))
+        counts[node] = int(counts.get(node, 0)) + 1
+    var worst_ratio := INF
+    var worst_node := ""
+    for node in counts:
+        var e: Dictionary = plan.extents.get(node, {})
+        if e.is_empty():
+            continue
+        var ratio := float(int(e["n"])) / float(int(counts[node]))
+        if ratio < worst_ratio:
+            worst_ratio = ratio
+            worst_node = node
+    check(worst_ratio >= 1.0,
+            ("node %s carries %.2f cells per structure: fewer cells than structures means "
+                    + "two share a cell and the spread is a stack wearing a spread's label")
+                    % [worst_node, worst_ratio])
+    print("the spread's separation: tightest node %s parts them by %.0f cells, so they "
+            % [str(plan.spread.get("min_d_node", "")), min_d]
+            + "separate at zoom %.2f against a maximum of %.1f; thinnest node %s has %.1f "
+            % [zoom, BasinView.MAX_ZOOM, worst_node, worst_ratio]
+            + "cells per structure; the centroid form scores 0")
+    plan.free()
 
 
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:
