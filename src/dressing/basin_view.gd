@@ -708,3 +708,176 @@ static func zoom_to_separate(d_cells: float, marker_screen_px: float) -> float:
         return 0.0
     return 2.0 * marker_screen_px / d_cells
 
+
+# --------------------------------------------------------------------------
+# THE CONTROLS, AS A PURE MAPPING -- and this section exists because of a defect
+# that cost the owner two looks.
+#
+# ⚠⚠ THE FIRST BUILD BOUND A SCROLL WHEEL AND A LEFT-DRAG. **THE OWNER HAS NO
+# MOUSE.** On a Mac trackpad a two-finger scroll arrives as
+# `InputEventPanGesture` and a pinch as `InputEventMagnifyGesture`, neither of
+# which the handler touched, and no key zoomed at all -- only `0` reset. So the
+# view had no reachable zoom on their hardware, while the legend said
+# "wheel = zoom" to someone with no wheel. They reported "I couldn't resolve it"
+# twice, and the second time that was the cause.
+#
+# ⚠⚠ AND THE PLAN HAD NAMED THIS HOLE: "what these tests CANNOT see: that the
+# drag actually pans, that the wheel is bound... those are the look's job." It
+# was the one part of this view left as a stated limit with no mechanism, while
+# the redraw trap next door got a guard for the same reason.
+#
+# ⚠⚠ **AND THE LIMIT WAS FALSE.** Every one of these event classes is
+# constructible with no window -- `InputEventPanGesture.new()` and friends are
+# RefCounted -- so whether an event MAPS to an action is testable headlessly.
+# Only whether a window DELIVERS it is not. The untestable layer was never the
+# mapping; it was the dispatch, and the two had simply not been separated. So
+# the mapping lives here, as a function of an event and nothing else, and the
+# gate exercises every binding the owner might reach for.
+# --------------------------------------------------------------------------
+
+## What one wheel notch or one key press does to the zoom. Ratios, not steps, so
+## a gesture feels the same at 851 m/px and at 125 m/px.
+const ZOOM_STEP_WHEEL := 1.15
+const ZOOM_STEP_KEY := 1.25
+
+## How far an arrow key pans, as a fraction of the viewport's SHORT side.
+##
+## ⚠ A FRACTION AND NOT A PIXEL COUNT, so the step is a tenth of the view
+## whatever window the owner opens. On their 2782 x 1746 window that is 175 px a
+## press, and the same keypress covers the same PROPORTION of a smaller one.
+const PAN_STEP_FRACTION := 0.1
+
+## The step used when the viewport is unknown, in screen pixels.
+##
+## Only reached when a caller does not pass a viewport — the production path
+## always does. It exists so the mapping stays a pure function of an event and
+## does not have to refuse one for want of a window.
+const PAN_STEP_PX := 120.0
+
+## What one unit of a trackpad pan gesture is worth in screen pixels.
+##
+## ⚠ A CALIBRATION, AND THE ONLY NUMBER HERE THE LOOK HAS TO JUDGE. Godot's
+## `InputEventPanGesture.delta` is in scroll units whose size is the platform's,
+## not ours, so this converts rather than describes. If the next look reports
+## panning that crawls or bolts, this is the one number to move.
+const PAN_GESTURE_PX := 16.0
+
+## Every action the view offers, and the devices that reach it.
+##
+## ⚠⚠ THE LEGEND IS GENERATED FROM THIS TABLE AND SO IS THE GATE'S COVERAGE
+## CHECK, WHICH IS THE POINT. The legend previously promised a wheel the owner
+## did not have; a legend written by hand beside a handler is a second source,
+## and what it quietly stops saying is which controls exist. The gate asserts
+## both directions: every action named here is produced by at least one
+## constructed event, and every action `action_for` can return is named here.
+const ACTIONS := {
+    "pan": "drag, two-finger scroll or the arrow keys to pan",
+    "zoom": "pinch, the wheel, or + and - to zoom",
+    "reset": "0 for the whole basin",
+}
+
+
+## The one-line legend of the controls, from `ACTIONS` and never typed twice.
+static func controls_label() -> String:
+    var parts := PackedStringArray()
+    for kind in ["pan", "zoom", "reset"]:
+        parts.append(str(ACTIONS[kind]))
+    return "   ·   ".join(parts)
+
+
+## What an input event means, or `kind: ""` for nothing.
+##
+## `{kind, factor, dx, dy, x, y, at_cursor}`:
+## - `kind` is `pan`, `zoom`, `reset` or empty;
+## - `factor` multiplies the zoom;
+## - `dx`/`dy` are SCREEN pixels the content should move;
+## - `x`/`y` with `at_cursor` say to anchor a zoom at a point rather than the
+##   view's centre.
+##
+## ⚠ FLOATS AND NOT `Vector2`, consistent with this file: these are screen
+## deltas rather than map metres, so precision is not the issue -- but a `Vector2`
+## here would be the one in the file that a reader has to check the units of, and
+## the ban exists so nobody has to.
+static func action_for(event: InputEvent, view_short_px: float = 0.0) -> Dictionary:
+    var none := {"kind": "", "factor": 1.0, "dx": 0.0, "dy": 0.0,
+            "x": 0.0, "y": 0.0, "at_cursor": false}
+    if event == null:
+        return none
+    if event is InputEventMouseButton:
+        var mb := event as InputEventMouseButton
+        if not mb.pressed:
+            return none
+        if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+            return {"kind": "zoom", "factor": ZOOM_STEP_WHEEL, "dx": 0.0, "dy": 0.0,
+                    "x": mb.position.x, "y": mb.position.y, "at_cursor": true}
+        if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+            return {"kind": "zoom", "factor": 1.0 / ZOOM_STEP_WHEEL, "dx": 0.0, "dy": 0.0,
+                    "x": mb.position.x, "y": mb.position.y, "at_cursor": true}
+        return none
+    if event is InputEventMouseMotion:
+        var mm := event as InputEventMouseMotion
+        if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+            return none
+        # The content follows the hand.
+        return {"kind": "pan", "factor": 1.0, "dx": mm.relative.x, "dy": mm.relative.y,
+                "x": 0.0, "y": 0.0, "at_cursor": false}
+    if event is InputEventPanGesture:
+        # TWO-FINGER SCROLL. The content moves OPPOSITE to the scroll, as a
+        # document does: scrolling down moves the page up.
+        var pg := event as InputEventPanGesture
+        return {"kind": "pan", "factor": 1.0,
+                "dx": -pg.delta.x * PAN_GESTURE_PX, "dy": -pg.delta.y * PAN_GESTURE_PX,
+                "x": 0.0, "y": 0.0, "at_cursor": false}
+    if event is InputEventMagnifyGesture:
+        # PINCH, anchored where the fingers are.
+        var mg := event as InputEventMagnifyGesture
+        var f := mg.factor
+        if f <= 0.0:
+            return none
+        return {"kind": "zoom", "factor": f, "dx": 0.0, "dy": 0.0,
+                "x": mg.position.x, "y": mg.position.y, "at_cursor": true}
+    if event is InputEventKey:
+        var k := event as InputEventKey
+        if not k.pressed:
+            return none
+        # ⚠⚠ AUTO-REPEAT ACTS, AND THAT IS THE AMENDMENT THE OWNER'S HARDWARE
+        # FORCED. With no mouse the keyboard is their instrument, and a keyboard
+        # user HOLDS an arrow to cross the basin and HOLDS + to zoom in. Inert
+        # echo makes each press one step, so traversing 1,486 km becomes dozens
+        # of taps -- the same "bound but not usable by their hand" defect as the
+        # wheel, one level down.
+        #
+        # It cannot cause the twitch the other negatives guard against, because
+        # an echo only arrives while a key is held. The RESET is the exception
+        # below: a reset does not repeat, and a held 0 fighting a pan would be
+        # the view undoing the owner mid-gesture.
+        # ⚠ THREE KEYCODES FOR "ZOOM IN", AND THE REASON IS A REAL TRAP. On a US
+        # layout the key the owner presses for "+" is SHIFT and `=`, which arrives
+        # as `KEY_EQUAL`; a binding written only for `KEY_PLUS` would pass a test
+        # that constructed `KEY_PLUS` and do nothing at all under their hand.
+        if k.keycode == KEY_EQUAL or k.keycode == KEY_PLUS or k.keycode == KEY_KP_ADD:
+            return {"kind": "zoom", "factor": ZOOM_STEP_KEY, "dx": 0.0, "dy": 0.0,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+        if k.keycode == KEY_MINUS or k.keycode == KEY_KP_SUBTRACT:
+            return {"kind": "zoom", "factor": 1.0 / ZOOM_STEP_KEY, "dx": 0.0, "dy": 0.0,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+        if k.keycode == KEY_0 or k.keycode == KEY_KP_0:
+            if k.echo:
+                return none
+            return {"kind": "reset", "factor": 1.0, "dx": 0.0, "dy": 0.0,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+        var step := view_short_px * PAN_STEP_FRACTION if view_short_px > 0.0 else PAN_STEP_PX
+        if k.keycode == KEY_LEFT:
+            return {"kind": "pan", "factor": 1.0, "dx": step, "dy": 0.0,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+        if k.keycode == KEY_RIGHT:
+            return {"kind": "pan", "factor": 1.0, "dx": -step, "dy": 0.0,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+        if k.keycode == KEY_UP:
+            return {"kind": "pan", "factor": 1.0, "dx": 0.0, "dy": step,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+        if k.keycode == KEY_DOWN:
+            return {"kind": "pan", "factor": 1.0, "dx": 0.0, "dy": -step,
+                    "x": 0.0, "y": 0.0, "at_cursor": false}
+    return none
+

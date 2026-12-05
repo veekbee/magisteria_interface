@@ -29,26 +29,18 @@ extends Node2D
 ## the declared pair, which `WarRows` derives from `t_war`.
 const OPENS_AT_FIRST_LOOK := 0
 
-## What one wheel notch does to the zoom. A ratio and not a step, so the
-## gesture feels the same at 2,294 m/px and at 125 m/px; about 15% a notch,
-## which crosses the whole range in roughly twenty.
-const WHEEL_STEP := 1.15
-
-## The key that returns to the whole basin.
+## ⚠⚠ THE CONTROLS AND THEIR LEGEND BOTH LIVE IN `BasinView` NOW, AND THE REASON
+## IS A DEFECT THAT COST THE OWNER TWO LOOKS. This file used to carry a
+## `WHEEL_STEP`, a hand-written `GESTURES` string reading "drag = pan · wheel =
+## zoom · 0 = the whole basin", and a handler that bound a wheel and a left-drag.
+## **The owner has no mouse.** The legend promised a wheel to someone who had
+## none, and nothing on their trackpad or keyboard could zoom at all.
 ##
-## ⚠ `0` AND NOT A LETTER, and it is safe here for a reason worth stating: the
-## explorer binds digit keys to years, and this scene binds no years at all, so
-## there is nothing for it to collide with. It is also the conventional "reset
-## the view", which matters for a control nobody is going to be taught twice.
-const RESET_KEY := KEY_0
-
-## ⚠ THE GESTURES ARE WRITTEN WHERE THEY ARE BOUND, and that is the opposite of
-## the label's rule three paragraphs up, deliberately. The label's risk is two
-## copies of a sentence about the DATA drifting apart, so it has one source in
-## the arithmetic layer. This string's risk is the legend naming a key the
-## handler does not bind — a drift that is only visible if the two sit in the
-## same file, and invisible if the words live a layer away from the `match`.
-const GESTURES := "drag = pan   ·   wheel = zoom   ·   0 = the whole basin"
+## So the mapping is `BasinView.action_for`, the legend is
+## `BasinView.controls_label()` generated from the same table, and this file only
+## dispatches. The one thing that stays here is the comment explaining why: a
+## legend written beside its handler was supposed to make drift visible, and it
+## did not, because both were mine and both were wrong together.
 
 ## ⚠⚠ THE LEGEND LIVES UNDER A `CanvasLayer`, AND THAT IS A FIX, NOT A TIDY-UP.
 ## A `Label` parented to this `Node2D` is in the camera's own canvas, so it is
@@ -83,10 +75,19 @@ var _view_h: float = 0.0
 ## What the display read actually found, for the legend. Empty until it runs.
 var _found: String = ""
 
+## Which input event classes have been seen, so each is reported once.
+var _seen_events: Dictionary = {}
+
 
 func _ready() -> void:
     _plan = get_node_or_null("Plan") as BasinNode
     _legend = get_node_or_null(LEGEND_PATH) as Label
+    # ⚠ THE LEGEND MUST NOT EAT A DRAG. `Label` should default to
+    # MOUSE_FILTER_IGNORE, and its rect now covers 1180 x 148 of the view's top
+    # left -- the first place a hand lands. Set rather than assumed, because the
+    # last thing I assumed about input cost two looks.
+    if _legend != null:
+        _legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _camera = get_node_or_null("Camera") as Camera2D
     if get_tree().current_scene != self:
         # Loaded as a dependency rather than run: bind nothing.
@@ -224,30 +225,49 @@ func _set_camera(at: Vector2) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    # The viewport's short side goes in so an arrow key pans a TENTH OF THE VIEW
+    # rather than a typed number of pixels -- the same proportion in any window.
+    var act := BasinView.action_for(event, minf(_view_w, _view_h))
+    # ⚠ LOGGED BEFORE THE GUARD AND BEFORE THE MATCH, INCLUDING EVENTS THAT MAP
+    # TO NOTHING. Those are the ones worth seeing: if this trackpad sends
+    # something other than the pan and magnify gestures I expect, the log names
+    # it and the next fix comes from data rather than from my model of macOS.
+    # The previous two looks produced an impression where a counter would have
+    # produced a cause.
+    _note_event(event, act)
     if _camera == null or _bbox.size() < 4:
         return
-    if event is InputEventMouseButton:
-        var mb := event as InputEventMouseButton
-        if not mb.pressed:
-            return
-        if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-            _zoom_at(mb.position, WHEEL_STEP)
-        elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-            _zoom_at(mb.position, 1.0 / WHEEL_STEP)
-        return
-    if event is InputEventMouseMotion:
-        var mm := event as InputEventMouseMotion
-        if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
-            return
-        # The content follows the hand: dragging right moves the basin right,
-        # which is the camera moving left, and the division by the zoom is what
-        # makes a drag cover the same GROUND per pixel at every scale.
-        _set_camera(_camera.position - mm.relative / _zoom)
-        return
-    if event is InputEventKey:
-        var k := event as InputEventKey
-        if k.pressed and not k.echo and k.keycode == RESET_KEY:
+    match str(act["kind"]):
+        "zoom":
+            # A1: EVERY ZOOM SOURCE GOES THROUGH THE ONE SETTER. A key zoom
+            # anchors at the view's centre, which is the same call with the
+            # centre as its point -- so there is no second zoom path to guard.
+            var at := Vector2(_view_w, _view_h) * 0.5
+            if bool(act["at_cursor"]):
+                at = Vector2(float(act["x"]), float(act["y"]))
+            _zoom_at(at, float(act["factor"]))
+        "pan":
+            # The division by the zoom is what makes a gesture cover the same
+            # GROUND per screen pixel at every scale.
+            _set_camera(_camera.position
+                    - Vector2(float(act["dx"]), float(act["dy"])) / _zoom)
+        "reset":
             reset_view()
+
+
+## Print each event class the first time it arrives, with what it mapped to.
+##
+## ⚠ ONCE PER CLASS, so a stream of mouse motion cannot flood the log, and
+## deliberately including the classes that map to nothing.
+func _note_event(event: InputEvent, act: Dictionary) -> void:
+    if event == null:
+        return
+    var cls := event.get_class()
+    if _seen_events.has(cls):
+        return
+    _seen_events[cls] = true
+    var kind := str(act["kind"])
+    print("basin input: first %s -> %s" % [cls, kind if kind != "" else "(nothing)"])
 
 
 ## Zoom about the cursor, so the ground under it stays under it.
@@ -331,7 +351,7 @@ func _say_bound(year: int, years: Array[int]) -> void:
     # labelled so because the whole reason this line exists is that an unread
     # number was about to be trusted.
     lines.append(_display_scale_line())
-    lines.append(GESTURES)
+    lines.append(BasinView.controls_label())
     _say("\n".join(lines))
 
 

@@ -462,6 +462,7 @@ func _initialize() -> void:
     _run(test_a_structures_spread_is_deterministic_and_takes_no_year, "test_a_structures_spread_is_deterministic_and_takes_no_year")
     _run(test_every_spread_structure_lands_in_its_own_nodes_cells, "test_every_spread_structure_lands_in_its_own_nodes_cells")
     _run(test_the_spread_separates_every_node_and_the_centroid_form_does_not, "test_the_spread_separates_every_node_and_the_centroid_form_does_not")
+    _run(test_every_control_the_legend_names_is_reachable_from_a_real_event, "test_every_control_the_legend_names_is_reachable_from_a_real_event")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -30547,14 +30548,28 @@ func test_a_drawn_size_in_screen_pixels_is_constant_across_the_zoom_range() -> v
     check(w_worst < 1.0e-9,
             "a conveyance's on-screen width wanders by %.9f px across the zoom range, so the "
                     % w_worst + "lines thicken as the view closes in and bury what it reveals")
-    # AND THE SIZE OF THE DEFECT, so the fix is not just asserted to be a fix: a
-    # width of one DRAWN unit at the closest zoom against the width now drawn.
-    check(1.0 * BasinView.MAX_ZOOM / BasinNode.CONVEYANCE_SCREEN_PX > 10.0,
-            "one drawn unit at the maximum zoom is %.1f px against the %.2f px now drawn, "
-                    % [1.0 * BasinView.MAX_ZOOM, BasinNode.CONVEYANCE_SCREEN_PX]
-                    + "a ratio of only %.1f: this control does not show that the old width "
-                    % (1.0 * BasinView.MAX_ZOOM / BasinNode.CONVEYANCE_SCREEN_PX)
-                    + "was a problem, so the check above proves nothing was fixed")
+    # AND THE SIZE OF THE DEFECT, so the fix is not merely asserted to be one.
+    #
+    # ⚠ THIS CHECK WAS REWRITTEN AFTER IT CORRECTLY FAILED. It used to divide the
+    # old form's width at maximum zoom by the width now drawn and require a ratio
+    # over 10 -- which held while the conveyance was 0.45 px and broke the moment
+    # the owner ruled "the lines are too faint" and it became 3.0. **The defect
+    # was never a ratio to whatever we happen to draw today**: it was that a width
+    # in DRAWN units swings with the zoom. Measuring the defect against our own
+    # current choice made our choice part of the evidence, so a later ruling by
+    # the owner turned a true statement about the old code into a red gate.
+    # Rewritten to measure the old form against ITSELF, which no future ruling
+    # can move.
+    var old_w_lo := 1.0 * fit
+    var old_w_hi := 1.0 * BasinView.MAX_ZOOM
+    check(old_w_hi / old_w_lo > 2.0,
+            ("the old drawn-unit width swings only %.1fx on screen across the zoom range, so "
+                    + "this control does not demonstrate that a width in drawn units was the "
+                    + "problem") % (old_w_hi / old_w_lo))
+    check(old_w_hi > BasinNode.CONVEYANCE_SCREEN_PX,
+            ("at the closest zoom the old form drew %.1f px, which is NOT above the %.2f px "
+                    + "now chosen -- so the old form did not overshoot and there was nothing "
+                    + "to fix") % [old_w_hi, BasinNode.CONVEYANCE_SCREEN_PX])
     # ⚠⚠ THE DECLARED FLAG AGAINST THE DRAW CALLS. `DRESSED_MARKER_PX` was
     # declared, described to the owner in the handover note as a choice they
     # could keep or change -- and used in NO draw call. The city and town came
@@ -30596,8 +30611,8 @@ func test_a_drawn_size_in_screen_pixels_is_constant_across_the_zoom_range() -> v
             % [BasinNode.MARKER_SCREEN_PX, BasinNode.CONVEYANCE_SCREEN_PX]
             + "holding to within %.9f px from zoom %.3f to %.1f, where the drawn-unit form "
             % [maxf(worst, w_worst), fit, BasinView.MAX_ZOOM]
-            + "varied %.1fx and would have put a conveyance at %.1f px; the dressed radius "
-            % [old_spread_hi / old_spread_lo, 1.0 * BasinView.MAX_ZOOM]
+            + "varied %.1fx for a marker and %.1fx for a line; the dressed radius "
+            % [old_spread_hi / old_spread_lo, old_w_hi / old_w_lo]
             + "is declared unused and is unused")
 
 
@@ -31244,6 +31259,202 @@ func test_the_spread_separates_every_node_and_the_centroid_form_does_not() -> vo
             % [zoom, BasinView.MAX_ZOOM, worst_node, worst_ratio]
             + "cells per structure; the centroid form scores 0")
     plan.free()
+
+
+## A HELD key: the auto-repeat the engine sends while a key stays down.
+func _echo(code: int) -> InputEventKey:
+    var k := InputEventKey.new()
+    k.keycode = code
+    k.pressed = true
+    k.echo = true
+    return k
+
+
+## A key event, built the way the engine delivers one.
+func _key(code: int, shift: bool = false) -> InputEventKey:
+    var k := InputEventKey.new()
+    k.keycode = code
+    k.pressed = true
+    k.shift_pressed = shift
+    return k
+
+
+func test_every_control_the_legend_names_is_reachable_from_a_real_event() -> void:
+    """⚠⚠ THE VIEW BOUND A WHEEL AND A DRAG. THE OWNER HAS NO MOUSE.
+
+    Two looks were spent on this. On a Mac trackpad a two-finger scroll arrives
+    as `InputEventPanGesture` and a pinch as `InputEventMagnifyGesture`, neither
+    of which the handler touched, and no key zoomed at all -- only `0` reset. So
+    there was no reachable zoom on their hardware, while the legend said
+    "wheel = zoom" to someone with no wheel. Their words: "I couldn't zoom as I
+    have no mouse and the trackpad and keyboard didn't seem to have any means of
+    zooming or panning."
+
+    ⚠⚠ AND THE PLAN DECLARED THIS UNTESTABLE, WHICH WAS FALSE. "What these tests
+    CANNOT see: that the drag actually pans, that the wheel is bound." Every
+    event class below is constructible with no window. What needs a window is
+    whether one is DELIVERED; whether it MAPS to an action -- the thing that was
+    broken -- was always testable. The untestable layer was the dispatch, and the
+    two had simply not been separated.
+
+    ⚠ THE `=` CASE IS THE ONE THAT WOULD HAVE SLIPPED THROUGH A LAZIER TEST. On a
+    US layout "+" is shift and `=`, which arrives as `KEY_EQUAL`. A binding
+    written for `KEY_PLUS` alone, tested with a constructed `KEY_PLUS`, would be
+    green and do nothing under the owner's hand.
+
+    ⚠ AND THE LEGEND IS CHECKED BOTH WAYS, because a legend that promises an
+    absent control is what started this: every action the legend names must be
+    produced by some event, and every action the mapping can produce must be
+    named. The planted control covers the first direction -- an entry nothing
+    produces must fail.
+    """
+    # (a) EVERY DEVICE THE OWNER MIGHT REACH FOR, with what it must do.
+    var wheel_up := InputEventMouseButton.new()
+    wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+    wheel_up.pressed = true
+    wheel_up.position = Vector2(100.0, 50.0)
+    var wheel_down := InputEventMouseButton.new()
+    wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+    wheel_down.pressed = true
+    var drag := InputEventMouseMotion.new()
+    drag.relative = Vector2(12.0, -7.0)
+    drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+    var pinch := InputEventMagnifyGesture.new()
+    pinch.factor = 1.2
+    pinch.position = Vector2(40.0, 60.0)
+    var two_finger := InputEventPanGesture.new()
+    two_finger.delta = Vector2(3.0, 5.0)
+
+    var cases: Array = [
+        [_key(KEY_EQUAL), "zoom", "the = key, which is what shift-+ sits on"],
+        [_key(KEY_EQUAL, true), "zoom", "SHIFT and = -- how a US layout types +"],
+        [_key(KEY_PLUS), "zoom", "the + keycode itself"],
+        [_key(KEY_KP_ADD), "zoom", "the keypad +"],
+        [_key(KEY_MINUS), "zoom", "the - key"],
+        [_key(KEY_KP_SUBTRACT), "zoom", "the keypad -"],
+        [_key(KEY_0), "reset", "0, back to the whole basin"],
+        [_key(KEY_KP_0), "reset", "the keypad 0"],
+        [_key(KEY_LEFT), "pan", "the left arrow"],
+        [_key(KEY_RIGHT), "pan", "the right arrow"],
+        [_key(KEY_UP), "pan", "the up arrow"],
+        [_key(KEY_DOWN), "pan", "the down arrow"],
+        [wheel_up, "zoom", "a wheel notch up"],
+        [wheel_down, "zoom", "a wheel notch down"],
+        [drag, "pan", "a left-button drag"],
+        [pinch, "zoom", "a TRACKPAD PINCH -- unbound until now"],
+        [two_finger, "pan", "a TRACKPAD TWO-FINGER SCROLL -- unbound until now"],
+    ]
+    var produced := {}
+    for case in cases:
+        var got := BasinView.action_for(case[0] as InputEvent)
+        var kind := str(got["kind"])
+        produced[kind] = true
+        check(kind == str(case[1]),
+                "%s maps to `%s`, not `%s`: a control the legend offers does nothing"
+                        % [str(case[2]), kind, str(case[1])])
+
+    # (b) THE DIRECTIONS, because a binding can fire and still be backwards.
+    check(float(BasinView.action_for(_key(KEY_LEFT))["dx"]) > 0.0
+                    and float(BasinView.action_for(_key(KEY_RIGHT))["dx"]) < 0.0,
+            "the left and right arrows do not move the content in opposite directions")
+    check(float(BasinView.action_for(_key(KEY_UP))["dy"]) > 0.0
+                    and float(BasinView.action_for(_key(KEY_DOWN))["dy"]) < 0.0,
+            "the up and down arrows do not move the content in opposite directions")
+    check(float(BasinView.action_for(wheel_up)["factor"]) > 1.0
+                    and float(BasinView.action_for(wheel_down)["factor"]) < 1.0,
+            "the wheel does not zoom in one direction and out the other")
+    check(float(BasinView.action_for(_key(KEY_EQUAL))["factor"]) > 1.0
+                    and float(BasinView.action_for(_key(KEY_MINUS))["factor"]) < 1.0,
+            "+ and - do not zoom in opposite directions")
+    # A TWO-FINGER SCROLL MOVES THE CONTENT OPPOSITE TO THE FINGERS, as a page
+    # does. Same sign as the scroll would be a view that fights the hand.
+    var tf := BasinView.action_for(two_finger)
+    check(float(tf["dx"]) < 0.0 and float(tf["dy"]) < 0.0,
+            "a two-finger scroll down-right moves the content down-right, so the gesture is "
+                    + "inverted against every document the owner has ever scrolled")
+    # A PINCH AND A WHEEL ANCHOR AT A POINT; A KEY DOES NOT.
+    check(bool(BasinView.action_for(pinch)["at_cursor"])
+                    and bool(BasinView.action_for(wheel_up)["at_cursor"])
+                    and not bool(BasinView.action_for(_key(KEY_EQUAL))["at_cursor"]),
+            "the anchoring is wrong: a pinch and a wheel hold the point under them, a key "
+                    + "zooms about the view's centre")
+
+    # (c) THE NEGATIVES: things that must do NOTHING. A mapping that answered
+    # every event would pass (a) and make the view twitch at the mouse resting.
+    var released := InputEventMouseButton.new()
+    released.button_index = MOUSE_BUTTON_WHEEL_UP
+    released.pressed = false
+    var hover := InputEventMouseMotion.new()
+    hover.relative = Vector2(5.0, 5.0)
+    for pair in [[released, "a released wheel event"], [hover, "a hover with no button held"],
+            [_echo(KEY_0), "a HELD 0 -- a reset must not repeat and fight a pan mid-gesture"],
+            [_key(KEY_Q), "an unbound key"]]:
+        check(str(BasinView.action_for(pair[0] as InputEvent)["kind"]) == "",
+                "%s produced an action, so the view responds to input nobody gave it"
+                        % str(pair[1]))
+    check(str(BasinView.action_for(null)["kind"]) == "",
+            "a null event produced an action")
+
+    # (c2) ⚠⚠ A HELD KEY MUST ACT, which is the amendment the owner's hardware
+    # forced. With no mouse the keyboard is their instrument: a keyboard user
+    # HOLDS an arrow to cross 1,486 km of basin and HOLDS + to zoom in. Inert
+    # auto-repeat makes that dozens of taps -- "bound but not usable by their
+    # hand", which is the defect this whole test exists for, one level down.
+    for pair in [[_echo(KEY_LEFT), "pan"], [_echo(KEY_RIGHT), "pan"],
+            [_echo(KEY_UP), "pan"], [_echo(KEY_DOWN), "pan"],
+            [_echo(KEY_EQUAL), "zoom"], [_echo(KEY_MINUS), "zoom"],
+            [_echo(KEY_KP_ADD), "zoom"]]:
+        check(str(BasinView.action_for(pair[0] as InputEvent)["kind"]) == str(pair[1]),
+                "a HELD key does nothing, so panning or zooming by keyboard is one step per "
+                        + "tap across a basin 1,486 km tall")
+    # AND THE RESET IS THE EXCEPTION, asserted above in the negatives: without
+    # that pairing, "echo acts" would also license a held 0 undoing the owner's
+    # pan on every repeat.
+
+    # (c3) THE PAN STEP IS A PROPORTION OF THE VIEW, not a typed pixel count, so
+    # one keypress covers the same share of any window.
+    var in_window := BasinView.action_for(_key(KEY_LEFT), 1746.0)
+    check(absf(float(in_window["dx"]) - 1746.0 * BasinView.PAN_STEP_FRACTION) < 1e-9,
+            ("an arrow key in a 1746 px window pans %.1f px, not the %.1f that a tenth of "
+                    + "the view would be") % [float(in_window["dx"]),
+                            1746.0 * BasinView.PAN_STEP_FRACTION])
+    var no_window := BasinView.action_for(_key(KEY_LEFT))
+    check(absf(float(no_window["dx"]) - BasinView.PAN_STEP_PX) < 1e-9
+                    and float(in_window["dx"]) != float(no_window["dx"]),
+            "with no viewport the step is not the fallback, or the fallback and the derived "
+                    + "step are the same number -- in which case this check cannot tell "
+                    + "whether the viewport is being read at all")
+
+    # (d) THE LEGEND, BOTH DIRECTIONS.
+    var label := BasinView.controls_label()
+    for kind in BasinView.ACTIONS:
+        check(label.contains(str(BasinView.ACTIONS[kind])),
+                "the legend does not carry the `%s` row, so a control exists that the owner "
+                        % kind + "is never told about")
+        check(produced.has(str(kind)),
+                "the legend names `%s` but no constructed event produces it: the legend is "
+                        % kind + "offering a control that nothing reaches, which is exactly "
+                        + "what promised a wheel to someone with no mouse")
+    for kind in produced:
+        if str(kind) == "":
+            continue
+        check(BasinView.ACTIONS.has(str(kind)),
+                "`%s` is reachable but the legend never mentions it" % str(kind))
+    # ⚠ THE PLANTED CONTROL for the coverage logic above: an entry nothing
+    # produces must be caught. Planted in a COPY, because `ACTIONS` is the
+    # production table and a test that mutated it would be the defect it checks.
+    var planted := BasinView.ACTIONS.duplicate()
+    planted["zz_not_a_control"] = "press nothing at all"
+    var caught := false
+    for kind in planted:
+        if not produced.has(str(kind)):
+            caught = true
+    check(caught,
+            "a planted legend row that no event produces was NOT caught, so the coverage "
+                    + "check cannot fail and the clean result above means nothing")
+    print("the controls: %d devices mapped, trackpad pinch and two-finger scroll among them, "
+            % cases.size() + "5 negatives inert, and the legend's %d rows each reachable"
+            % BasinView.ACTIONS.size())
 
 
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:

@@ -105,11 +105,24 @@ const DRESSED_MARKER_IS_DRAWN := false
 ## to be able to resolve. The defect was dormant while the zoom could not move,
 ## and adding pan and zoom is what woke it.
 ##
-## 0.45 is today's on-screen width preserved, by the same rule as the marker
-## radii and for the same reason: the owner ruled neither, so the interim keeps
-## what they saw rather than choosing for them. It is now one number in one
-## place, named for its unit.
-const CONVEYANCE_SCREEN_PX := 0.45
+## ⚠⚠ THE OWNER RULED ON THIS: "The lines are too faint". It was 0.45 px, their
+## pre-look width preserved, and the measurement says faint is an understatement
+## -- at the 256 dpi their display reports, **0.45 px is 0.04 mm** against a
+## marker of 0.99 mm.
+##
+## ⚠ AND WIDTH WAS ONLY HALF THE CAUSE. The colour carried **alpha 0.5**, so the
+## line was a twentieth of a millimetre at half opacity: two causes compounding,
+## and raising the width alone would have left it half transparent and sent them
+## back for a fourth look. Both move together: 3.0 px is 0.30 mm, alpha to 0.85.
+##
+## The VALUE is theirs to judge at the next look, and it is put to them in
+## millimetres rather than pixels, because "0.30 mm at alpha 0.85" is something an
+## eye can be asked about and "3.0 px" is not.
+const CONVEYANCE_SCREEN_PX := 3.0
+
+## How solid a conveyance is. Separated from the colour so the owner's "too
+## faint" has one number per cause rather than a tuple to reason about.
+const CONVEYANCE_ALPHA := 0.85
 
 ## ⚠ THE FIELD IS NAMED `raster_transform`; THE MANIFEST'S KEY IS `transform`.
 ## `Node2D.transform` is the engine's own `Transform2D`, so a field called
@@ -307,7 +320,7 @@ func _draw() -> void:
         if seg.is_empty():
             continue
         draw_line(_px(seg[0], seg[1]), _px(seg[2], seg[3]),
-                Color(0.6, 0.6, 0.65, 0.5), conveyance_w)
+                Color(0.6, 0.6, 0.65, CONVEYANCE_ALPHA), conveyance_w)
     # (3) THE STRUCTURES, at their node anchors.
     #
     # ⚠⚠ SPREAD INSIDE THE NODE, AND THE POSITIONS ARE DRAWN AND NOT DATA.
