@@ -190,6 +190,26 @@ const MATERIEL_SCALE := 0.6
 ## The clear air between a materiel dot and the mark it belongs to, in SCREEN px.
 const MATERIEL_FAN_GAP_PX := 2.0
 
+## ⚠⚠ THE MATERIEL COLOUR, RULED BY THE OWNER AFTER A LOOK: "the color is hard
+## to distinguish, but i saw them well enough" — and the cause is measurable. The
+## old brown `(0.5, 0.45, 0.4)` sat **0.112 from `cleared`'s grey**, the closest
+## pair in the entire view and closer than the holdout yellow (0.206) that
+## prompted the distance bar in the first place.
+##
+## ⚠⚠ AND IT DID NOT TRIP THAT BAR BECAUSE I HAD EXEMPTED MATERIEL FROM IT, with
+## a reason that was true when written: materiel was distinguished by size AND BY
+## SITTING ON AN INSTALLATION, so colour was not carrying the distinction alone.
+## **Then the owner ruled "Offset them", I moved materiel off its installation —
+## making colour its only remaining distinguisher — and did not revisit the
+## exemption in the very change that destroyed its justification.** The reason
+## lived in my head; the code held only the exclusion. Materiel is now INSIDE the
+## bar, so the gate reddens rather than the owner noticing.
+##
+## This brown clears every other colour by 0.66, the widest margin available: the
+## warm end of the palette is crowded by `damaged`'s amber and `ruined`'s red, so
+## a lighter brown has nowhere to go.
+const MATERIEL_COLOUR := Color(0.2, 0.1, 0.0, 0.9)
+
 ## How far apart two colours a reader must distinguish have to be, in RGB.
 ##
 ## ⚠ THE OLD TEST ONLY ASSERTED THEY WERE NOT IDENTICAL — `to_html()` inequality
@@ -520,7 +540,7 @@ func _draw() -> void:
         var fan: float = fan_x if bool(place["on_holdout"]) else fan_tri
         var off := BasinView.fan_offset(int(place["i"]), int(place["n"]), fan)
         var c5 := _px(at[0], at[1]) + Vector2(float(off[0]), float(off[1]))
-        draw_circle(c5, materiel_r, Color(0.5, 0.45, 0.4, 0.8))
+        draw_circle(c5, materiel_r, MATERIEL_COLOUR)
 
 
 func _installation_point(r: Dictionary) -> Array:

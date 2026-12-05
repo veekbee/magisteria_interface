@@ -160,7 +160,7 @@
     "test_the_basin_frame_round_trips_through_the_manifests_own_transform": 6,
     "test_the_basin_label_is_read_once_and_typed_nowhere_else": 4,
     "test_the_basin_scene_actually_carries_its_scripts": 7,
-    "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked": 10,
+    "test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked": 11,
     "test_the_benchmark_ladder_says_which_rungs_the_timer_could_not_separate": 11,
     "test_the_benchmark_refuses_to_measure_frame_cost_headless": 9,
     "test_the_blend_cannot_break_the_exactness_at_a_parent_node": 3,

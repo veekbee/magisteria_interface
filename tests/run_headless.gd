@@ -30038,6 +30038,18 @@ func test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked() -> v
         palette[str(state)] = plan.state_colour(str(state))
     palette["holdout"] = BasinNode.HOLDOUT_COLOUR
     palette["unknown"] = unknown
+    # ⚠⚠ MATERIEL IS INSIDE THE BAR NOW, AND ITS EXEMPTION IS THE LESSON. It was
+    # excluded with a reason that was true when written -- materiel was
+    # distinguished by size AND BY SITTING ON AN INSTALLATION, so colour did not
+    # carry the distinction alone. The owner then ruled the dots OFFSET, which
+    # made colour their only remaining distinguisher, **and the exemption was not
+    # revisited in the change that destroyed its justification**. The owner found
+    # it instead: "the color is hard to distinguish".
+    #
+    # An exemption carries its reason with it, and the change that removes the
+    # reason is where it has to be re-examined. Putting it inside the bar is what
+    # makes that automatic rather than remembered.
+    palette["materiel"] = BasinNode.MATERIEL_COLOUR
     var names: Array = palette.keys()
     var worst := 9.0
     var worst_pair := ""
@@ -30057,6 +30069,18 @@ func test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked() -> v
     # ⚠ AND THE CONTROL IS THE COLOUR THIS REPLACES. The old holdout yellow must
     # FAIL the bar -- otherwise the bar is set below the defect it was written for
     # and would have passed the view the owner could not read.
+    # ⚠ AND THE SECOND CONTROL: the brown this replaces must FAIL the bar too,
+    # against `cleared`. Without it the bar could be set below 0.112 and still
+    # pass everything, while the owner squints at two greys.
+    var old_brown := Color(0.5, 0.45, 0.4, 0.8)
+    var grey: Color = palette.get("cleared", unknown)
+    var brown_d := sqrt((old_brown.r - grey.r) * (old_brown.r - grey.r)
+            + (old_brown.g - grey.g) * (old_brown.g - grey.g)
+            + (old_brown.b - grey.b) * (old_brown.b - grey.b))
+    check(brown_d < BasinNode.MIN_COLOUR_DISTANCE,
+            ("the materiel brown this replaces sits %.3f from the cleared grey, which PASSES "
+                    + "the %.2f bar -- so the bar is below the defect the owner reported and "
+                    + "proves nothing") % [brown_d, BasinNode.MIN_COLOUR_DISTANCE])
     var old_yellow := Color(1.0, 0.85, 0.2, 1.0)
     var amber: Color = palette.get("damaged", unknown)
     var old_d := sqrt((old_yellow.r - amber.r) * (old_yellow.r - amber.r)
