@@ -433,28 +433,58 @@ static func window_size_for(screen_w: int, screen_h: int) -> Array:
             int(floor(float(screen_h) * WINDOW_FILL))]
 
 
-## Where each materiel row can actually be drawn, as `[x, y]` float64 pairs.
+## Where each materiel row is drawn: `{at, i, n, on_holdout}` per row.
 ##
 ## ⚠⚠ THE LIST THE CANVAS ITERATES AND THE NUMBER THE LEGEND REPORTS ARE THE
-## SAME LIST, AND THAT IS THE WHOLE POINT OF THIS FUNCTION EXISTING. The legend
-## used to say "823 materiel rows" while `_draw` skipped every row without a
-## `position` — **27 of them, drawn nowhere, counted anyway.** A second count
-## computed beside the draw loop would be a replica of it, which is the shape
-## that let a view ship unopenable earlier in this window: it would prove
-## something true about the rows while the canvas did something else. So the
-## placement happens once, here, and both the drawing and the reported count
-## read this list.
+## SAME LIST. The legend used to say "823 materiel rows" while `_draw` skipped
+## every row without a `position` — 27 of them, drawn nowhere, counted anyway. A
+## second count computed beside the draw loop would be a replica of it, the shape
+## that let a view ship unopenable earlier in this row.
 ##
-## Rows are omitted when they name no known node or carry no usable `position`.
-## **NO CENTROID FALLBACK**, deliberately, and not because it would be hard:
-## materiel at a node's centroid is materiel drawn where its row does not claim
-## it is. Installations do fall back, because an installation's row asserts the
-## node itself. Which behaviour those 27 rows deserve is a data question for the
-## humans lane, not a drawing decision — so this reports the gap instead of
-## closing it.
-static func materiel_points(rows: Array, extents_by_id: Dictionary,
-        transform: Array) -> Array:
-    var out: Array = []
+## ⚠⚠ AND THE FAN IS THE OWNER'S RULING OF 2026-12-04: "Offset them". Measured
+## on the artefact, **all 796 drawn rows sit at the EXACT coordinates of an
+## installation** — 100%, not approximately — so drawn on top they only ever
+## turned installation markers into rings and contributed no position of their
+## own. The owner saw the rings in a screenshot and asked for the two to be told
+## apart.
+##
+## ⚠ A SINGLE FIXED OFFSET WOULD NOT HAVE DONE IT. 796 rows occupy 454 distinct
+## points and **181 of those carry more than one row**, up to five: one nudge
+## would have moved the collision rather than resolved it, for a quarter of the
+## layer. So each point's rows fan around their host at `i / n` of a turn.
+##
+## ⚠ THE SLOT IS DRAWN, NOT DATA, and the key says so. The row's `position`
+## places materiel AT its installation; the angle is this client's arrangement so
+## a reader can count what is there. Without that sentence a drawn convenience
+## becomes a claimed location, which is the harm the structure spread's label
+## exists to prevent.
+##
+## ⚠ ORDER COMES FROM THE ROW'S OWN CONTENT, never file order: **materiel rows
+## carry no `key`** — measured against `WarRows.MATERIEL_FIELDS` and the artefact
+## — so the sort is over the whitelisted fields. Rows identical in all of them are
+## interchangeable, so their order cannot matter. The missing identity is filed
+## as a data row rather than engineered around further.
+##
+## ⚠ COMPUTED OVER THE FULL ROW SET, never a year's subset. Nothing filters
+## materiel by year today (`_draw` never reads `_year`), but if it did, `n` at a
+## point would change between 2041 and 2080 and **every dot in that fan would
+## move** — a basin implying its materiel rearranged itself over forty years in
+## which the rows say nothing happened.
+static func materiel_points(rows: Array, installations: Array,
+        extents_by_id: Dictionary, transform: Array) -> Array:
+    var holdout_at := {}
+    for entry in installations:
+        if typeof(entry) != TYPE_DICTIONARY:
+            continue
+        var h: Dictionary = entry
+        if not bool(h.get("holdout", false)):
+            continue
+        var hp = h.get("position", null)
+        if typeof(hp) == TYPE_ARRAY and (hp as Array).size() >= 2:
+            holdout_at["%s|%.9f|%.9f" % [str(h.get("node", "")), float((hp as Array)[0]),
+                    float((hp as Array)[1])]] = true
+    # Group by the point they share, keyed on the row's own node and position.
+    var by_point := {}
     for entry in rows:
         if typeof(entry) != TYPE_DICTIONARY:
             continue
@@ -465,14 +495,66 @@ static func materiel_points(rows: Array, extents_by_id: Dictionary,
         var pos = r.get("position", null)
         if typeof(pos) != TYPE_ARRAY or (pos as Array).size() < 2:
             continue
-        var at := position_in_node(pos as Array, extents_by_id[id], transform)
-        if at.is_empty():
-            continue
-        out.append(at)
+        var key := "%s|%.9f|%.9f" % [id, float((pos as Array)[0]), float((pos as Array)[1])]
+        if not by_point.has(key):
+            by_point[key] = []
+        (by_point[key] as Array).append(r)
+    var out: Array = []
+    var points: Array = by_point.keys()
+    points.sort()
+    for key in points:
+        var group: Array = by_point[key]
+        group.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+            return _materiel_order(a) < _materiel_order(b))
+        for i in group.size():
+            var r: Dictionary = group[i]
+            var id := str(r.get("node", ""))
+            var at := position_in_node(r.get("position") as Array, extents_by_id[id], transform)
+            if at.is_empty():
+                continue
+            out.append({"at": at, "i": i, "n": group.size(),
+                    "on_holdout": holdout_at.has(key)})
     return out
 
 
-## How many rows share a value of one field: `{rows, points, worst}`.
+## A materiel row's sort key, from its own whitelisted content.
+static func _materiel_order(r: Dictionary) -> String:
+    return "%s|%s|%s|%s|%s|%s|%s" % [str(r.get("class", "")), str(r.get("condition", "")),
+            str(r.get("count", "")), str(r.get("side", "")), str(r.get("left_at", "")),
+            str(r.get("month", "")), str(r.get("installation", ""))]
+
+
+## How far a fan sits from its host, in SCREEN pixels: clear of the host's own
+## outer edge, plus the dot's radius, plus a gap.
+##
+## ⚠ DERIVED FROM THE HOST'S SIZE AND NOT TYPED, because the host changed twice
+## in one evening — installations went to 2x and holdouts to 3x on the owner's
+## rulings. **A typed radius would have put the fan back on top of the mark it
+## was offset from**, which is the ring again by another route.
+static func fan_radius_px(host_extent_px: float, dot_radius_px: float,
+        gap_px: float) -> float:
+    return host_extent_px + dot_radius_px + gap_px
+
+
+## Slot `i` of `n` around a host, as `[dx, dy]` at `radius`.
+##
+## ⚠ A FUNCTION RATHER THAN TWO LINES INSIDE `_draw`, for the reason the input
+## mapping is one: **the arithmetic that was unreachable by the gate is exactly
+## the arithmetic that shipped broken.** A fan computed inline would be testable
+## only by opening a window, and this lane has now twice declared something
+## untestable that was merely unseparated.
+##
+## `n <= 1` still returns a full-radius offset rather than zero: a lone materiel
+## row must move off its installation too, or the ring it was drawn as survives
+## for every point that carries exactly one — which is 273 of the 454.
+static func fan_offset(i: int, n: int, radius: float) -> Array:
+    if radius <= 0.0:
+        return [0.0, 0.0]
+    var ang := TAU * float(i) / float(maxi(n, 1))
+    return [cos(ang) * radius, sin(ang) * radius]
+
+
+## How many rows share a value of one field:## How many rows share a value of one field: `{rows, points, worst}`.
 ##
 ## ⚠ IT MEASURES THE DATA'S OWN GRANULARITY, NOT THE DRAWING — and the
 ## distinction is the whole reason the legend can be honest. `structures.jsonl`

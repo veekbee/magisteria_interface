@@ -289,6 +289,18 @@ func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 func _say(what: String) -> void:
     if _legend != null:
         _legend.text = what
+        # ⚠⚠ THE RECT FOLLOWS THE TEXT, BECAUSE THE TEXT GREW AND THE RECT DID
+        # NOT. The legend was sized for eight lines three builds ago; the key
+        # took it to fifteen, and the owner's verdict was "the legend is
+        # overflowing". `clip_text` is false so nothing was lost, but it drew
+        # past its box over the top-left of the map.
+        #
+        # Sizing it from `get_minimum_size()` is the fix that cannot go stale:
+        # a number chosen for today's line count is a number to forget the next
+        # time a line is added, and I have now forgotten it once.
+        var want := _legend.get_minimum_size()
+        _legend.offset_right = _legend.offset_left + maxf(want.x, 600.0)
+        _legend.offset_bottom = _legend.offset_top + want.y
     print("basin: %s" % what)
 
 

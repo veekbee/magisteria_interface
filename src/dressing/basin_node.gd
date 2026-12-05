@@ -134,7 +134,61 @@ const CONVEYANCE_ALPHA := 0.85
 ## The pink's nearest neighbour is 0.375 (the unknown-state magenta), and the
 ## gate now asserts a minimum separation across every colour a reader has to tell
 ## apart, so no future choice can quietly reintroduce a near-collision.
-const HOLDOUT_COLOUR := Color(1.0, 0.11, 0.68, 1.0)
+## ⚠⚠ FULLY SATURATED, AND THE HUE IS THE DEVIATION — NAMED, NOT SLIPPED IN.
+## The owner ruled "a complete saturated blue". Pure blue is hue 240 at
+## S = 1.00, V = 1.00, and it measures **1.01 : 1 against this background** — the
+## engine's default clear colour has luminance 0.073 and #0000FF has 0.072, so a
+## holdout drawn in it would be **invisible**, which is the exact opposite of
+## "I can't see where the holdouts are".
+##
+## Saturation and visibility are not actually in conflict: ANY colour whose
+## lowest channel is 0 and highest is 1 has HSV saturation 1.00. So this keeps
+## S = 1.00 and V = 1.00 exactly as ruled and moves the HUE from 240 to 207,
+## which reads as blue and measures **2.52 : 1**. If they want literal #0000FF
+## regardless, it is this one line.
+const HOLDOUT_COLOUR := Color(0.0, 0.55, 1.0, 1.0)
+
+## How much bigger an installation is than a structure, and a holdout than
+## either. The owner's words: the less numerous mark "twice as big and a
+## triangle", and the holdouts "three times larger than the circles".
+##
+## ⚠ SIZE IS THE THIRD AXIS, AFTER COLOUR AND SHAPE. Colour carries state,
+## shape now separates structure from installation, and at 10 px a square and a
+## disc differ by about 27% in area and almost nothing in silhouette — which the
+## owner confirmed at the look and I had predicted. Scale is what was left.
+const INSTALLATION_SCALE := 2.0
+const HOLDOUT_SCALE := 3.0
+
+## How thick a holdout's cross is drawn, in SCREEN pixels.
+const HOLDOUT_STROKE_PX := 2.0
+
+## ⚠⚠ THE CASING, AND IT IS THE OWNER'S RULING AFTER A MEASUREMENT INVERTED THE
+## QUESTION. They asked for a saturated blue; I proposed hue 207 because pure
+## blue measures 1.01 : 1 against the bare background. The manager then asked for
+## the contrast against what a holdout ACTUALLY SITS ON — node footprints, whose
+## boxes overlap and compound — and the table came out:
+##
+##     background              #0000ff      hue 207
+##     bare ground             1.01 : 1     2.52 : 1
+##     2 overlapping boxes     1.70 : 1     1.50 : 1
+##     4 overlapping boxes     2.49 : 1     1.02 : 1
+##
+## **Neither blue is visible everywhere**, and each of us had been arguing for one
+## of them. The ground under those ten marks varies by more than the difference
+## between the two candidates. So the cross is drawn TWICE: a near-black casing
+## under the blue, which is ordinary cartographic practice and which the owner
+## chose over both colours. The mark then always carries its own edge, and its
+## visibility stops depending on what it happens to land on.
+const HOLDOUT_CASING := Color(0.02, 0.02, 0.05, 1.0)
+
+## How much wider the casing is than the stroke it sits under.
+const HOLDOUT_CASING_SCALE := 2.4
+
+## How big a materiel dot is, against a structure's marker.
+const MATERIEL_SCALE := 0.6
+
+## The clear air between a materiel dot and the mark it belongs to, in SCREEN px.
+const MATERIEL_FAN_GAP_PX := 2.0
 
 ## How far apart two colours a reader must distinguish have to be, in RGB.
 ##
@@ -157,8 +211,11 @@ const MARKS := {
     "footprint": "faint rectangle: the ground one node covers",
     "conveyance": "thin line: a conveyance, drawn between two nodes' centres",
     "structure": "SQUARE: a structure",
-    "installation": "circle: an installation",
-    "materiel": "small brown dot ON an installation: materiel left with it",
+    "installation": "TRIANGLE, twice the size: an installation",
+    "holdout": "blue CROSS (X) on a dark edge, three times the size: a holdout, where "
+            + "people did not leave",
+    "materiel": "small brown dot BESIDE its installation: materiel left with it — the "
+            + "dot's position around the mark is DRAWN, NOT DATA",
 }
 
 ## ⚠ THE FIELD IS NAMED `raster_transform`; THE MANIFEST'S KEY IS `transform`.
@@ -261,7 +318,8 @@ func bind_basin() -> void:
         problem = str(probs[0])
         return
     # ONCE, HERE: the placements every later read shares.
-    materiel_places = BasinView.materiel_points(materiel, extents, raster_transform)
+    materiel_places = BasinView.materiel_points(materiel, installations, extents,
+            raster_transform)
     # THE STRUCTURE SPREAD, over the FULL table and never per year (A1). The
     # second raster pass is paid here, for the 523 nodes that carry structures
     # only, and never for the other 631.
@@ -332,7 +390,7 @@ func _draw() -> void:
     # divisions done 3,192 times, and one value is also one thing to read when a
     # marker comes out the wrong size.
     var marker := BasinView.drawn_for_screen_px(MARKER_SCREEN_PX, screen_zoom)
-    var materiel_r := BasinView.drawn_for_screen_px(MARKER_SCREEN_PX * 0.6,
+    var materiel_r := BasinView.drawn_for_screen_px(MARKER_SCREEN_PX * MATERIEL_SCALE,
             screen_zoom)
     var conveyance_w := BasinView.drawn_for_screen_px(CONVEYANCE_SCREEN_PX, screen_zoom)
     # (1) THE FOOTPRINTS, FAINT AND BENEATH EVERYTHING. The owner's choice: a
@@ -383,24 +441,52 @@ func _draw() -> void:
         var c2 := _px(at[0], at[1])
         draw_rect(Rect2(c2.x - marker, c2.y - marker, marker * 2.0, marker * 2.0),
                 state_colour(str(r.get("state", ""))), true)
-    # (4) THE INSTALLATIONS, placed by their fraction inside the node.
+    # (4) THE INSTALLATIONS, placed by their fraction inside the node, as
+    # TRIANGLES at twice a structure's size -- the owner's ruling after seeing
+    # squares and circles side by side: "making the less numerous one twice as
+    # big and a triangle". Installations are 542 against 1,827 structures, so
+    # they are the less numerous one.
+    var tri := marker * INSTALLATION_SCALE
     for entry in installations:
         var r: Dictionary = entry
-        var id := str(r.get("node", ""))
-        if not extents.has(id):
-            continue
-        var pos = r.get("position", null)
-        var at: Array = []
-        if typeof(pos) == TYPE_ARRAY and (pos as Array).size() >= 2:
-            at = BasinView.position_in_node(pos as Array, extents[id], raster_transform)
-        if at.is_empty():
-            at = BasinView.centroid_m(extents[id], raster_transform)
-        if at.is_empty():
-            continue
-        var col := state_colour(str(r.get("state", "")))
         if bool(r.get("holdout", false)):
-            col = HOLDOUT_COLOUR
-        draw_circle(_px(at[0], at[1]), marker, col)
+            continue
+        var at := _installation_point(r)
+        if at.is_empty():
+            continue
+        var c3 := _px(at[0], at[1])
+        draw_colored_polygon(PackedVector2Array([
+                Vector2(c3.x, c3.y - tri),
+                Vector2(c3.x - tri * 0.866, c3.y + tri * 0.5),
+                Vector2(c3.x + tri * 0.866, c3.y + tri * 0.5)]),
+                state_colour(str(r.get("state", ""))))
+    # (4b) THE HOLDOUTS -- where people did not leave. Ten of them in the whole
+    # basin, and the owner could not find them: "I can't see where the holdouts
+    # are. can you make their symbol an 'X' and three times larger than the
+    # circles and also a complete saturated blue color".
+    #
+    # ⚠ THEY ARE DRAWN LAST OF THE POINT MARKS, so nothing covers them. Ten
+    # marks that a reader is hunting for must not be behind the 2,369 they are
+    # not hunting for.
+    var arm := marker * HOLDOUT_SCALE
+    var stroke := BasinView.drawn_for_screen_px(HOLDOUT_STROKE_PX, screen_zoom)
+    for entry in installations:
+        var r: Dictionary = entry
+        if not bool(r.get("holdout", false)):
+            continue
+        var at := _installation_point(r)
+        if at.is_empty():
+            continue
+        var c4 := _px(at[0], at[1])
+        var a1 := Vector2(c4.x - arm, c4.y - arm)
+        var a2 := Vector2(c4.x + arm, c4.y + arm)
+        var b1 := Vector2(c4.x - arm, c4.y + arm)
+        var b2 := Vector2(c4.x + arm, c4.y - arm)
+        # THE CASING FIRST, so the blue sits on top of its own dark edge.
+        draw_line(a1, a2, HOLDOUT_CASING, stroke * HOLDOUT_CASING_SCALE)
+        draw_line(b1, b2, HOLDOUT_CASING, stroke * HOLDOUT_CASING_SCALE)
+        draw_line(a1, a2, HOLDOUT_COLOUR, stroke)
+        draw_line(b1, b2, HOLDOUT_COLOUR, stroke)
     # (5) THE MATERIEL, same placement rule — but NOT the same fallback.
     #
     # ⚠ 27 OF THE 823 ROWS CARRY NO `position` AND ARE DRAWN NOWHERE. An
@@ -417,10 +503,37 @@ func _draw() -> void:
     # at a centroid is materiel drawn where its row does not claim it is. Whether
     # those 27 rows owe a position is a data question, filed for the humans lane,
     # and not a drawing decision to settle here.
-    for place in materiel_places:
-        var at: Array = place
-        draw_circle(_px(at[0], at[1]), materiel_r,
-                Color(0.5, 0.45, 0.4, 0.8))
+    # ⚠ THE FAN RADIUS CLEARS THE HOST'S OWN MARK, and the host is not always the
+    # same size: 34 of the 796 rows sit on a HOLDOUT, whose cross is 3x and
+    # reaches `arm * sqrt(2)` at its corners, against a triangle's 2x. One radius
+    # for both would either overlap the cross or strand the dots off the
+    # triangles.
+    var dot := MARKER_SCREEN_PX * MATERIEL_SCALE
+    var fan_tri := BasinView.drawn_for_screen_px(BasinView.fan_radius_px(
+            MARKER_SCREEN_PX * INSTALLATION_SCALE, dot, MATERIEL_FAN_GAP_PX), screen_zoom)
+    var fan_x := BasinView.drawn_for_screen_px(BasinView.fan_radius_px(
+            MARKER_SCREEN_PX * HOLDOUT_SCALE * sqrt(2.0), dot, MATERIEL_FAN_GAP_PX),
+            screen_zoom)
+    for entry in materiel_places:
+        var place: Dictionary = entry
+        var at: Array = place["at"]
+        var fan: float = fan_x if bool(place["on_holdout"]) else fan_tri
+        var off := BasinView.fan_offset(int(place["i"]), int(place["n"]), fan)
+        var c5 := _px(at[0], at[1]) + Vector2(float(off[0]), float(off[1]))
+        draw_circle(c5, materiel_r, Color(0.5, 0.45, 0.4, 0.8))
+
+
+func _installation_point(r: Dictionary) -> Array:
+    var id := str(r.get("node", ""))
+    if not extents.has(id):
+        return []
+    var pos = r.get("position", null)
+    var at: Array = []
+    if typeof(pos) == TYPE_ARRAY and (pos as Array).size() >= 2:
+        at = BasinView.position_in_node(pos as Array, extents[id], raster_transform)
+    if at.is_empty():
+        at = BasinView.centroid_m(extents[id], raster_transform)
+    return at
 
 
 ## How many of each mark the view currently holds, keyed as `MARKS` is.
@@ -434,11 +547,20 @@ func mark_counts() -> Dictionary:
         var e = (entry as Dictionary).get("edge", null)
         if typeof(e) == TYPE_ARRAY and (e as Array).size() == 2:
             conveyances += 1
+    var holdouts := 0
+    for entry in installations:
+        if bool((entry as Dictionary).get("holdout", false)):
+            holdouts += 1
+    # ⚠ THE INSTALLATION COUNT EXCLUDES HOLDOUTS, because they are no longer
+    # drawn as installations. A key saying "542 triangles" over 532 triangles and
+    # 10 crosses would be off by exactly the marks the owner said they could not
+    # find.
     return {
         "footprint": extents.size(),
         "conveyance": conveyances,
         "structure": structures.size(),
-        "installation": installations.size(),
+        "installation": installations.size() - holdouts,
+        "holdout": holdouts,
         "materiel": materiel_places.size(),
     }
 

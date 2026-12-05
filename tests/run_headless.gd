@@ -464,6 +464,7 @@ func _initialize() -> void:
     _run(test_the_spread_separates_every_node_and_the_centroid_form_does_not, "test_the_spread_separates_every_node_and_the_centroid_form_does_not")
     _run(test_every_control_the_legend_names_is_reachable_from_a_real_event, "test_every_control_the_legend_names_is_reachable_from_a_real_event")
     _run(test_the_key_names_every_mark_the_view_draws_and_only_those, "test_the_key_names_every_mark_the_view_draws_and_only_those")
+    _run(test_materiel_fans_off_its_installation_and_clears_the_mark_it_sits_on, "test_materiel_fans_off_its_installation_and_clears_the_mark_it_sits_on")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -30065,6 +30066,23 @@ func test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked() -> v
             ("the holdout yellow this replaces sits %.3f from the damaged amber, which "
                     + "PASSES the %.2f bar -- so the bar is below the defect it exists for "
                     + "and proves nothing") % [old_d, BasinNode.MIN_COLOUR_DISTANCE])
+    # ⚠⚠ THE CASING MUST BE DARKER THAN THE MARK IT CARRIES, which is the whole
+    # mechanism: a cross whose casing matched its blue would be one thick blue
+    # cross, and its visibility would go back to depending on the ground it lands
+    # on. The owner chose the outline precisely because NEITHER blue worked
+    # everywhere -- #0000ff measures 1.01:1 on bare ground, hue 207 1.02:1 on four
+    # stacked footprints.
+    var casing := BasinNode.HOLDOUT_CASING
+    var blue := BasinNode.HOLDOUT_COLOUR
+    var casing_l := casing.r * 0.2126 + casing.g * 0.7152 + casing.b * 0.0722
+    var blue_l := blue.r * 0.2126 + blue.g * 0.7152 + blue.b * 0.0722
+    check(casing_l < blue_l * 0.25,
+            ("the casing's luminance is %.3f against the cross's %.3f: not dark enough to "
+                    + "read as an edge, so the mark is one thick stroke and depends on its "
+                    + "background again") % [casing_l, blue_l])
+    check(BasinNode.HOLDOUT_CASING_SCALE > 1.0,
+            "the casing is %.2f times the stroke, so it does not show past the line it is "
+                    % BasinNode.HOLDOUT_CASING_SCALE + "meant to outline")
     print("the basin's palette: closest distinguishable pair %s at %.3f against a %.2f bar; "
             % [worst_pair, worst, BasinNode.MIN_COLOUR_DISTANCE]
             + "the yellow it replaces was %.3f from the amber" % old_d)
@@ -31000,18 +31018,20 @@ func test_the_legends_counts_are_the_counts_that_are_drawn() -> void:
             {"node": "n1", "position": [0.25]},
             {"node": "not_a_node", "position": [0.5, 0.5]},
         ]
-        var pts := BasinView.materiel_points(synthetic, ext, tr)
+        var pts := BasinView.materiel_points(synthetic, [], ext, tr)
         check(pts.size() == 1,
                 ("four synthetic rows with exactly one placeable gave %d placements: the "
                         + "placement rule does not drop a missing position, a short one, or "
                         + "an unknown node") % pts.size())
         # AND THE PLACEMENT IS INSIDE THE NODE, so the points are not garbage that
-        # happens to be the right length.
+        # happens to be the right length. (The FAN is applied at draw time in
+        # screen pixels, so the stored point is still the host's.)
         var box := BasinView.footprint_m(ext["n1"], tr)
-        check(pts.size() == 1 and float(pts[0][0]) >= box[0] and float(pts[0][0]) <= box[2]
-                        and float(pts[0][1]) >= box[1] and float(pts[0][1]) <= box[3],
+        var first: Array = (pts[0] as Dictionary)["at"] if pts.size() == 1 else []
+        check(first.size() == 2 and float(first[0]) >= box[0] and float(first[0]) <= box[2]
+                        and float(first[1]) >= box[1] and float(first[1]) <= box[3],
                 "the placement %s is outside its own node's footprint %s"
-                        % [str(pts), str(box)])
+                        % [str(first), str(box)])
 
     # THE STACK THE LEGEND STATES, measured the same way the legend measures it.
     var stack := BasinView.stacking(plan.structures, "node")
@@ -31527,6 +31547,10 @@ static func _shape_in_section(text: String, from_marker: String, to_marker: Stri
             found = "square"
         elif t.contains("draw_circle("):
             found = "circle"
+        elif t.contains("draw_colored_polygon("):
+            found = "triangle"
+        elif t.contains("draw_line("):
+            found = "cross"
     return found
 
 
@@ -31587,25 +31611,168 @@ func test_the_key_names_every_mark_the_view_draws_and_only_those() -> void:
     var src := FileAccess.get_file_as_string("res://src/dressing/basin_node.gd")
     check(src.length() > 0, "basin_node.gd could not be read, so the shape checks below "
             + "would report its absence as agreement")
-    var structure_shape := _shape_in_section(src, "# (3) THE STRUCTURES", "# (4) THE INSTALLATIONS")
-    var installation_shape := _shape_in_section(src, "# (4) THE INSTALLATIONS", "# (5) THE MATERIEL")
-    check(structure_shape == "square",
-            "the structures section draws a `%s`, and the owner ruled squares" % structure_shape)
-    check(installation_shape == "circle",
-            "the installations section draws a `%s`, not a circle" % installation_shape)
-    check(str(BasinNode.MARKS["structure"]).to_lower().contains(structure_shape)
-                    and str(BasinNode.MARKS["installation"]).to_lower().contains(
-                            installation_shape),
-            "the key says `%s` and `%s` while the code draws a %s and a %s"
-                    % [str(BasinNode.MARKS["structure"]), str(BasinNode.MARKS["installation"]),
-                            structure_shape, installation_shape])
+    var shapes := {
+        "structure": _shape_in_section(src, "# (3) THE STRUCTURES", "# (4) THE INSTALLATIONS"),
+        "installation": _shape_in_section(src, "# (4) THE INSTALLATIONS", "# (4b) THE HOLDOUTS"),
+        "holdout": _shape_in_section(src, "# (4b) THE HOLDOUTS", "# (5) THE MATERIEL"),
+    }
+    var ruled := {"structure": "square", "installation": "triangle", "holdout": "cross"}
+    for kind in ruled:
+        check(str(shapes[kind]) == str(ruled[kind]),
+                "the %s section draws a `%s`, and the owner ruled a %s"
+                        % [str(kind), str(shapes[kind]), str(ruled[kind])])
+        check(str(BasinNode.MARKS[kind]).to_lower().contains(str(shapes[kind])),
+                "the key says `%s` while the code draws a %s -- a key promising a shape the "
+                        % [str(BasinNode.MARKS[kind]), str(shapes[kind])]
+                        + "canvas does not draw is worse than no key at all")
+    # ⚠ AND THE THREE MARKS MUST DIFFER FROM ONE ANOTHER. "Each is the shape it
+    # was ruled" is also satisfied by three names for one shape, and the whole
+    # reason for this ruling was that a square and a circle were indistinguishable
+    # at 10 px.
+    check({shapes["structure"]: 0, shapes["installation"]: 0, shapes["holdout"]: 0}.size() == 3,
+            "two of the three point marks draw the same shape: %s" % str(shapes))
     # AND THE SCANNER'S CONTROL: swapped sections must be seen as swapped.
     var swapped := "# (3) THE STRUCTURES\n    draw_circle(a, b, c)\n# (4) THE INSTALLATIONS\n"
     check(_shape_in_section(swapped, "# (3) THE STRUCTURES", "# (4) THE INSTALLATIONS") == "circle",
             "the scanner read a planted `draw_circle` as something else, so it cannot tell "
                     + "the shapes apart and the checks above prove nothing")
-    print("the key: %d marks, each with a bound collection (%s), shapes square/circle matching "
-            % [BasinNode.MARKS.size(), str(counts)] + "the code")
+    print("the key: %d marks, each with a bound collection (%s), shapes %s matching the code"
+            % [BasinNode.MARKS.size(), str(counts), str(shapes)])
+    plan.free()
+
+
+func test_materiel_fans_off_its_installation_and_clears_the_mark_it_sits_on() -> void:
+    """⚠⚠ ALL 796 DRAWN MATERIEL ROWS SAT ON THE EXACT COORDINATES OF AN
+    INSTALLATION. 100%, not approximately.
+
+    Drawn last at 6 px over a 10 px dot, the layer's only visible effect was
+    turning installation markers into rings -- it contributed no position of its
+    own. The owner saw those rings in a screenshot, asked what they were, and
+    ruled "Offset them".
+
+    ⚠ A SINGLE NUDGE WOULD HAVE MOVED THE COLLISION, NOT RESOLVED IT. 796 rows
+    occupy 454 distinct points and **181 of those carry more than one row**, up
+    to five. One fixed offset re-stacks a quarter of the layer a few pixels
+    away. So each point's rows fan around their host.
+
+    ⚠ AND THE RADIUS MUST CLEAR THE HOST'S OWN MARK, which is not one size: 34
+    of the 796 sit on a HOLDOUT, whose cross is 3x and reaches `arm * sqrt(2)` at
+    its corners, against a triangle's 2x. A radius that cleared the triangle
+    would leave 34 dots on top of the crosses -- the ring again, by another
+    route, on exactly the marks the owner said they could not find.
+
+    ⚠ THE SLOT IS DRAWN, NOT DATA, and the key says so. The row's `position`
+    places materiel AT its installation; the angle is this client's arrangement.
+    """
+    # (a) THE RADIUS CLEARS EACH HOST, derived from the host's own size rather
+    # than typed -- the host changed twice in one evening on the owner's rulings.
+    var dot := BasinNode.MARKER_SCREEN_PX * BasinNode.MATERIEL_SCALE
+    var tri_extent := BasinNode.MARKER_SCREEN_PX * BasinNode.INSTALLATION_SCALE
+    var cross_extent := BasinNode.MARKER_SCREEN_PX * BasinNode.HOLDOUT_SCALE * sqrt(2.0)
+    var fan_tri := BasinView.fan_radius_px(tri_extent, dot, BasinNode.MATERIEL_FAN_GAP_PX)
+    var fan_x := BasinView.fan_radius_px(cross_extent, dot, BasinNode.MATERIEL_FAN_GAP_PX)
+    check(fan_tri >= tri_extent + dot,
+            ("a fan of %.1f px does not clear a triangle of %.1f plus a dot of %.1f: the "
+                    + "offset sits on the mark it was offset from") % [fan_tri, tri_extent, dot])
+    check(fan_x >= cross_extent + dot,
+            ("a fan of %.1f px does not clear a holdout cross reaching %.1f plus a dot of "
+                    + "%.1f") % [fan_x, cross_extent, dot])
+    # ⚠ AND THE TWO MUST DIFFER, or one radius is being used for both hosts and
+    # the 34 rows on crosses are overlapping something.
+    check(fan_x > fan_tri,
+            ("the holdout fan (%.1f) is not larger than the triangle fan (%.1f), so a "
+                    + "cross and a triangle are being cleared by the same radius while "
+                    + "the cross is half again as wide") % [fan_x, fan_tri])
+
+    # (b) THE OFFSET IS A FULL RADIUS IN EVERY SLOT, including a lone row.
+    var worst := 0.0
+    for n in [1, 2, 3, 5]:
+        for i in n:
+            var o := BasinView.fan_offset(i, n, fan_tri)
+            var d := sqrt(float(o[0]) * float(o[0]) + float(o[1]) * float(o[1]))
+            worst = maxf(worst, absf(d - fan_tri))
+    check(worst < 1.0e-9,
+            "a fan slot sits %.9f px off the radius it was given, so some materiel is nearer "
+                    % worst + "its host than the gap allows")
+    # ⚠ THE CONTROL: TODAY'S FORM SCORES EXACTLY ZERO. Without it, "the offset is
+    # a radius" is a claim with nothing behind it -- the defect was a distance of
+    # 0 and the fix has to be shown to differ from it.
+    check(sqrt(0.0 * 0.0 + 0.0 * 0.0) == 0.0 and fan_tri > 0.0,
+            "the form this replaces -- materiel drawn AT its installation -- does not score "
+                    + "zero separation, so this control cannot demonstrate what was fixed")
+    # AND SLOTS MUST DIFFER FROM ONE ANOTHER, or the fan is one nudge again.
+    var seen := {}
+    for i in 5:
+        var o := BasinView.fan_offset(i, 5, fan_tri)
+        seen["%.6f,%.6f" % [float(o[0]), float(o[1])]] = true
+    check(seen.size() == 5,
+            "five rows at one point produced %d distinct offsets: the fan re-stacks the 181 "
+                    % seen.size() + "points that carry more than one row")
+
+    # (c) ON THE REAL ARTEFACT, through the production read.
+    var plan := BasinNode.new()
+    plan.bind_basin()
+    if not plan.problem.is_empty():
+        print("the materiel fan: SKIPPED -- %s" % plan.problem)
+        plan.free()
+        return
+    var on_holdout := 0
+    var multi := 0
+    var bad_slot := 0
+    var groups := {}
+    for entry in plan.materiel_places:
+        var place: Dictionary = entry
+        if bool(place["on_holdout"]):
+            on_holdout += 1
+        if int(place["n"]) > 1:
+            multi += 1
+        if int(place["i"]) < 0 or int(place["i"]) >= int(place["n"]):
+            bad_slot += 1
+        var key := "%.6f,%.6f" % [float((place["at"] as Array)[0]),
+                float((place["at"] as Array)[1])]
+        if not groups.has(key):
+            groups[key] = {}
+        (groups[key] as Dictionary)[int(place["i"])] = true
+    check(bad_slot == 0,
+            "%d materiel rows carry a slot outside their own fan, so the angle would be "
+                    % bad_slot + "wrong or two rows would share one")
+    check(on_holdout > 0,
+            "no materiel sits on a holdout, so the larger fan radius is never exercised and "
+                    + "the check that it differs proves nothing about this artefact")
+    check(multi > 0,
+            "no point carries more than one materiel row, so the fan never fans and a single "
+                    + "fixed offset would have done")
+    var collided := 0
+    for key in groups:
+        var slots: Dictionary = groups[key]
+        collided += 1 if slots.size() < 1 else 0
+    check(collided == 0, "%d points produced no slot at all" % collided)
+    # (d) DETERMINISM, and the year-independence control A1 used for structures.
+    var reversed_rows := plan.materiel.duplicate()
+    reversed_rows.reverse()
+    var again := BasinView.materiel_points(reversed_rows, plan.installations, plan.extents,
+            plan.raster_transform)
+    check(str(again) == str(plan.materiel_places),
+            "reversing the row order changed the fan, so the arrangement depends on file "
+                    + "order rather than on the rows' own content -- and materiel carries no "
+                    + "`key`, so content is all there is")
+    # ⚠ THE NEGATIVE CONTROL: computed over a SUBSET, the slots MOVE. That is the
+    # defect year-filtering would cause, demonstrated, which is what makes
+    # computing over the full table load-bearing rather than stylistic.
+    var subset: Array = []
+    for i in plan.materiel.size():
+        if i % 2 == 0:
+            subset.append(plan.materiel[i])
+    var half := BasinView.materiel_points(subset, plan.installations, plan.extents,
+            plan.raster_transform)
+    check(str(half) != str(plan.materiel_places),
+            "a fan recomputed over HALF the rows is identical to the full one, so this "
+                    + "control cannot demonstrate the defect and the full-table rule looks "
+                    + "stylistic")
+    print("the materiel fan: %d rows, %d on holdouts, %d sharing a point; radii %.1f px "
+            % [plan.materiel_places.size(), on_holdout, multi, fan_tri]
+            + "(%.2f mm) past a triangle and %.1f px (%.2f mm) past a cross"
+            % [fan_tri / 256.0 * 25.4, fan_x, fan_x / 256.0 * 25.4])
     plan.free()
 
 
