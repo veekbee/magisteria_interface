@@ -1,0 +1,58 @@
+{
+  "_reach_is": "ancestor: on the branch. on_a_ref: another ref reaches it. object_only: resolves, and no ref reaches it -- it survives only because nothing here prunes. The nine object_only rows are September commits orphaned by an earlier history rewrite; they are a declared row, not a permission for a tenth.",
+  "_what": "what every declaration's provenance field pointed at when this was taken, and whether anything still points at that commit. Re-emit with `python3 tools/check_provenance.py --emit` and READ THE DIFF: a line here is the declaration.",
+  "files": {
+    "measurements/band_ga-1503010406_2039.json": {
+      "reach": "ancestor",
+      "sha": "7b5a7f5"
+    },
+    "measurements/cross_parent.json": {
+      "reach": "object_only",
+      "sha": "2efae82"
+    },
+    "measurements/horizon_frames.json": {
+      "reach": "object_only",
+      "sha": "4948213"
+    },
+    "measurements/horizon_solve.json": {
+      "reach": "object_only",
+      "sha": "453d97c"
+    },
+    "measurements/scatter_bands.json": {
+      "reach": "object_only",
+      "sha": "e1075a7"
+    },
+    "measurements/scatter_cost.json": {
+      "reach": "object_only",
+      "sha": "dd00a26"
+    },
+    "measurements/scatter_horizon.json": {
+      "reach": "object_only",
+      "sha": "e945712"
+    },
+    "measurements/scatter_motion.json": {
+      "reach": "object_only",
+      "sha": "dd00a26"
+    },
+    "measurements/scatter_seam.json": {
+      "reach": "object_only",
+      "sha": "2e60b17"
+    },
+    "measurements/settlement_gate.json": {
+      "reach": "ancestor",
+      "sha": "df4a46b"
+    },
+    "measurements/two_grounds_1890.json": {
+      "reach": "ancestor",
+      "sha": "4c4aaa6"
+    },
+    "measurements/two_grounds_2039.json": {
+      "reach": "ancestor",
+      "sha": "4c4aaa6"
+    },
+    "measurements/window_sourcing.json": {
+      "reach": "object_only",
+      "sha": "a577eeb"
+    }
+  }
+}

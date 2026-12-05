@@ -431,6 +431,32 @@ if [ -n "$home_paths" ]; then
   fail=1
 fi
 
+echo "== every declaration's provenance still resolves (23.1104) =="
+# A DECLARATION THAT NAMES A COMMIT NOBODY CAN REACH, which nothing checked.
+#
+# ⚠⚠ MEASURED, AND IT IS WHY THIS ROW EXISTS. The only check anywhere on a
+# measurement's `measured_at_commit` was `length() >= 7`, in the headless suite.
+# "0000000" passes that; so does a commit a reword has rewritten away. On the
+# first run of the guard below, NINE of the thirteen declarations already named
+# commits reachable from no ref in this repository -- September commits orphaned
+# by an earlier history rewrite, resolving still only because `gc.auto` is 0 and
+# both reflog expiries are set to `never`. Nothing had noticed for three months.
+#
+# AND THE RULE CANNOT BE "DOES IT RESOLVE". Nothing here prunes, so an orphaned
+# commit resolves for as long as the repository exists: that check would print a
+# green line and mean that nothing was looked at. The question is whether
+# anything still POINTS at the commit. `tools/check_provenance.py` holds the
+# rule, its five classes, its declared baseline and its own controls, and this
+# gate calls it rather than restating it -- one definition, as with the rest of
+# this file.
+#
+# IT RUNS HERE, AMONG THE CHEAP GUARDS, because it is git plumbing over the
+# committed declarations and costs 0.4 s -- measured, three runs, not rounded.
+# A guard that can refuse the tree before the engine starts belongs before the
+# engine starts.
+python3 tools/check_provenance.py --selftest || fail=1
+python3 tools/check_provenance.py --check || fail=1
+
 echo "== no addons =="
 [ -d addons ] && { echo "addons/ exists"; fail=1; } || echo "ok"
 
