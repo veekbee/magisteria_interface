@@ -124,6 +124,43 @@ const CONVEYANCE_SCREEN_PX := 3.0
 ## faint" has one number per cause rather than a tuple to reason about.
 const CONVEYANCE_ALPHA := 0.85
 
+## ⚠⚠ THE HOLDOUT COLOUR, RULED BY THE OWNER: "make the holdouts bright pink so
+## I can see them easier against the other features". It was
+## `Color(1.0, 0.85, 0.2)` — a yellow — and their complaint has a measured cause:
+## **that yellow sat 0.206 from `damaged`'s amber in RGB, the CLOSEST PAIR in the
+## whole palette.** Ten holdouts in a basin of 2,369 other dots, wearing nearly
+## the colour of the commonest state beside them.
+##
+## The pink's nearest neighbour is 0.375 (the unknown-state magenta), and the
+## gate now asserts a minimum separation across every colour a reader has to tell
+## apart, so no future choice can quietly reintroduce a near-collision.
+const HOLDOUT_COLOUR := Color(1.0, 0.11, 0.68, 1.0)
+
+## How far apart two colours a reader must distinguish have to be, in RGB.
+##
+## ⚠ THE OLD TEST ONLY ASSERTED THEY WERE NOT IDENTICAL — `to_html()` inequality
+## — which the yellow passed while being nearly the amber. Distinctness and
+## distinguishability are different claims and only the second is about a reader.
+const MIN_COLOUR_DISTANCE := 0.25
+
+## ⚠⚠ WHAT EACH MARK IS, WHICH THE SCREEN NEVER SAID UNTIL NOW. The owner looked
+## at the basin and reported "I'm not sure if I'm seeing structures... circles
+## which are colored depending on damage which i assumed were settlements". They
+## were structures. **The view reported counts, the layer label, the spread's
+## disclaimer, the scale and the controls — and never once said what a mark IS.**
+##
+## The legend is generated from this table, and the gate checks it both ways:
+## every kind here has a bound collection behind it, and every collection the
+## view draws has a row here. A planted row in a duplicate of the table must
+## fail, so the coverage cannot quietly become vacuous.
+const MARKS := {
+    "footprint": "faint rectangle: the ground one node covers",
+    "conveyance": "thin line: a conveyance, drawn between two nodes' centres",
+    "structure": "SQUARE: a structure",
+    "installation": "circle: an installation",
+    "materiel": "small brown dot ON an installation: materiel left with it",
+}
+
 ## ⚠ THE FIELD IS NAMED `raster_transform`; THE MANIFEST'S KEY IS `transform`.
 ## `Node2D.transform` is the engine's own `Transform2D`, so a field called
 ## `transform` here is a REDEFINITION of a native member -- Godot refuses the
@@ -339,7 +376,13 @@ func _draw() -> void:
         var at: Array = structure_places.get(str(r.get("key", "")), [])
         if at.is_empty():
             continue
-        draw_circle(_px(at[0], at[1]), marker, state_colour(str(r.get("state", ""))))
+        # ⚠ A SQUARE, RULED BY THE OWNER: "draw structures as squares". Until now a
+        # structure and an installation were the SAME 10 px dot in the SAME state
+        # colours -- 2,369 marks of two kinds with nothing between them, because
+        # colour was already spent on damage. Shape is the axis that was free.
+        var c2 := _px(at[0], at[1])
+        draw_rect(Rect2(c2.x - marker, c2.y - marker, marker * 2.0, marker * 2.0),
+                state_colour(str(r.get("state", ""))), true)
     # (4) THE INSTALLATIONS, placed by their fraction inside the node.
     for entry in installations:
         var r: Dictionary = entry
@@ -356,7 +399,7 @@ func _draw() -> void:
             continue
         var col := state_colour(str(r.get("state", "")))
         if bool(r.get("holdout", false)):
-            col = Color(1.0, 0.85, 0.2, 1.0)
+            col = HOLDOUT_COLOUR
         draw_circle(_px(at[0], at[1]), marker, col)
     # (5) THE MATERIEL, same placement rule — but NOT the same fallback.
     #
@@ -378,6 +421,26 @@ func _draw() -> void:
         var at: Array = place
         draw_circle(_px(at[0], at[1]), materiel_r,
                 Color(0.5, 0.45, 0.4, 0.8))
+
+
+## How many of each mark the view currently holds, keyed as `MARKS` is.
+##
+## ⚠ THE KEY IS CHECKED AGAINST THIS, so a row in the legend that names a mark
+## the view does not draw, or a layer drawn with no row naming it, is a gate
+## failure rather than something the owner discovers by not recognising it.
+func mark_counts() -> Dictionary:
+    var conveyances := 0
+    for entry in structures:
+        var e = (entry as Dictionary).get("edge", null)
+        if typeof(e) == TYPE_ARRAY and (e as Array).size() == 2:
+            conveyances += 1
+    return {
+        "footprint": extents.size(),
+        "conveyance": conveyances,
+        "structure": structures.size(),
+        "installation": installations.size(),
+        "materiel": materiel_places.size(),
+    }
 
 
 ## A state's colour, keyed by the state the CONTRACT names and not by a row.

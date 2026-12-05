@@ -463,6 +463,7 @@ func _initialize() -> void:
     _run(test_every_spread_structure_lands_in_its_own_nodes_cells, "test_every_spread_structure_lands_in_its_own_nodes_cells")
     _run(test_the_spread_separates_every_node_and_the_centroid_form_does_not, "test_the_spread_separates_every_node_and_the_centroid_form_does_not")
     _run(test_every_control_the_legend_names_is_reachable_from_a_real_event, "test_every_control_the_legend_names_is_reachable_from_a_real_event")
+    _run(test_the_key_names_every_mark_the_view_draws_and_only_those, "test_the_key_names_every_mark_the_view_draws_and_only_those")
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -30024,6 +30025,49 @@ func test_the_basin_states_colour_distinctly_and_an_unknown_one_is_marked() -> v
         check(plan.state_colour(state) != unknown,
                 "state `%s` draws exactly as an UNRECOGNISED state does, so a row this "
                         % state + "client does not understand looks like one it does")
+    # ⚠⚠ DISTINCT IS NOT DISTINGUISHABLE, AND THE OWNER PAID FOR THE DIFFERENCE.
+    # Everything above asserts only that two colours are not the SAME value. The
+    # holdout yellow passed all of it while sitting **0.206** from `damaged`'s
+    # amber in RGB -- the closest pair in the palette -- and their verdict was
+    # "make the holdouts bright pink so I can see them easier against the other
+    # features". Ten holdouts in a basin of 2,369 other marks, wearing nearly the
+    # colour of the commonest state beside them.
+    var palette := {}
+    for state in order:
+        palette[str(state)] = plan.state_colour(str(state))
+    palette["holdout"] = BasinNode.HOLDOUT_COLOUR
+    palette["unknown"] = unknown
+    var names: Array = palette.keys()
+    var worst := 9.0
+    var worst_pair := ""
+    for i in names.size():
+        for j in range(i + 1, names.size()):
+            var a: Color = palette[names[i]]
+            var b: Color = palette[names[j]]
+            var d := sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g)
+                    + (a.b - b.b) * (a.b - b.b))
+            if d < worst:
+                worst = d
+                worst_pair = "%s/%s" % [str(names[i]), str(names[j])]
+    check(worst >= BasinNode.MIN_COLOUR_DISTANCE,
+            ("the closest pair a reader must tell apart is %s at %.3f, under the %.2f bar: "
+                    + "two marks that differ by a value nobody can see") % [worst_pair, worst,
+                            BasinNode.MIN_COLOUR_DISTANCE])
+    # ⚠ AND THE CONTROL IS THE COLOUR THIS REPLACES. The old holdout yellow must
+    # FAIL the bar -- otherwise the bar is set below the defect it was written for
+    # and would have passed the view the owner could not read.
+    var old_yellow := Color(1.0, 0.85, 0.2, 1.0)
+    var amber: Color = palette.get("damaged", unknown)
+    var old_d := sqrt((old_yellow.r - amber.r) * (old_yellow.r - amber.r)
+            + (old_yellow.g - amber.g) * (old_yellow.g - amber.g)
+            + (old_yellow.b - amber.b) * (old_yellow.b - amber.b))
+    check(old_d < BasinNode.MIN_COLOUR_DISTANCE,
+            ("the holdout yellow this replaces sits %.3f from the damaged amber, which "
+                    + "PASSES the %.2f bar -- so the bar is below the defect it exists for "
+                    + "and proves nothing") % [old_d, BasinNode.MIN_COLOUR_DISTANCE])
+    print("the basin's palette: closest distinguishable pair %s at %.3f against a %.2f bar; "
+            % [worst_pair, worst, BasinNode.MIN_COLOUR_DISTANCE]
+            + "the yellow it replaces was %.3f from the amber" % old_d)
     plan.free()
     print("basin state colours: %d states from the contract, %d distinct, the unknown "
             % [order.size(), seen.size()] + "state distinct from all of them")
@@ -31455,6 +31499,114 @@ func test_every_control_the_legend_names_is_reachable_from_a_real_event() -> voi
     print("the controls: %d devices mapped, trackpad pinch and two-finger scroll among them, "
             % cases.size() + "5 negatives inert, and the legend's %d rows each reachable"
             % BasinView.ACTIONS.size())
+
+
+## Which draw call each numbered section of `_draw` uses, from the source.
+##
+## ⚠ A SOURCE SCAN BECAUSE THE SHAPE IS A DRAWING FACT, and the gate opens no
+## window. What it CAN check is that the shape the key promises is the shape the
+## code calls for, which is the drift that would leave the key lying.
+static func _shape_in_section(text: String, from_marker: String, to_marker: String) -> String:
+    var lines := text.split("\n")
+    var start := -1
+    var stop := lines.size()
+    for i in lines.size():
+        if str(lines[i]).contains(from_marker):
+            start = i
+        elif start >= 0 and str(lines[i]).contains(to_marker):
+            stop = i
+            break
+    if start < 0:
+        return ""
+    var found := ""
+    for i in range(start, stop):
+        var t := str(lines[i])
+        if t.strip_edges().begins_with("#"):
+            continue
+        if t.contains("draw_rect("):
+            found = "square"
+        elif t.contains("draw_circle("):
+            found = "circle"
+    return found
+
+
+func test_the_key_names_every_mark_the_view_draws_and_only_those() -> void:
+    """⚠⚠ THE OWNER COULD NOT TELL WHAT THE MARKS WERE.
+
+    Their words at the fourth look: "I'm not sure if I'm seeing structures...
+    There are circles which are colored depending on damage which i assumed were
+    settlements or other collections of structures". They were structures. The
+    legend reported counts, the layer label, the spread's disclaimer, the scale
+    and the controls -- and **never said what a mark IS**. The handover note had
+    that table; the screen did not, and the screen is what they were reading.
+
+    ⚠ SO THE KEY IS GENERATED AND CHECKED BOTH WAYS, like the controls legend
+    that promised a wheel to someone with no mouse: every kind in `MARKS` has a
+    bound collection behind it, and every collection the view draws has a row in
+    `MARKS`. A planted row in a DUPLICATE of the table must fail, so the coverage
+    cannot quietly become vacuous.
+
+    ⚠ AND THE SHAPES ARE TIED TO THE DRAWING. The owner ruled "draw structures as
+    squares" so that a structure and an installation stop being the same 10 px
+    dot in the same state colours -- 2,369 marks of two kinds with nothing
+    between them, because colour was already spent on damage. A key saying SQUARE
+    over code calling `draw_circle` would be a worse lie than no key, so the
+    section's own draw call is read from the source.
+    """
+    var plan := BasinNode.new()
+    plan.bind_basin()
+    if not plan.problem.is_empty():
+        print("the key: SKIPPED -- %s" % plan.problem)
+        plan.free()
+        return
+    var counts := plan.mark_counts()
+    # BOTH DIRECTIONS.
+    for kind in BasinNode.MARKS:
+        check(counts.has(str(kind)),
+                "the key names `%s` and the view counts no such mark: a row describing "
+                        % kind + "something that is not drawn")
+        check(int(counts.get(str(kind), 0)) > 0,
+                "the key names `%s` but the view holds none of them, so the owner is told "
+                        % kind + "about a mark that is not on the screen")
+    for kind in counts:
+        check(BasinNode.MARKS.has(str(kind)),
+                "the view draws `%s` and the key never mentions it -- which is the defect "
+                        % kind + "this test exists for, one layer at a time")
+    # THE PLANTED CONTROL, in a DUPLICATE: the production table is never mutated
+    # by a test, which is the probe-in-what-it-probes rule.
+    var planted := BasinNode.MARKS.duplicate()
+    planted["zz_not_a_mark"] = "a mark nothing draws"
+    var caught := false
+    for kind in planted:
+        if not counts.has(str(kind)):
+            caught = true
+    check(caught,
+            "a planted key row for a mark nothing draws was NOT caught, so this coverage "
+                    + "cannot fail and the clean result above means nothing")
+    # THE SHAPES, read from the drawing code and compared with what the key says.
+    var src := FileAccess.get_file_as_string("res://src/dressing/basin_node.gd")
+    check(src.length() > 0, "basin_node.gd could not be read, so the shape checks below "
+            + "would report its absence as agreement")
+    var structure_shape := _shape_in_section(src, "# (3) THE STRUCTURES", "# (4) THE INSTALLATIONS")
+    var installation_shape := _shape_in_section(src, "# (4) THE INSTALLATIONS", "# (5) THE MATERIEL")
+    check(structure_shape == "square",
+            "the structures section draws a `%s`, and the owner ruled squares" % structure_shape)
+    check(installation_shape == "circle",
+            "the installations section draws a `%s`, not a circle" % installation_shape)
+    check(str(BasinNode.MARKS["structure"]).to_lower().contains(structure_shape)
+                    and str(BasinNode.MARKS["installation"]).to_lower().contains(
+                            installation_shape),
+            "the key says `%s` and `%s` while the code draws a %s and a %s"
+                    % [str(BasinNode.MARKS["structure"]), str(BasinNode.MARKS["installation"]),
+                            structure_shape, installation_shape])
+    # AND THE SCANNER'S CONTROL: swapped sections must be seen as swapped.
+    var swapped := "# (3) THE STRUCTURES\n    draw_circle(a, b, c)\n# (4) THE INSTALLATIONS\n"
+    check(_shape_in_section(swapped, "# (3) THE STRUCTURES", "# (4) THE INSTALLATIONS") == "circle",
+            "the scanner read a planted `draw_circle` as something else, so it cannot tell "
+                    + "the shapes apart and the checks above prove nothing")
+    print("the key: %d marks, each with a bound collection (%s), shapes square/circle matching "
+            % [BasinNode.MARKS.size(), str(counts)] + "the code")
+    plan.free()
 
 
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:

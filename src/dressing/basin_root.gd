@@ -328,6 +328,17 @@ func _say_bound(year: int, years: Array[int]) -> void:
                     BasinView.zoom_to_separate(min_d, BasinNode.MARKER_SCREEN_PX), _zoom])
     lines.append("the two dressed settlements are shown as node markers only; "
             + "their tiles are the city view's")
+    # ⚠⚠ THE KEY. The owner looked at this basin and could not tell what the
+    # marks were -- "I'm not sure if I'm seeing structures" -- because the legend
+    # reported counts and never said what a mark IS. Generated from
+    # `BasinNode.MARKS` and the view's own counts, so a mark cannot be described
+    # here and drawn differently there.
+    var counts := _plan.mark_counts()
+    for kind in BasinNode.MARKS:
+        lines.append("    %s  (%d)" % [str(BasinNode.MARKS[kind]), int(counts.get(kind, 0))])
+    # AND THE COLOURS, read from the same function that draws them, with the
+    # state names from the contract rather than typed here.
+    lines.append("    colour is the state: %s" % _state_colours_line())
     # ⚠ THE SCALE IS STATED IN METRES PER SCREEN PIXEL, which is the unit the
     # owner's complaint was in. Both numbers are measured on the machine the look
     # happens on: the first is this display's fit, the second the closest the
@@ -385,3 +396,24 @@ func _display_scale_line() -> String:
     return ("scale %.2f, screen %d x %d, %d dpi · a marker is %.1f px across, "
             + "which these figures imply is %.1f pt / %.2f mm (derived, not measured)") \
             % [scale, size.x, size.y, dpi, across, pt, mm]
+
+
+## The state colours, named and read from the drawing layer.
+##
+## ⚠ THE NAMES COME FROM THE CONTRACT AND THE COLOURS FROM `state_colour`, so
+## neither is typed here. A key that named its own states would drift from the
+## catalogue the moment one changed, and what it would quietly stop saying is
+## which state a reader is looking at.
+func _state_colours_line() -> String:
+    var parts := PackedStringArray()
+    var c := CatalogueContract.load_from()
+    var rows: Array = []
+    for name in c.types:
+        rows.append({"type": name,
+                "damage_states": (c.types[name] as Dictionary)["damage_states"]})
+    for state in WarFold.severity_order(rows):
+        parts.append("%s %s" % [str(state), _plan.state_colour(str(state)).to_html(false)])
+    parts.append("holdout %s" % BasinNode.HOLDOUT_COLOUR.to_html(false))
+    parts.append("a state this client does not know %s"
+            % _plan.state_colour("zz_not_a_state").to_html(false))
+    return ", ".join(parts)
