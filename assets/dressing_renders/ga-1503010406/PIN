@@ -1,6 +1,6 @@
 {
   "_form": "The claim about ONE DRESSING'S TILE CENTRES AND LATTICE INDICES. Same discipline as the pins beside it: the file is DATA, this is the CLAIM about it, and the check needs no JSON parser to run. A separate pin from the dressing's, deliberately -- these are the RENDERER's emission about where the dressing's tiles are, and a reference able to travel with the thing it positions is a control that cannot fail.",
-  "artefact": "The tile centres and lattice indices for ga-1503010406",
+  "artefact": "The renderer's emission for ga-1503010406: the tile centres and lattice indices, the fold at each of the four declared years, and the palette",
   "ruled_by": [
     "§25 backlog 794",
     "§25 backlog 732",
@@ -16,25 +16,52 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_renders/ga-1503010406"
   },
-  "artefact_committed_at": "8993c2c5a2345553412cbeefe805a4c917ebe567",
-  "_artefact_committed_at_note": "The last commit to touch THAT path, measured per file rather than assumed for the set: `8993c2c5`, §25 backlog 829's flip (F2), which regrew both `ga-*` dressings on catalogue v3 and seated the city's airport from 1938. Owner ruling 2272 put that flip before §25 backlog 813, so these bytes are the ones `main` carries at the dispatch base `c60da9b9`. ⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
+  "artefact_committed_at": "1b21731a94b042dc00427cfa2ab2b13d030b9c1f",
+  "_artefact_committed_at_note": "⚠ RE-STAGED 2026-12-05 AT THE ga- RENDER SETS' MERGE. This pin named `8993c2c5` and carried ONE file; the set now carries SEVEN, and `palette.json` is why the look at this city was impossible before today. The directory's last-touching commit is `1b21731a`. ⚠ AND THE DISTINCTION THIS FIELD EXISTS TO TEACH APPLIES EXACTLY HERE: `centres.json`'s BYTES DID NOT MOVE -- its digest is identical before and after, measured and not assumed -- while the DIRECTORY's commit did, because the six other files were added beside it. So `artefact_committed_at` answers checkability (which upstream tree these seven bytes belong to, and they are ONE tree state) and NOT provenance (which commit authored each file). A reader who took this field for the authorship of centres.json would be wrong, and would be wrong in the direction of thinking the positions had been re-emitted when they had not. SUPERSEDED FROM HERE: The last commit to touch THAT path, measured per file rather than assumed for the set: `8993c2c5`, §25 backlog 829's flip (F2), which regrew both `ga-*` dressings on catalogue v3 and seated the city's airport from 1938. Owner ruling 2272 put that flip before §25 backlog 813, so these bytes are the ones `main` carries at the dispatch base `c60da9b9`. ⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
   "files": {
-    "centres.json": "9479dd2dd68edc31517b05c6d99d6800444dc6cb7241e625aebf6ec5ade9786b"
+    "centres.json": "9479dd2dd68edc31517b05c6d99d6800444dc6cb7241e625aebf6ec5ade9786b",
+    "fold_1890.json": "c86f34b10419e44ca1ac9df82ac92f206359712b958ca6e94506ada1ffd5223a",
+    "fold_1940.json": "a0e80d141252c1caa28f26e5bc4e17795da43d794392fb1e32dfe00059a00463",
+    "fold_1990.json": "4c530a61bb756b7d965336423f583d6160bcc6bbcdba04ee9d0458065e297489",
+    "fold_2039.json": "906372abcafe87c13c2b792704a20912c5622530bd61d914da0caa817e525027",
+    "palette.json": "f8ff6318b8bb96a4afc69d1af60dcdf16956506e8179e995ecb08e12a2a11e82",
+    "render.json": "ec23daa4ef28bbfd5c94a26930266faee16164dc8e942719016991f92da504fc"
   },
+  "reference_for_dressing_sha256": "sha256:aeeb6e875629170b508c62f2cc872534c78ac803f1865f960e0d705c2fd8aa49",
+  "_reference_for_dressing_sha256_note": "WHICH DRESSING THESE SEVEN FILES ARE OF, AND A BINDING THAT IS NOW CHECKABLE WHERE THIS PIN USED TO SAY IT WAS NOT. `centres.json`, `palette.json` and `render.json` each carry this value in their own `dressing_sha256`; measured at this staging, ALL THREE AGREE with each other and with the identity `assets/dressing/ga-1503010406/PIN` claims. ⚠ BUT THE ENFORCEMENT IS PARTIAL, AND THAT IS STATED RATHER THAN LEFT TO BE DISCOVERED: `dressing_centres.gd` binds `centres.json` against the dressing's RECOMPUTED identity and the explorer refuses on a mismatch, so the centres are controlled. NOTHING BINDS `palette.json` OR `render.json`: `explorer_view.gd` parses the palette, checks only that it is a Dictionary, and assigns it. A palette stamped with another city's dressing_sha256 would be accepted and drawn. It happens to be harmless TODAY because both ga- palettes and da6-compact's are byte-identical apart from that one field -- which is luck, not a control. Reported with this staging; not fixed here, because a check is a code change with a gate behind it.",
   "n_centres": 48051,
   "_n_centres_is_a_COUNT_and_not_a_threshold": "Recorded so a reader can assert it parsed every entry rather than some of them: a truncated file otherwise yields a smaller city with every remaining tile in the right place, which looks correct. `dressing_centres.gd` already compares this against the number it actually parsed.",
-  "_what_this_pin_deliberately_does_not_carry": "THE CITY THE OWNER'S LOOK IS ON, so this is the centres file GA-4's view draws from and the one the whole-city derivation of the settlement gate's condition 3 needs. Its dressing is pinned beside it at `assets/dressing/ga-1503010406/PIN`, and the two bind: this file's `dressing_sha256` equals that pin's, so the positions are known to belong to the city whose rows this client folds.",
+  "_what_this_pin_deliberately_does_not_carry": "⚠ THIS ENTRY'S PREVIOUS CLAIM WAS STALE AND IS CORRECTED, WHICH IS THE POINT OF THE ENTRY. It said \"NO DRESSING FOR THIS CITY IS PINNED ANYWHERE IN THIS TREE, so this file's dressing_sha256 is RECORDED AND NOT CHECKED\". BOTH HALVES ARE FALSE: `assets/dressing/ga-1503010406/PIN` exists, carries four files and a `dressing_sha256`, and that value EQUALS what these render files declare; and `dressing_centres.gd` checks the binding generically for any dressing, not only for da6-compact. The entry had justified an absent check with a false premise -- the worst shape a note can take, because it tells a later reader not to look. What this pin still does not carry: any `generated_by` or `what` string from the files (decision 973 -- the simulation's tool paths and prose are not this public tree's to republish), and the four `render_*.png`, which are the owner's renders under §22.7 and not this client's reference. SUPERSEDED FROM HERE: THE CITY THE OWNER'S LOOK IS ON, so this is the centres file GA-4's view draws from and the one the whole-city derivation of the settlement gate's condition 3 needs. Its dressing is pinned beside it at `assets/dressing/ga-1503010406/PIN`, and the two bind: this file's `dressing_sha256` equals that pin's, so the positions are known to belong to the city whose rows this client folds.",
   "fetched": {
-    "_what": "One file. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way it arrives. A clone without it is a working clone; the GATE is where its absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
+    "_what": "Seven files, where this pin used to describe one. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive, and a clone with none of them is a working clone. The GATE is where their absence is refused rather than skipped.",
     "_why_fetched_is_NOT_decision_948": "At 3791485 bytes the size argument reaches this barely or not at all. The reason is decision 973's question, which the owner answered \"Fetched by PIN\": this is a simulation artefact's content, and a committed copy would be a second source of the positions this client draws from.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1503010406-renders-v2/",
-    "total_bytes": 3798343,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1503010406-renders-v3/",
+    "total_bytes": 32400207,
     "files": {
       "centres.json": {
         "bytes": 3798343
+      },
+      "fold_1890.json": {
+        "bytes": 859511
+      },
+      "fold_1940.json": {
+        "bytes": 8838901
+      },
+      "fold_1990.json": {
+        "bytes": 9298162
+      },
+      "fold_2039.json": {
+        "bytes": 9603376
+      },
+      "palette.json": {
+        "bytes": 746
+      },
+      "render.json": {
+        "bytes": 1168
       }
-    }
+    },
+    "_why_a_v3_AND_NOT_AN_OVERWRITE": "THE HOST'S VERSIONED DIRECTORIES EXIST SO THAT A VERSION NAMES A FIXED SET OF BYTES. `-v1` and `-v2` each hold centres.json ALONE; adding six files to `-v2` would have left a directory whose contents are not what its version named, breaking the one convention the host's README states. Both are left intact and `-v3` holds all seven at `1b21731a`. The staging refused to run at all if `-v3` already existed."
   },
   "cross_repo": {
     "_what": "how the file above is checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between.",
@@ -42,8 +69,37 @@
       "centres.json": {
         "upstream": "data/dressing_renders/ga-1503010406/centres.json",
         "how": "bytes"
+      },
+      "fold_1890.json": {
+        "upstream": "data/dressing_renders/ga-1503010406/fold_1890.json",
+        "how": "bytes"
+      },
+      "fold_1940.json": {
+        "upstream": "data/dressing_renders/ga-1503010406/fold_1940.json",
+        "how": "bytes"
+      },
+      "fold_1990.json": {
+        "upstream": "data/dressing_renders/ga-1503010406/fold_1990.json",
+        "how": "bytes"
+      },
+      "fold_2039.json": {
+        "upstream": "data/dressing_renders/ga-1503010406/fold_2039.json",
+        "how": "bytes"
+      },
+      "palette.json": {
+        "upstream": "data/dressing_renders/ga-1503010406/palette.json",
+        "how": "bytes"
+      },
+      "render.json": {
+        "upstream": "data/dressing_renders/ga-1503010406/render.json",
+        "how": "bytes"
       }
     },
     "_maintained": "HAND-WRITTEN. Nothing is derived, because staging is a copy of committed bytes."
+  },
+  "cross_check_against_render_json": {
+    "_what": "render.json is the producing lane's own manifest of this artefact: a sha256 for centres.json, for each of the four folds, for palette.json and for each of the four images. That makes it a SECOND OPINION on the staged bytes, written by the lane that emitted them and independent of the digests in `files` above, which this client computed itself.",
+    "_result": "MEASURED AT THIS STAGING: six compared and six agreeing -- the four folds, palette.json and centres.json -- and render.json's own `dressing_sha256` also equals the identity in `reference_for_dressing_sha256`. The four `images` rows are UNCHECKED because the renders are not fetched. render.json does not describe its own bytes, so nothing cross-checks the `render.json` row in `files`: that digest is this client's computation alone and no second opinion exists for it.",
+    "_if_it_ever_disagrees": "report it and stop. A disagreement means the staged bytes and the producing lane's record of them have diverged, and reconciling it here -- by preferring either number -- would destroy the only evidence of which one moved."
   }
 }
