@@ -70,6 +70,42 @@ const DEFAULT_DRESSING := "da6-compact"
 ## the gate checks exactly that.
 const DRESSINGS_WITH_A_WAR: Array[String] = ["ga-1503010406", "ga-1504000507"]
 
+## ⚠⚠ AND WHICH HAVE A PALETTE — WHICH IS NOW THE SAME LIST, AND THE BLOCKER IS
+## GONE.
+##
+## **RE-MEASURED 2026-12-05 AT THE `ga-` RENDER SETS' MERGE (owner ruling 2286):
+## all three dressings have a `palette.json`.** Both `ga-` sets were staged from
+## `1b21731a` as `-v3`, carrying seven files each — the four folds,
+## `palette.json`, `render.json` and the centres — where `-v1` and `-v2` had
+## carried `centres.json` alone.
+##
+## ⚠ THE PREVIOUS ENTRY IS KEPT BELOW BECAUSE ITS PREDICTION IS THE POINT. It
+## said: *"WHEN A `ga-` PALETTE LANDS, THIS LIST GROWS AND THE CHECK THAT READS
+## IT PASSES WITHOUT EDITING: the gate compares this list against the files on
+## disk, so the day the artefact arrives the list is what must change, and the
+## test says so rather than needing to be rewritten."* That is exactly what
+## happened — the gate's file-vs-list comparison made this edit mandatory rather
+## than optional, and the test itself needed no change. A guess that dates
+## itself and then fires is worth more than a guess that was right.
+##
+## ⚠ AND THE THREE PALETTES ARE BYTE-IDENTICAL APART FROM `dressing_sha256`.
+## Measured: same ten `PALETTE` classes, same five `ROUTE` classes, same
+## `UNKNOWN` and `density_ref`. Two consequences, both stated rather than left to
+## be found. First, TWO ROUTE CLASSES ARE NAMED BY NO PALETTE AT ALL, so they
+## draw `UNKNOWN` in every dressing — the owner's row, not a bug to patch here.
+## ⚠ Their names are deliberately not written here: the palette's class and
+## route-class names reach this client as DATA from the fetched reference and
+## are never re-declared in a source file (decision 973, decision 2129 (b) and
+## (f)). This lane learned that from the leak guard, which refused this very
+## comment when it first named them — they had arrived in a peer's message, and
+## a peer naming a string is not leave to commit it. Second, that identity is
+## why borrowing `da6-compact`'s palette
+## would have "worked" and why the missing binding went unnoticed for so long:
+## the only difference between the three files was the stamp nothing checked.
+## `DressingCentres.palette_binding_problem` now checks it.
+##
+## SUPERSEDED FROM HERE — the entry as it stood while the gap was open:
+##
 ## ⚠⚠ AND WHICH HAVE A PALETTE — WHICH IS NOT THE SAME LIST, AND THAT IS A
 ## BLOCKER FOR §25 826's SECOND HALF.
 ##
@@ -93,7 +129,8 @@ const DRESSINGS_WITH_A_WAR: Array[String] = ["ga-1503010406", "ga-1504000507"]
 ## PASSES WITHOUT EDITING: the gate compares this list against the files on
 ## disk, so the day the artefact arrives the list is what must change, and the
 ## test says so rather than needing to be rewritten.
-const DRESSINGS_WITH_A_PALETTE: Array[String] = ["da6-compact"]
+const DRESSINGS_WITH_A_PALETTE: Array[String] = ["da6-compact", "ga-1503010406",
+        "ga-1504000507"]
 
 
 ## A dressing's rows directory.

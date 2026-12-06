@@ -356,3 +356,51 @@ func key_at(gi: Vector2i) -> String:
             var a: Array = indices[k]
             _by_index["%d,%d" % [int(a[0]), int(a[1])]] = str(k)
     return str(_by_index.get("%d,%d" % [gi.x, gi.y], ""))
+
+
+## ---- §25 826's THIRD GUARD HALF: THE PALETTE'S BINDING (decision 2252) ----
+##
+## The palette's binding to the dressing on screen; `""` when it holds.
+##
+## ⚠ WHY THIS EXISTS, AND IT IS NOT SYMMETRY WITH THE CENTRES. Until this
+## function the view's whole check on `palette.json` was
+## `typeof(pal) != TYPE_DICTIONARY` — it parsed, therefore it was used. The
+## palette carries a `dressing_sha256` exactly as the centres do, and NOTHING
+## read it. A palette belonging to another city would have been accepted and
+## drawn, and the city would have looked entirely plausible, because the classes
+## are the same ten everywhere: only the hues would have been another
+## settlement's.
+##
+## ⚠ AND IT WAS NOT A HYPOTHETICAL GAP. `assets/dressing_renders/da6-compact/PIN`
+## asserted in writing that this client "asserts all of them equal the dressing's
+## RECOMPUTED identity", naming the palette and the four folds. That was true of
+## the centres and false of the palette, so the pin described a control that did
+## not exist — found while staging the two `ga-` sets, whose three palettes are
+## byte-identical apart from this one field. That identity is why the gap was
+## harmless in practice and why nothing had ever caught it: THE ONLY DIFFERENCE
+## BETWEEN THE THREE PALETTES IS THE STAMP NOBODY CHECKED.
+##
+## ⚠ AN ABSENT STAMP REFUSES, AND THAT IS A CHOICE THIS LANE MADE RATHER THAN
+## INHERITED. The ruling says the stamp "must equal the bound dressing's"; it
+## does not say what an unstamped palette means. All three palettes that exist
+## carry one (measured, 2026-12-05), so refusing costs nothing today and keeps
+## the failure mode a refusal instead of an unbound draw. If a future palette
+## legitimately carries no stamp, THIS is the line to revisit, and the revisit
+## should be a ruling rather than a quiet relaxation.
+static func palette_binding_problem(doc, dressing_identity: String) -> String:
+    if typeof(doc) != TYPE_DICTIONARY:
+        return "palette.json did not parse; the colours are not this build's to invent."
+    var d: Dictionary = doc
+    var stamp := str(d.get("dressing_sha256", ""))
+    if dressing_identity == "":
+        return ("the dressing has no recomputed identity, so its palette cannot be bound to "
+                + "it; refusing rather than drawing in unbound colours")
+    if stamp == "":
+        return ("palette.json carries no `dressing_sha256`, so nothing binds these colours to "
+                + "the dressing on screen; refusing rather than drawing in unbound colours")
+    if stamp != dressing_identity:
+        return (("palette.json is stamped %s and this dressing's bytes compute to %s, so these "
+                + "colours are another city's. The ten classes are the same in every palette, "
+                + "so this would have drawn a plausible city in the wrong hues.")
+                % [stamp, dressing_identity])
+    return ""

@@ -401,12 +401,21 @@ static func born_for(rows: Array, year: int) -> Dictionary:
 ## (`massing.loss.ruined_pm`). A reader mapping row name to constant name
 ## directly finds nothing for `burned`. `row_to_state` is the only bridge.
 ##
-## ⚠ AND `decayed`'s FIELD NAME IS UNVERIFIABLE TOO. The decay stage is read
-## from a `stage` field, which is the name the normative description gives; no
-## `decayed` row exists in any dressing this client can reach, so nothing here
-## confirms the spelling. If GA-7 emits it under another name this returns 0 for
-## every tile and says nothing -- so the constancy test over `decay` is what
-## will catch it, and that is why that test exists rather than being a formality.
+## ⚠ `decayed`'s FIELD NAME IS NOW CONFIRMED BY DATA -- THIS ENTRY USED TO SAY
+## IT COULD NOT BE. It read: "no `decayed` row exists in any dressing this
+## client can reach, so nothing here confirms the spelling". Re-measured
+## 2026-12-05 over both aftermath artefacts: **18,387 `decayed` rows exist
+## across the two `ga-` dressings, and every one carries `stage`.** The spelling
+## is right, and the constancy test over `decay` is now a second witness rather
+## than the only one.
+##
+## ⚠ AND THE NULL CASE IS MEASURED TOO, NOT TOLERATED. 68 rows carry no `stage`
+## at all -- all 68 are `event: "occupied"`, which this function never asks for
+## a stage. So `r.get("stage") != null` guards a case that genuinely occurs and
+## genuinely means nothing, which is the one shape of tolerated null that is not
+## a hole. Had a `decayed` row lacked a stage it would silently read as no
+## decay; none does, and that is a fact about today's artefacts rather than a
+## property of the format, so the guard stays.
 ##
 ## WHICH OF THE TWO THE INPUT CARRIES IS UNVERIFIABLE HERE: the GA-2 note's
 ## 2.2 lists the field's values as `null | damaged | burned | cleared`, the ROW

@@ -468,6 +468,7 @@ func _initialize() -> void:
     _run(test_a_post_war_year_is_refused_and_a_pre_war_one_is_not, "test_a_post_war_year_is_refused_and_a_pre_war_one_is_not")
     _run(test_the_loader_actually_folds_the_war_and_the_aftermath, "test_the_loader_actually_folds_the_war_and_the_aftermath")
     _run(test_the_explorer_opens_any_of_the_three_dressings_and_defaults_to_one, "test_the_explorer_opens_any_of_the_three_dressings_and_defaults_to_one")
+    _run(test_a_dressings_damage_is_reachable_or_its_absence_is_reported, "test_a_dressings_damage_is_reachable_or_its_absence_is_reported")
     _run(test_a_tiles_condition_outline_weights_by_severity_and_nothing_else, "test_a_tiles_condition_outline_weights_by_severity_and_nothing_else")
     _run(test_every_test_function_is_registered_with_the_runner, "test_every_test_function_is_registered_with_the_runner")
     stage_the_main_scene()
@@ -32025,6 +32026,147 @@ func test_the_explorer_opens_any_of_the_three_dressings_and_defaults_to_one() ->
             + "refused by name")
 
 
+func test_a_dressings_damage_is_reachable_or_its_absence_is_reported() -> void:
+    """§25 826's GUARD, THREE HALVES, AND IT EXISTS BECAUSE A LOOK WAS WASTED.
+
+    The owner opened `da6-compact` at 2039, said "I can't easily see where the
+    damage is", then "I'm just not seeing it". They were right both times: that
+    dressing carries NO war rows and NO aftermath rows, so there was never an
+    outline to see. This lane answered by making the outlines heavier and
+    measuring their contrast to four significant figures -- on a city with
+    nothing to outline. Both halves of that failure die here.
+
+    (a) a dressing WITH condition rows has at least one condition year inside
+        the view's span, or it is a DECLARED exception naming the span decision;
+    (b) an absence of damage is REPORTED, never drawn as a plain city;
+    (c) the palette is BOUND to its dressing, not merely parsed.
+
+    Each half carries a control that can fail, because this window produced
+    three checks of this lane's own whose passing was uninformative.
+    """
+    # ---- (c) FIRST, BECAUSE IT NEEDS NO ARTEFACT AND SO CANNOT SKIP ----
+    var ident := "sha256:291a5f1179fdc89944f4e303f69e6aa2727c03c8f9b7531a3b5d11cb6c04f9aa"
+    var other := "sha256:d3da07b0800b74d2d18dcd073b2c708b56b62c5cc865c3fd7304b0735966f880"
+    check(DressingCentres.palette_binding_problem({"dressing_sha256": ident}, ident) == "",
+            "a palette stamped with its own dressing was refused")
+    # ⚠ THE PLANTED MISMATCH -- THE POSITIVE CONTROL decision 2252 ASKED FOR.
+    # Without it "returns empty" proves nothing: a function that always returned
+    # "" would pass the line above and every real palette on disk.
+    var crossed := DressingCentres.palette_binding_problem({"dressing_sha256": other}, ident)
+    check(crossed != "" and crossed.contains(other) and crossed.contains(ident),
+            "a palette stamped with ANOTHER dressing was accepted, or refused without naming "
+                    + "both identities: `%s`" % crossed)
+    check(DressingCentres.palette_binding_problem({}, ident) != "",
+            "a palette carrying no dressing_sha256 was accepted, so nothing would bind its "
+                    + "colours to the city on screen")
+    check(DressingCentres.palette_binding_problem({"dressing_sha256": ident}, "") != "",
+            "a palette was bound against an EMPTY identity, which binds nothing")
+    check(DressingCentres.palette_binding_problem("not a dictionary", ident) != "",
+            "a palette that did not parse was accepted")
+    # AND THE BINDING HOLDS ON EVERY PALETTE ACTUALLY ON DISK, which is the claim
+    # the pins make. Absent artefacts SKIP: CI cannot reach the decision 972 hosts.
+    var seen_palettes := 0
+    for id in DressingFold.DRESSINGS:
+        var ppath := DressingCentres.renders_dir(str(id)) + "palette.json"
+        if not FileAccess.file_exists(ppath):
+            continue
+        seen_palettes += 1
+        var pal = JSON.parse_string(FileAccess.get_file_as_string(ppath))
+        check(typeof(pal) == TYPE_DICTIONARY,
+                "dressing `%s`: palette.json is on disk and does not parse" % id)
+        if typeof(pal) == TYPE_DICTIONARY:
+            check(str((pal as Dictionary).get("dressing_sha256", "")) != "",
+                    "dressing `%s`: its palette carries no dressing_sha256, so this build "
+                            % id + "could not bind it even in principle")
+    if seen_palettes == 0:
+        print("    SKIP: no palette.json fetched; the binding over real files is not exercised")
+    else:
+        check(seen_palettes == DressingFold.DRESSINGS_WITH_A_PALETTE.size(),
+                "%d palettes are on disk but the list names %d"
+                        % [seen_palettes, DressingFold.DRESSINGS_WITH_A_PALETTE.size()])
+
+    # ---- (b) AN ABSENCE OF DAMAGE IS REPORTED ----
+    var none_at_all := ExplorerView.conditions_notice_for("da6-compact", [], [], {}, 2039, 2039)
+    check(none_at_all != "" and none_at_all.contains("no war and no aftermath"),
+            "a dressing with no condition rows at all drew silently: `%s`" % none_at_all)
+    # ⚠ THE BRANCH THE FIRST ONE WOULD HAVE MISSED: rows exist and none is
+    # reachable. `ga-1503010406` is this case for real -- 18,026 rows, all
+    # 2040..2073, against a span ending at 2039.
+    var unreachable := ExplorerView.conditions_notice_for("ga-1503010406",
+            [], [{"calendar_year": 2040, "tile": [1, 0, 0], "event": "decayed", "stage": 1}],
+            {}, 2039, 2039)
+    check(unreachable != "" and unreachable.contains("2040") and unreachable.contains("2039"),
+            "rows that exist but cannot be reached were reported as if nothing existed, or "
+                    + "without naming the years: `%s`" % unreachable)
+    # ⚠ AND THE CONTROL THAT MAKES THE TWO ABOVE MEAN ANYTHING: when damage IS
+    # drawn the notice must be EMPTY. A function that always returned a sentence
+    # would satisfy both checks above and put a false notice on every screen.
+    var drawing := ExplorerView.conditions_notice_for("ga-1504000507",
+            [], [{"calendar_year": 1914, "tile": [1, 0, 0], "event": "decayed", "stage": 1}],
+            {"1|0|0": {"damage": null, "decay": 3, "occupied": false}}, 2039, 2039)
+    check(drawing == "",
+            "a notice was drawn over a city that IS showing damage: `%s`" % drawing)
+    # A condition dictionary with NOTHING in it is not damage, and must still report.
+    var empty_conditions := ExplorerView.conditions_notice_for("ga-1504000507",
+            [], [{"calendar_year": 1914, "tile": [1, 0, 0], "event": "decayed", "stage": 1}],
+            {"1|0|0": {"damage": null, "decay": 0, "occupied": true}}, 2039, 2039)
+    check(empty_conditions != "",
+            "a tile folded to no damage counted as damage, so an undamaged city would claim "
+                    + "to be showing some")
+
+    # ---- (a) THE SPAN REACHES THE DAMAGE, OR THE EXCEPTION NAMES THE DECISION ----
+    # ⚠ THE DECLARED EXCEPTION, AND IT IS DECLARED SO THAT IT DATES ITSELF.
+    # `ga-1503010406`'s decay is all 2040..2073 and the view's HI is 2039, so
+    # this half CANNOT pass for it today and must not be made to. The expected
+    # result names the SPAN DECISION (owner ruling 2289's selection, "last built
+    # city + that year's damage", to be confirmed as a plan before it is built)
+    # rather than passing silently. The day the span reaches 2040 this entry is
+    # wrong and the check below says so -- in BOTH directions.
+    var awaiting_the_span_decision := {"ga-1503010406": 2040}
+    var any_rows_seen := false
+    for id in DressingFold.DRESSINGS_WITH_A_WAR:
+        var probs: Array = []
+        var war := WarRows.rows_from(CityNode.WAR_TILES + "tiles.%s.jsonl" % id,
+                WarRows.TILE_FIELDS, probs)
+        var after := WarRows.rows_from(CityNode.AFTERMATH_TILES + "tiles.%s.jsonl" % id,
+                WarRows.TILE_FIELDS, probs)
+        if war.is_empty() and after.is_empty():
+            continue
+        any_rows_seen = true
+        var earliest := ExplorerView._earliest_condition_year(war, after)
+        var reachable := earliest <= ExplorerView.HI
+        if awaiting_the_span_decision.has(id):
+            check(not reachable,
+                    ("dressing `%s` is declared as awaiting the span decision, and its "
+                            + "earliest condition %d is NOW REACHABLE inside %d..%d. The span "
+                            + "moved: remove it from `awaiting_the_span_decision` and let this "
+                            + "half assert reachability for real.")
+                            % [id, earliest, ExplorerView.LO, ExplorerView.HI])
+            check(earliest == int(awaiting_the_span_decision[id]),
+                    ("dressing `%s` is declared as awaiting the span decision at %d and its "
+                            + "earliest condition is actually %d; the declaration is stale and "
+                            + "the exception is no longer the one that was ruled on")
+                            % [id, int(awaiting_the_span_decision[id]), earliest])
+        else:
+            check(reachable,
+                    ("dressing `%s` carries %d condition rows and the earliest is %d, OUTSIDE "
+                            + "this view's span %d..%d. No year both exists and shows damage, "
+                            + "so the outlines cannot be seen at all -- which is the defect "
+                            + "that cost the owner a look. Either the span reaches it or this "
+                            + "dressing is declared as awaiting the span decision.")
+                            % [id, war.size() + after.size(), earliest,
+                                    ExplorerView.LO, ExplorerView.HI])
+    if not any_rows_seen:
+        print("    SKIP: no war or aftermath rows fetched; the span half is not exercised")
+    else:
+        # The exception list must not name a dressing that has no rows at all --
+        # an exemption for a case that cannot arise is an exemption nobody can date.
+        for id in awaiting_the_span_decision:
+            check(DressingFold.DRESSINGS_WITH_A_WAR.has(str(id)),
+                    "`%s` is declared as awaiting the span decision and carries no war at all"
+                            % id)
+
+
 func test_a_tiles_condition_outline_weights_by_severity_and_nothing_else() -> void:
     """THE OWNER'S AXIS, AND THE MEASUREMENT THAT CHOSE IT.
 
@@ -32043,18 +32185,127 @@ func test_a_tiles_condition_outline_weights_by_severity_and_nothing_else() -> vo
     check(DressingDraw.condition_width(0, 20.0) == 0.0,
             "an untouched tile is given an outline, so a third of the city would be ringed "
                     + "for nothing")
-    var thin := DressingDraw.condition_width(1, 20.0)
-    var thick := DressingDraw.condition_width(4, 20.0)
+    # THE LADDER, AT A TILE BIG ENOUGH TO CARRY IT. Four gravities must give four
+    # DISTINCT widths, or the weighting is decoration.
+    var ladder: Array = []
+    for g in range(1, DressingDraw.CONDITION_STEPS + 1):
+        ladder.append(DressingDraw.condition_width(g, 64.0))
+    var distinct := {}
+    for w in ladder:
+        distinct[snappedf(float(w), 0.01)] = true
+    check(distinct.size() == DressingDraw.CONDITION_STEPS,
+            "the %d gravities give %d distinct widths at a 64 px tile, not %d: %s"
+                    % [DressingDraw.CONDITION_STEPS, distinct.size(),
+                            DressingDraw.CONDITION_STEPS, str(ladder)])
+    var thin: float = float(ladder[0])
+    var thick: float = float(ladder[ladder.size() - 1])
     check(thin > 0.0 and thick > thin,
-            "the outline does not thicken with severity: %.2f at gravity 1 and %.2f at 4"
-                    % [thin, thick])
+            "the outline does not thicken with severity: %.2f at gravity 1 and %.2f at %d"
+                    % [thin, thick, DressingDraw.CONDITION_STEPS])
     check(thick <= DressingDraw.CONDITION_MAX_PX,
             "the outline reaches %.2f px, past its own maximum" % thick)
-    # ⚠ CAPPED AGAINST THE TILE, or an outline becomes a fill and we are back on
-    # the lightness axis that density already owns.
-    check(DressingDraw.condition_width(4, 2.0) <= 2.0 * 0.25 + 1.0,
-            "on a 2 px tile the outline is %.2f px wide, which is a fill"
-                    % DressingDraw.condition_width(4, 2.0))
+
+    # ⚠⚠ THE CAP MAY NEVER RETURN A WIDTH BELOW THE THINNEST VISIBLE LINE, which
+    # is the defect the owner found by looking at the city. At the whole-city fit
+    # a tile is 3.15 px, and the old cap -- a quarter of the side -- returned
+    # 1.00 px for EVERY gravity. The mark was not narrowed, it was deleted, and
+    # the cap's own comment claimed it was what kept the weighting visible.
+    var floor_breaches: Array = []
+    for i in range(1, 201):
+        var side := float(i) * 0.5
+        for g in range(1, DressingDraw.CONDITION_STEPS + 1):
+            if DressingDraw.condition_width(g, side) < DressingDraw.CONDITION_MIN_PX:
+                floor_breaches.append("side %.1f g%d" % [side, g])
+    check(floor_breaches.is_empty(),
+            ("%d (side, gravity) pairs draw thinner than CONDITION_MIN_PX, so the cap deletes "
+                    + "the mark rather than narrowing it: %s")
+                    % [floor_breaches.size(), str(floor_breaches.slice(0, 4))])
+
+    # AND THE OLD ARITHMETIC MEASURED AGAINST ITSELF, with its own literals, so
+    # this control cannot drift when our constants move. A control written
+    # against the CURRENT choice fails the day the owner changes that choice --
+    # which this lane has already done once, to the basin's line width.
+    var old_widths := {}
+    for g in range(1, 5):
+        old_widths[snappedf(minf(clampf(float(g), 1.0, 4.0), maxf(3.15 * 0.25, 1.0)), 0.01)] = true
+    check(old_widths.size() == 1 and old_widths.has(1.0),
+            ("the old cap is supposed to be FLAT at 1.00 px on a 3.15 px tile -- that is the "
+                    + "control proving this test has something to catch -- but it gives %s")
+                    % str(old_widths.keys()))
+
+    # ⚠⚠ THE OUTLINE AGAINST THE GROUND IT IS ACTUALLY DRAWN ON. Nothing checked
+    # this, and the comment that stood here was WRONG about it: it said black
+    # "clears all of" the eight classes that decay, and black clears ONE.
+    # Industrial is 1.52:1 at full density against a 3:1 standard. The fills are
+    # built with the PRODUCTION `shade` across the whole density range, not a
+    # replica of it, so this measures what the view puts on screen.
+    #
+    # ⚠⚠ AND ITS ABSENCE IS A SKIP, NOT A FAILURE. `assets/dressing_renders/
+    # da6-compact/**` is GITIGNORED -- the palette is a fetched artefact, not a
+    # committed one -- and CI cannot reach decision 972's `file://` hosts. A hard
+    # refusal here would have made this guard a reason CI could never go green,
+    # which is the defect wearing the uniform of its fix. Present-but-unparseable
+    # IS a failure: the bytes are there and wrong.
+    var pal_path := DressingCentres.renders_dir("da6-compact") + "palette.json"
+    var pal_doc = null
+    if FileAccess.file_exists(pal_path):
+        pal_doc = JSON.parse_string(FileAccess.get_file_as_string(pal_path))
+        check(typeof(pal_doc) == TYPE_DICTIONARY,
+                "da6-compact's palette.json is on disk and did not parse, so the contrast guard "
+                        + "looked at nothing -- the shape it exists to refuse")
+    else:
+        print("the condition outline's contrast: SKIPPED -- da6-compact's palette is not fetched")
+    if typeof(pal_doc) == TYPE_DICTIONARY:
+        var classes: Dictionary = (pal_doc as Dictionary).get("PALETTE", {})
+        check(classes.size() >= 10,
+                ("the palette names %d classes, so the contrast sweep is looking at almost "
+                        + "nothing") % classes.size())
+        var worst := 99.0
+        var worst_at := ""
+        var old_worst := 99.0
+        var old_at := ""
+        var old_edge := Color(0.0, 0.0, 0.0, 1.0)
+        for cls in classes:
+            for stepi in range(0, 5):
+                var f := float(stepi) * 0.25
+                var fill := DressingDraw.shade(classes[cls], f)
+                var pair := maxf(VerdictBanner.contrast(DressingDraw.CONDITION_LINE, fill),
+                        VerdictBanner.contrast(DressingDraw.CONDITION_CASING, fill))
+                if pair < worst:
+                    worst = pair
+                    worst_at = "%s at %d%%" % [str(cls), int(f * 100.0)]
+                var oc := VerdictBanner.contrast(old_edge, fill)
+                if oc < old_worst:
+                    old_worst = oc
+                    old_at = "%s at %d%%" % [str(cls), int(f * 100.0)]
+        check(worst >= DressingDraw.CONDITION_CONTRAST_MIN,
+                ("the condition outline clears only %.2f:1 against %s, under the %.1f:1 this "
+                        + "repository holds itself to. Neither colour separates from every fill "
+                        + "alone; the PAIR is what has to clear it.")
+                        % [worst, worst_at, DressingDraw.CONDITION_CONTRAST_MIN])
+        # THE NEGATIVE CONTROL, and it is the colour this replaced. A contrast
+        # guard that passes for everything would have passed for the line the
+        # owner could not see.
+        check(old_worst < DressingDraw.CONDITION_CONTRAST_MIN,
+                ("the old opaque-black outline clears %.2f:1 at its worst (%s), which is at or "
+                        + "above the %.1f:1 standard -- so this guard cannot tell the line the "
+                        + "owner could not see from the one that replaced it, and it proves "
+                        + "nothing") % [old_worst, old_at, DressingDraw.CONDITION_CONTRAST_MIN])
+        check(VerdictBanner.contrast(DressingDraw.CONDITION_LINE,
+                        DressingDraw.CONDITION_CASING) >= 10.0,
+                "the line and its own casing differ by only %.2f:1, so the pair has no edge of "
+                        % VerdictBanner.contrast(DressingDraw.CONDITION_LINE,
+                                DressingDraw.CONDITION_CASING)
+                        + "its own where neither separates from the fill")
+        # AND BOTH OPAQUE, because a translucent line's realised colour is a
+        # function of the fill -- so every ratio measured above would be a
+        # sample rather than a floor. The old line was alpha 0.85.
+        check(DressingDraw.CONDITION_LINE.a == 1.0 and DressingDraw.CONDITION_CASING.a == 1.0,
+                ("the outline is translucent (line a=%.2f, casing a=%.2f), so its contrast "
+                        + "depends on what it is drawn over and the floor above is not a floor")
+                        % [DressingDraw.CONDITION_LINE.a, DressingDraw.CONDITION_CASING.a])
+        print("the condition outline's contrast: pair worst %.2f:1 (%s), old black %.2f:1 (%s)"
+                % [worst, worst_at, old_worst, old_at])
     # THE GRAVITY ITSELF, from the contract's order rather than a typed rank.
     var c := CatalogueContract.load_from()
     var types: Array = []
@@ -32070,8 +32321,9 @@ func test_a_tiles_condition_outline_weights_by_severity_and_nothing_else() -> vo
             ("gravity does not rise with severity: decay 1 gives %d, damaged %d, cleared %d "
                     + "-- and the contract's order is %s") % [light, hit, razed, str(order)])
     print("the condition outline: gravity 0 draws none; decay-1 %d < damaged %d < cleared %d; "
-            % [light, hit, razed] + "%.1f..%.1f px, capped at a quarter of the tile"
-            % [thin, thick])
+            % [light, hit, razed] + "%.1f..%.1f px, capped at %.0f%% of the tile with a %.1f px floor"
+            % [thin, thick, DressingDraw.CONDITION_CAP_FRACTION * 100.0,
+                    DressingDraw.CONDITION_MIN_PX])
 
 
 func test_a_post_war_year_is_refused_and_a_pre_war_one_is_not() -> void:

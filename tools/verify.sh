@@ -457,6 +457,31 @@ echo "== every declaration's provenance still resolves (23.1104) =="
 python3 tools/check_provenance.py --selftest || fail=1
 python3 tools/check_provenance.py --check || fail=1
 
+echo "== every declared SOURCE digest still matches the bytes (gate 58's red) =="
+# ⚠ THIS ROW IS HERE BECAUSE A GATE SLOT WAS WASTED. Gate 58 ran the full 12m17s
+# and failed on exactly two checks, both "the declared 2039 band is STALE: 2 of
+# 20 digests have moved" -- `dressing_centres.gd` and `dressing_fold.gd`, edited
+# that window for good reasons. The red was derivable in about a second before
+# the engine ever started, and nothing asked the question.
+#
+# ⚠ IT ENUMERATES AND DOES NOT CARRY A LIST. A hand-kept list of declarations
+# that name source files is a second source of truth, and it would go stale
+# silently the first time one was added.
+#
+# ⚠ AND IT MATCHES A DIGEST KEY, NOT A PATH IN THE TEXT -- the first cut of this
+# check reported THREE stale declarations and two were prose written the same
+# day. Its `--selftest` plants that exact false positive and requires silence on
+# it, because a check that cries wolf gets ignored and then the real one goes
+# unread.
+#
+# DELIBERATELY REDUNDANT WITH THE 2039 BAND'S OWN STALENESS CHECK, which is
+# further down and specific to that band. This one is generic, so a declaration
+# added later is covered the day it lands rather than the day someone remembers.
+# When both fire they are naming one cause; when this one fires alone, a
+# declaration exists that nothing else is watching.
+python3 tools/check_declared_sources.py --selftest || fail=1
+python3 tools/check_declared_sources.py --check || fail=1
+
 echo "== no addons =="
 [ -d addons ] && { echo "addons/ exists"; fail=1; } || echo "ok"
 

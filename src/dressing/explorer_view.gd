@@ -265,8 +265,17 @@ func _ready() -> void:
         return
     var pal = JSON.parse_string(FileAccess.get_file_as_string(
             renders_dir + "palette.json"))
-    if typeof(pal) != TYPE_DICTIONARY:
-        _refusal = "palette.json did not parse; the colours are not this build's to invent."
+    # ⚠ THE PALETTE IS BOUND, NOT MERELY PARSED (§25 826's third guard half,
+    # decision 2252). Until this call the whole check was `typeof(pal)`: it
+    # parsed, therefore it was used -- while the file carried a
+    # `dressing_sha256` nobody read, and this pin asserted in writing that the
+    # client checked it. The three palettes are byte-identical apart from that
+    # stamp, which is why a wrong one would have drawn a plausible city in
+    # another settlement's hues and why nothing had ever caught it.
+    var pal_problem := DressingCentres.palette_binding_problem(
+            pal, _load.computed_dressing_sha256)
+    if pal_problem != "":
+        _refusal = pal_problem
         return
     _palette = pal
     _tiles = DressingFold.read_rows(rows_dir + "tiles.jsonl")
@@ -591,7 +600,15 @@ func _draw() -> void:
         # seventeen thousand.
         var w := DressingDraw.condition_width(int(row.get("gravity", 0)), side)
         if w > 0.0:
-            draw_rect(r, DressingDraw.CONDITION_EDGE, false, w)
+            # THE CASING FIRST, WIDER, THEN THE LINE OVER IT. Neither colour
+            # separates from every fill on its own -- white is 1.27:1 against
+            # residential_wealthy at zero density, the casing 1.35:1 against
+            # transport at full -- but one of the two always does, and the pair's
+            # worst case is 4.48:1 with no exemption for any class. Drawing the
+            # casing second would hide the line it exists to carry.
+            draw_rect(r, DressingDraw.CONDITION_CASING, false,
+                    w + DressingDraw.CONDITION_CASING_PX * 2.0)
+            draw_rect(r, DressingDraw.CONDITION_LINE, false, w)
 
     var edge := DressingDraw.edge_color(_palette)
     # THE SAME TWO SORT RULES EITHER WAY. A session's rows are already standing
@@ -860,6 +877,17 @@ func _chrome(vp: Vector2) -> void:
     if filter_notice != "":
         _text(Vector2(20, line_y), "no year filter: %s" % filter_notice,
                 Color(0.9, 0.6, 0.2))
+        line_y += 18.0
+    # ⚠ WHY THERE IS NO DAMAGE, WHENEVER THERE IS NONE (§25 826's second guard
+    # half). Drawn in the same amber as the other absences, and drawn iff there
+    # are words to draw -- the same one-fact condition as the filter line above.
+    # An undamaged city and an undamageABLE one are indistinguishable by looking,
+    # and the owner lost a look to exactly that.
+    var cond_notice := ExplorerView.conditions_notice_for(
+            _dressing, _war_tiles, _after_tiles, _conditions, _year, _span_hi())
+    if cond_notice != "":
+        _text(Vector2(20, line_y), "no damage drawn: %s" % cond_notice,
+                Color(1, 0.75, 0.3))
         line_y += 18.0
     if _tool != "":
         var choices := _tool_choices()
@@ -1179,6 +1207,70 @@ static func filter_notice_for(cat: CatalogueContract) -> String:
     if cat == null or cat.present:
         return ""
     return cat.no_filter_reason()
+
+
+## ---- §25 826's SECOND GUARD HALF: AN ABSENCE OF DAMAGE IS REPORTED (2291) ----
+##
+## Why this view shows no damage, when it shows none; `""` when it draws some.
+##
+## ⚠ THIS FUNCTION EXISTS BECAUSE OF A WASTED LOOK, AND THAT IS THE WHOLE
+## JUSTIFICATION. The owner opened `da6-compact` at 2039, asked *"I can't easily
+## see where the damage is"*, then *"I'm just not seeing it"* — and they were
+## right twice: `da6-compact` carries NO war rows and NO aftermath rows, so
+## there was never a single outline to see. This lane answered by making the
+## outlines heavier and measuring their contrast to four significant figures, on
+## a city with nothing to outline. A view that draws an undamaged city and an
+## undamageABLE one identically cannot be told apart by looking, which is the
+## one thing the owner is here to do.
+##
+## ⚠ AND THE SECOND BRANCH IS THE ONE THE FIRST WOULD HAVE MISSED.
+## `ga-1503010406` has 18,026 aftermath rows and still draws nothing inside this
+## view, because every one of them is dated 2040..2073 and the span ends at
+## 2039. "Has rows" and "has rows you can reach" are different claims, and
+## reporting only the first would have left the city looking exactly as broken
+## as it did before, with a notice saying everything was fine.
+##
+## The `year` and `span_hi` are passed rather than read so this is pure and the
+## gate can exercise it without opening a window.
+static func conditions_notice_for(dressing: String, war_rows: Array, after_rows: Array,
+        conditions: Dictionary, year: int, span_hi: int) -> String:
+    var n_rows := war_rows.size() + after_rows.size()
+    if n_rows == 0:
+        return (("`%s` carries no war and no aftermath rows: no damage can appear at ANY year. "
+                + "Nothing is hidden and nothing failed to load — this settlement was not in "
+                + "the war.") % dressing)
+    var drawn := 0
+    for k in conditions:
+        var c = conditions[k]
+        if typeof(c) != TYPE_DICTIONARY:
+            continue
+        var cd: Dictionary = c
+        if cd.get("damage", null) != null or int(cd.get("decay", 0)) > 0:
+            drawn += 1
+    if drawn > 0:
+        return ""
+    var earliest := _earliest_condition_year(war_rows, after_rows)
+    if earliest > span_hi:
+        return (("`%s` has %d war and aftermath rows and NONE of them is reachable here: the "
+                + "earliest is dated %d and this view's last year is %d. The damage exists and "
+                + "the span cannot reach it.") % [dressing, n_rows, earliest, span_hi])
+    return (("`%s` has %d war and aftermath rows and none of them has taken effect by %d; the "
+            + "earliest is dated %d.") % [dressing, n_rows, year, earliest])
+
+
+## The earliest `calendar_year` across both row sets, or a year above any span
+## when neither carries one. ⚠ THE FIELD IS `calendar_year` AND NOTHING ELSE:
+## this lane once histogrammed these rows under `year`/`y`/`t`, matched nothing,
+## read the empty result as "no data" and reported the outlines unreachable by
+## construction. A guessed key's miss is not an absence.
+static func _earliest_condition_year(war_rows: Array, after_rows: Array) -> int:
+    var best := 1 << 30
+    for source in [war_rows, after_rows]:
+        for entry in (source as Array):
+            var r: Dictionary = entry
+            if r.has("calendar_year") and r["calendar_year"] != null:
+                best = mini(best, int(r["calendar_year"]))
+    return best
 
 
 func _types_offered(observed: Array) -> Array:

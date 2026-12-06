@@ -194,33 +194,93 @@ static func outline_keys(tile_keys: Array, centres: DressingCentres) -> PackedSt
 # cannot, because a colour loud enough for two tiles repaints seventeen thousand.
 # --------------------------------------------------------------------------
 
-## The condition outline's colour.
+## The condition outline's two colours: a bright line over a dark casing.
 ##
-## ⚠ BLACK, AND THE WEAK CASE WAS MEASURED RATHER THAN ARGUED. No single colour
-## clears 3:1 against every ground here — the classes span luminance 0.022..0.777
-## once density is applied, over a 0.905 background — and black's worst ground is
-## `transport` at full density, which is nearly black itself. **Measured: zero
-## decayed tiles are `transport`.** The eight classes that actually decay are
-## residential, commercial, institutional, industrial, recreational and
-## warehouse, and black clears all of them. If a future artefact decays a
-## transport tile, this is the line that needs a casing — the holdout cross's
-## remedy — and the comment is here so that is a change rather than a discovery.
-const CONDITION_EDGE := Color(0.0, 0.0, 0.0, 0.85)
+## ⚠⚠ THIS REPLACES A COMMENT THAT ASSERTED A MEASUREMENT THAT DOES NOT HOLD.
+## The previous cut was `Color(0, 0, 0, 0.85)`, and its comment read: "black's
+## worst ground is `transport` at full density — Measured: zero decayed tiles are
+## `transport`. The eight classes that actually decay — and black clears all of
+## them." **Re-measured against the realised fills, it clears ONE of the eight.**
+## At full density, against a 3:1 standard: industrial 1.52:1, commercial 1.61,
+## institutional 1.71, warehouse 1.96, recreational 2.01, residential_low 2.41,
+## residential_middle 3.10, residential_wealthy 3.69. Transport, the case the
+## exemption was built to excuse, is 1.43 — barely worse than industrial, so
+## excluding it bought almost nothing. The owner looked at the city and could not
+## see where the damage was, and this is half the reason.
+##
+## ⚠ NO SINGLE COLOUR CAN WORK HERE, WHICH IS WHY IT IS A PAIR. The classes span
+## luminance 0.021..0.777 once density is applied, over a 0.905 background, so a
+## colour chosen for the dark end vanishes at the light end and vice versa.
+## Measured worst cases: white alone 1.27:1 (residential_wealthy at zero
+## density), the casing alone 1.35:1 (transport at full density), and white
+## against the background itself 1.10:1. **The PAIR's worst case is 4.48:1**
+## (residential_middle at 75%), because wherever one of the two vanishes the other
+## is near its strongest, and the pair's own edge is 19.79:1 — so the boundary is visible
+## even where neither colour separates from the fill. It needs NO exemption for
+## any class or any density, which is the part the old single colour could not do.
+## This is the holdout cross's remedy, which the old comment correctly named as
+## the fix and then did not reach for.
+##
+## ⚠ EVERY RATIO HERE IS FROM THE PRODUCTION `shade`, UNROUNDED, and the first
+## cut of this comment was not. Estimating the fills in 8-bit integers gave
+## "4.49:1 (warehouse at 25%)"; the gate's own guard, which calls `shade`,
+## printed 4.48:1 at residential_middle at 75%. The conclusion was unchanged and
+## the comment was still wrong — which is how the comment this one replaces came
+## to be wrong. A figure in prose is only as good as the path that produced it.
+##
+## ⚠ AND BOTH ARE OPAQUE. The old line was alpha 0.85, which makes its realised
+## colour a function of the fill beneath it — so a contrast measured against that
+## fill guarantees nothing, because the thing being measured changes with what it
+## is drawn on. `VerdictBanner.luminance`'s own comment makes the same point about
+## a translucent plate. Opaque is what makes 4.48:1 a floor rather than a sample.
+const CONDITION_LINE := Color(1.0, 1.0, 1.0, 1.0)
+const CONDITION_CASING := Color(0.039, 0.039, 0.047, 1.0)
 
-## The thinnest and thickest a condition outline is drawn, in screen pixels.
-const CONDITION_MIN_PX := 1.0
-const CONDITION_MAX_PX := 4.0
+## How far the casing extends past the line on each side, in screen pixels.
+const CONDITION_CASING_PX := 1.0
+
+## The thinnest and thickest a condition outline is drawn, in screen pixels, and
+## how many gravity steps divide that range.
+const CONDITION_MIN_PX := 1.5
+const CONDITION_MAX_PX := 8.0
+const CONDITION_STEPS := 4
+
+## The most of a tile's side an outline may consume, before the floor below.
+const CONDITION_CAP_FRACTION := 0.5
+
+## The contrast ratio the outline must clear against EVERY fill the view can
+## draw. 3:1 is the standard this repository has used since the basin's holdout
+## cross; it is named here so the guard reads it instead of retyping it, and so
+## that moving it is a visible change to a declared bound.
+const CONDITION_CONTRAST_MIN := 3.0
 
 
 ## How thick a tile's condition outline is, for a gravity and a tile's drawn side.
 ##
-## ⚠ CAPPED AT A QUARTER OF THE TILE, because an outline wider than that stops
-## being an outline and becomes a fill — which would put us back on the lightness
-## axis that density already owns. At the zoomed-out end a tile is a few pixels
-## across and the cap is what keeps the weighting visible as weight.
+## ⚠⚠ THE CAP USED TO ERASE THE THING IT CLAIMED TO PROTECT. It was
+## `minf(w, maxf(side_px * 0.25, 1.0))` and its comment said the cap "is what
+## keeps the weighting visible as weight" at the zoomed-out end. Measured:
+## da6-compact is 263x277 tiles of 100 m, 26.3 km across, so at the whole-city
+## fit in an 873 px window a tile is **3.15 px** and `side_px * 0.25` is
+## **1.00 px**. Gravity 1, 2, 3 and 4 all returned exactly 1.00. The weighting was
+## arithmetically present and visually absent, and the comment claimed the
+## opposite of what its own arithmetic does at the zoom it named.
+##
+## ⚠ SO THE CAP FLOORS AT CONDITION_MIN_PX, not at 1.0. A cap that may return a
+## width below the thinnest visible line does not narrow the mark — it deletes it,
+## which is what a quarter of a 3 px tile did.
+##
+## AND WHAT THE CAP CANNOT FIX IS STATED RATHER THAN HIDDEN. A 3.15 px tile cannot
+## carry four distinguishable weights; the full ladder needs about 12 px per tile
+## and is whole by 32 px. So the guarantee is that damage is VISIBLE at every
+## zoom, and that **severity resolves by zooming in**. That is a property of the
+## pixels, not a decision, and saying so here is cheaper than the owner
+## rediscovering it.
 static func condition_width(gravity: int, side_px: float) -> float:
     if gravity <= 0:
         return 0.0
-    var w := clampf(float(gravity), CONDITION_MIN_PX, CONDITION_MAX_PX)
-    return minf(w, maxf(side_px * 0.25, 1.0))
+    var g := clampi(gravity, 1, CONDITION_STEPS)
+    var step := (CONDITION_MAX_PX - CONDITION_MIN_PX) / float(CONDITION_STEPS - 1)
+    var w := CONDITION_MIN_PX + (float(g) - 1.0) * step
+    return minf(w, maxf(side_px * CONDITION_CAP_FRACTION, CONDITION_MIN_PX))
 
