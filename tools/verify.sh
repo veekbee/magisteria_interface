@@ -685,10 +685,18 @@ rm -f "$zctl"
 # ⚠ THE SIXTH ANCHORED ZERO, `^-- `, IS NOT GREPPABLE FROM IN HERE: those lines
 # ARE this script's own output and it does not tee itself. Its invariant is that
 # every `-- ` line sets `fail=1`, and that was AUDITED STATICALLY rather than
-# left as prose: all 14 print sites do set it -- four of them several lines
+# left as prose: all 16 print sites do set it -- four of them several lines
 # later, and one only through `$probs`, which reaches `fail=1` at the
 # pin-verdict row. A NEW PRINT SITE THAT FORGOT IT WOULD RESTORE THE GAP, which
-# is why the count is named here: re-audit the 14 when a fifteenth is added.
+# is why the count is named here: re-audit when one is added.
+#
+# ⚠⚠ AND THE COUNT ALREADY MOVED ONCE, BY THIS ROW'S OWN HAND. It was written
+# as 14, audited at 14, and committed at 14 -- while the two branches directly
+# above added the fifteenth and sixteenth in the same edit. A hand-typed count
+# describing the file it sits in is stale the moment that file grows, which is
+# the defect this row exists to mechanise one level down. Corrected forward
+# rather than amended, because a number silently rewritten is a number nobody
+# can date.
 
 echo
 [ "$fail" -eq 0 ] && echo "ALL GREEN" || echo "FAILED"
