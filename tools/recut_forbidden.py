@@ -732,9 +732,25 @@ def cmd_scan(args):
             # real cause, eighteen lines carrying no `-- ` at all, was absent from
             # the output, and the search went to the wrong steps. A log convention
             # that lies to a grep costs exactly the readings it misleads.
-            # The words are unchanged; only the prefix is.
-            print("  THE FIXTURE EXEMPTION HAS LAPSED for %s: it carries a compound name "
-                  "that is not %s-prefixed, so it is scanned like any other file."
+            # ⚠⚠ AND THE WORDS CHANGED ON 2026-12-07, §25 backlog 864's residue,
+            # ON THE OWNER'S WORD. They read `THE FIXTURE EXEMPTION HAS LAPSED`,
+            # capitalised, which is the register of a warning -- for a state that
+            # is DOCUMENTED, INTENDED and makes the scan stricter. Thirteen
+            # capitalised alarms on a green gate is what teaches a reader to skim
+            # this tool's output, and a reader who skims it is the only way a real
+            # finding here goes unread. `recorded/README.md` is titled "why it may
+            # not follow the `zz_` rule": those fixtures carry the REAL schema's
+            # field names deliberately, because a fixture of invented names would
+            # exercise a reader against nothing.
+            #
+            # ⚠ NOT ONE BYTE OF BEHAVIOUR MOVED WITH THEM. The next statement still
+            # scans the file, the counts are unchanged, nothing sets a failure, and
+            # the two-space indent is kept for the reason above. Measured either
+            # side of the edit: 421 files scanned, 17 binary, 2 exempt by name, 5
+            # fixture-exempt, 116 digests, thirteen notices, exit 0.
+            print("  scanned, not exempt: %s carries the real schema's field names, so "
+                  "the %s exemption does not apply and it is read like any other "
+                  "file. INTENDED -- see that directory's own README."
                   % (rel, FIXTURE_PREFIX))
         scanned += 1
         hits = hits_in(text, forbidden)
