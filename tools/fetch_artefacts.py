@@ -53,6 +53,7 @@ import re
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Optional, Sequence
@@ -245,6 +246,69 @@ def wanted(pin_path: Path) -> list[dict]:
     return out
 
 
+def host_state(path: Path, want: str) -> str:
+    """One row's staged bytes against its pinned digest: equal, MISMATCH or absent.
+
+    THE WHOLE OF `--verify-hosts`, FACTORED OUT SO ITS CONTROL RUNS THE SAME
+    CODE. A comparator exercised only by the thing it serves is a comparator
+    nobody has seen fail.
+    """
+    if not path.is_file():
+        return "absent"
+    return "equal" if sha256_file(path) == want else "MISMATCH"
+
+
+def verify_hosts(rows: list, quiet: bool) -> int:
+    """Compare every locally-hosted staged file with its pinned digest. Never writes.
+
+    WHY THIS IS WORTH A SECOND. It is the same comparison a fetch makes, and
+    until now only a ~12m20s gate showed it: `--require` proves the bytes the
+    host is serving still hash to what the pins claim, but only as part of a
+    full suite. Taken directly it costs under a second, so it can run at the
+    moment of committing. It is the restage-in-place check and NOTHING MORE: it
+    says the host still serves the bytes these pins were written against, and
+    says nothing about whether a NEWER artefact exists upstream -- a successor
+    arrives under a new filename and no digest here would move.
+
+    ⚠ ABSENT IS NOT A FAILURE, matching this tool's own ruling: a clone with
+    nothing fetched is valid, and `--require` is where absence stops being
+    valid. Only a MISMATCH fails, because only a MISMATCH means the host and
+    the pins disagree about bytes that exist.
+
+    ⚠⚠ NO RESOLVED HOST PATH IS EVER PRINTED. A `host_base` under a home
+    directory once put a username into this public repository, in nineteen
+    pins; a log line does the same to anyone who pastes it. The pin and the key
+    identify a row without the address, so that is all this prints.
+    """
+    tally = {"equal": 0, "MISMATCH": 0, "absent": 0}
+    outside = []
+    for r in rows:
+        host = r.get("host") or ""
+        if not host.startswith("file://"):
+            outside.append((r["pin"].relative_to(ROOT).as_posix(), r["name"],
+                            "no host" if not host else "host is not file://"))
+            continue
+        local = Path(urllib.parse.unquote(urllib.parse.urlparse(host).path))
+        state = host_state(local, r["sha256"])
+        tally[state] += 1
+        if state == "MISMATCH":
+            print("  MISMATCH %s :: %s -- the host serves bytes these pins were not "
+                  "written against" % (r["pin"].relative_to(ROOT).as_posix(), r["name"]))
+        elif state == "absent" and not quiet:
+            print("  absent   %s :: %s (valid for a clone; --require is where it is not)"
+                  % (r["pin"].relative_to(ROOT).as_posix(), r["name"]))
+    print("staged bytes vs the PINNED digests (restage in place; NOT a check against "
+          "upstream): %d equal, %d MISMATCH, %d absent"
+          % (tally["equal"], tally["MISMATCH"], tally["absent"]))
+    if outside:
+        pins = sorted({o[0] for o in outside})
+        print("  outside the check (%d row(s) in %d pin(s), fetched from elsewhere): %s"
+              % (len(outside), len(pins), ", ".join(pins)))
+    if tally["MISMATCH"]:
+        return 1
+    return 0
+
+
 def fetch_one(row: dict, timeout: float) -> str:
     """Returns a one-word outcome; raises SystemExit on a verifiable failure."""
     dest, want = row["path"], row["sha256"]
@@ -379,12 +443,31 @@ def selftest() -> int:
             problems.append("the unlisted walk reported %r, not the planted pin alone"
                             % sorted(listed))
 
+    # THE ONE-BYTE CONTROL FOR `--verify-hosts`. A digest comparison that has
+    # never been seen to fail is the shape this repository keeps meeting, so the
+    # planted change is ONE BYTE AT THE SAME LENGTH: a different size would also
+    # trip a length check, and then the digest would not be what was proved.
+    with tempfile.TemporaryDirectory() as td:
+        f = Path(td) / "staged.bin"
+        f.write_bytes(b"abc")
+        good = sha256_file(f)
+        if host_state(f, good) != "equal":
+            problems.append("host_state did not report equal on identical bytes")
+        f.write_bytes(b"abd")
+        if host_state(f, good) != "MISMATCH":
+            problems.append("host_state did not report MISMATCH on a ONE-BYTE change, so "
+                            "--verify-hosts cannot be relied on to notice a restage")
+        f.unlink()
+        if host_state(f, good) != "absent":
+            problems.append("host_state did not report absent for a missing file, so a "
+                            "clone would read as a failure")
+
     for p in problems:
         print(f"  SELFTEST: {p}", file=sys.stderr)
     print("  fetch selftest: %s" % ("FAILED" if problems else "host_base, row override and "
                                     "no-host all behave; no URL decides a path; --require "
                                     "reports an absent required row and only that; an "
-                                    "unlisted pin is reported and a listed one is not"))
+                                    "unlisted pin is reported and a listed one is not; the host comparator reports equal, MISMATCH on one byte, and absent"))
     return 1 if problems else 0
 
 
@@ -397,6 +480,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="check decision 972's three branches against a synthetic pin")
     ap.add_argument("--quiet", action="store_true",
                     help="tally only; a multi-file artefact makes a per-row log unreadable")
+    ap.add_argument("--verify-hosts", action="store_true",
+                    help="compare every locally-hosted staged file with its pinned "
+                         "digest and exit; writes nothing and fetches nothing. The "
+                         "restage-in-place check, in under a second.")
     ap.add_argument("--require", action="append", default=[], metavar="PIN",
                     help="fail unless every fetched row of this pin is present afterwards. "
                          "For a gate, where an absent artefact is a run that did not happen "
@@ -432,6 +519,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("no fetched artefacts declared -- every vendored file is committed. "
               "This is a valid and expected state.")
         return 0
+
+    if a.verify_hosts:
+        return verify_hosts(rows, a.quiet)
 
     failed = False
     tally: dict[str, int] = {}

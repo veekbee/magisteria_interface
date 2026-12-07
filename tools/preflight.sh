@@ -34,6 +34,10 @@ trap 'rm -f "$LOG"' EXIT
 fails=0
 checks=0
 
+skip() { # skip <label> <why>; NOT counted, because it checked nothing
+  printf '  [skip] %s -- %s\n' "$1" "$2"
+}
+
 run() {   # run <label> <command...>
   local label="$1"; shift
   checks=$((checks + 1))
@@ -80,6 +84,23 @@ run "recut digests" python3 -I tools/recut_forbidden.py
 # digests, and none of which reads a declaration.
 run "declared sources" python3 -I tools/check_declared_sources.py --check
 run "provenance" python3 -I tools/check_provenance.py --check
+
+# THE STAGED BYTES AGAINST THE PINNED DIGESTS -- the same comparison a fetch
+# makes, which until now only a ~12m20s gate showed. Under a second, so it can
+# run at the moment of committing.
+#
+# ⚠ IT RUNS ONLY WHERE A HOST IS CONFIGURED, AND THE SKIP IS LOUD. A clone with
+# no `MAGISTERIA_ARTEFACT_HOST` is a valid state and must still be able to
+# commit, but a silent skip is the absence-read-as-a-pass shape this tree keeps
+# meeting -- so it prints what it did not check, and it is NOT counted among
+# the checks, because it checked nothing.
+if [ -n "${MAGISTERIA_ARTEFACT_HOST:-}" ]; then
+  run "staged bytes vs pinned digests" \
+      python3 -I tools/fetch_artefacts.py --verify-hosts --quiet
+else
+  skip "staged bytes vs pinned digests" \
+       "MAGISTERIA_ARTEFACT_HOST is unset, so no staged byte was compared"
+fi
 
 if [ "$fails" -ne 0 ]; then
   echo "PRE-FLIGHT FAILED: $fails check(s). Nothing should be committed."
