@@ -32,9 +32,11 @@ GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 LOG="$(mktemp -t preflight)"
 trap 'rm -f "$LOG"' EXIT
 fails=0
+checks=0
 
 run() {   # run <label> <command...>
   local label="$1"; shift
+  checks=$((checks + 1))
   "$@" >"$LOG" 2>&1
   local rc=$?
   if [ "$rc" -eq 0 ]; then
@@ -67,8 +69,20 @@ run "compile (all scripts load, control caught)" \
 run "contract" python3 -I tools/check_contract.py
 run "recut digests" python3 -I tools/recut_forbidden.py
 
+# ⚠ THESE TWO RAN ONLY IN THE GATE, WHICH IS THE WHOLE DEFECT THIS SCRIPT EXISTS
+# TO PREVENT, ONE LEVEL UP. `tools/verify.sh` has run both for months (its
+# `--selftest` and `--check` pairs); this script ran neither, so a staled
+# declaration or a provenance declaration pointing at nothing was caught only
+# by a ~12m20s suite -- a cost high enough that the check effectively did not
+# exist at the moment of committing, which is the moment it is for. Both cost
+# well under a second. MEASURED: they do not duplicate the four above, which
+# read format specifiers, script loading, the artefact contract and the leak
+# digests, and none of which reads a declaration.
+run "declared sources" python3 -I tools/check_declared_sources.py --check
+run "provenance" python3 -I tools/check_provenance.py --check
+
 if [ "$fails" -ne 0 ]; then
   echo "PRE-FLIGHT FAILED: $fails check(s). Nothing should be committed."
   exit 1
 fi
-echo "PRE-FLIGHT CLEAN: 4 checks, each gated on its own process exit."
+echo "PRE-FLIGHT CLEAN: $checks checks, each gated on its own process exit."

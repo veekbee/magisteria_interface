@@ -641,6 +641,55 @@ fi
 grep -q "^OK -- " /tmp/test.log || { echo "-- no OK line: the runner did not finish"; fail=1; }
 [ "$rc" -ne 0 ] && { echo "-- runner exited $rc"; fail=1; }
 
+echo "== the suite log's anchored zeros =="
+# FIVE STRINGS THAT WERE READ BY EYE OUT OF EVERY GATE LOG, now a row that goes
+# red on its own. Each marks a fault no other check here catches: a fallen check
+# count, a guard that declares itself unenforced, a test that skipped where a
+# skip proves nothing, a runtime format fault. They were a STAKE written into a
+# continuity note and checked by hand at each landing, which is a check that
+# exists only while someone remembers to run it.
+#
+# ⚠ THE COUNT PRINTS BESIDE THE VERDICT, never a bare pass. A bare verdict
+# cannot be re-read from a log afterwards and a bare count cannot be checked, so
+# the row prints both and fails on the number.
+#
+# ⚠⚠ `/tmp/test.log` IS THE SUBJECT, AND IT IS NOT `/tmp/compile.log`. The
+# compile log carries six `SCRIPT ERROR` and six `Parse Error` BY DESIGN --
+# `compile_check.gd` loading a broken script on purpose -- so a reader who greps
+# the wrong log sees twelve violations of an anchored zero that is in fact held.
+# The string's presence there is evidence the control fired.
+anchored_zeros() {   # anchored_zeros <log>; non-zero if any pattern appears
+  local log="$1" bad=0 n pat
+  for pat in '^FAIL: ' '^CHECKS FELL: ' 'NOT ENFORCED' ': SKIPPED' 'String formatting error'; do
+    n=$(grep -cE "$pat" "$log" 2>/dev/null || true)
+    printf '   %-26s %s\n' "$pat" "${n:-0}"
+    if [ "${n:-0}" -ne 0 ]; then bad=1; fi
+  done
+  return "$bad"
+}
+if anchored_zeros /tmp/test.log; then
+  echo "   ok -- all five anchored patterns absent from the suite log"
+else
+  echo "-- an anchored zero is non-zero in the suite log, counted above"; fail=1
+fi
+# AND THE ROW HAS A NEGATIVE CONTROL ON THE SAME CODE PATH, because a row that
+# cannot fire is not a row -- the lesson `compile_check.gd` and
+# `fetch_artefacts.py --selftest` both learned the hard way. A planted log
+# carrying one of each must make the function return non-zero.
+zctl=$(mktemp -t anchored)
+printf 'FAIL: planted\nCHECKS FELL: planted\nNOT ENFORCED\nx: SKIPPED\nString formatting error\n' > "$zctl"
+if anchored_zeros "$zctl" >/dev/null; then
+  echo "-- the anchored-zero row does not discriminate: a planted log passed it"; fail=1
+fi
+rm -f "$zctl"
+# ⚠ THE SIXTH ANCHORED ZERO, `^-- `, IS NOT GREPPABLE FROM IN HERE: those lines
+# ARE this script's own output and it does not tee itself. Its invariant is that
+# every `-- ` line sets `fail=1`, and that was AUDITED STATICALLY rather than
+# left as prose: all 14 print sites do set it -- four of them several lines
+# later, and one only through `$probs`, which reaches `fail=1` at the
+# pin-verdict row. A NEW PRINT SITE THAT FORGOT IT WOULD RESTORE THE GAP, which
+# is why the count is named here: re-audit the 14 when a fifteenth is added.
+
 echo
 [ "$fail" -eq 0 ] && echo "ALL GREEN" || echo "FAILED"
 # THE EXIT CODE IS THE POINT AND THE WORD IS NOT. See the header: this line
