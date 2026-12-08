@@ -439,6 +439,9 @@ func _initialize() -> void:
     _run(test_the_severity_order_is_derived_from_the_contract_and_not_typed, "test_the_severity_order_is_derived_from_the_contract_and_not_typed")
     _run(test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against, "test_the_contract_the_client_reads_is_the_catalogue_the_war_was_run_against")
     _run(test_the_retirement_bound_is_exercised_by_a_real_contract_at_last, "test_the_retirement_bound_is_exercised_by_a_real_contract_at_last")
+    # §25 backlog 866: the rule-sized seat, and the data property it rests on.
+    _run(test_a_footprint_sized_by_rule_seats_to_the_box_of_its_own_tiles, "test_a_footprint_sized_by_rule_seats_to_the_box_of_its_own_tiles")
+    _run(test_every_dimensionless_footprint_is_an_edge_or_sized_by_rule, "test_every_dimensionless_footprint_is_an_edge_or_sized_by_rule")
     _run(test_the_four_fields_are_verified_against_the_war_and_aftermath_rows, "test_the_four_fields_are_verified_against_the_war_and_aftermath_rows")
     _run(test_the_basin_frame_round_trips_through_the_manifests_own_transform, "test_the_basin_frame_round_trips_through_the_manifests_own_transform")
     _run(test_the_node_extents_cover_every_node_and_every_war_node, "test_the_node_extents_cover_every_node_and_every_war_node")
@@ -18676,7 +18679,7 @@ func test_the_contract_offers_a_type_from_its_available_from_and_not_before() ->
     """
     var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
     check(c.present, "the synthetic contract did not load: %s" % c.problem)
-    check(c.types.size() == 4, "the fixture carries 4 types, the reader read %d" % c.types.size())
+    check(c.types.size() == 5, "the fixture carries 5 types, the reader read %d" % c.types.size())
     check(c.available_from("not-a-type-early") == 1000,
             "the early type's available_from read as %d" % c.available_from("not-a-type-early"))
     # THE BOUND, FROM BELOW AND AT IT.
@@ -29491,6 +29494,201 @@ func test_the_retirement_bound_is_exercised_by_a_real_contract_at_last() -> void
                     % [still, c.types.size() - retiring.size()] + "where nothing retires")
     print("the retirement bound: %d types retire at t_war %d and %d do not -- the first "
             % [retiring.size(), t_war, still] + "real file to exercise it")
+
+
+## §25 BACKLOG 866 — A FOOTPRINT SIZED BY RULE, SEATED TO ITS TILE BOX.
+##
+## Owner ruling 2317 chose the box of the feature's own tiles over two
+## alternatives (refusing the row by name; one model per tile). The two tests
+## below split along the line that matters:
+##
+##   the BRANCH is proved on a synthetic lattice and the synthetic contract, so
+##   its expected rectangle is a literal this lane can compute without a run;
+##
+##   the PROPERTY the branch rests on — that a footprint with no length is
+##   either an `edge` or sized by rule — is proved against the FETCHED file,
+##   because that is a claim about data and prose cannot hold it. The comment at
+##   the length guard used to carry a tally instead, and the tally went stale.
+##
+## ⚠ NEITHER IS REACHED BY TODAY'S DATA. No contract this tree fetches carries
+## a rule-sized row, so the branch's real exercise arrives with §25 backlog
+## 877's catalogue bump. That is a bound on this green, stated here rather than
+## found later by somebody who trusted it.
+
+func test_a_footprint_sized_by_rule_seats_to_the_box_of_its_own_tiles() -> void:
+    """OWNER RULING 2317, ON A LATTICE SMALL ENOUGH TO CHECK BY HAND.
+
+    THE EXPECTED RECTANGLE IS A LITERAL AND NOT `box_of_tiles`'s ANSWER. Both
+    are asserted: the literal says the box is the right box, and the agreement
+    says the seat took THAT box rather than one of its own. Comparing the seat
+    with `box_of_tiles` alone would pass if the two were wrong together, which
+    is a correct replica of a read standing in for a control.
+
+    THE THREE CONTROLS ARE ON THE SAME TILES AND THE SAME LATTICE, so a branch
+    that captured everything fails here rather than silently widening:
+    the ordinary area row still seats its own plan, the width-only row is still
+    refused, and a tile set the lattice cannot place is still refused even for a
+    rule-sized row — the box's refusal is not something the new branch escapes.
+    """
+    var c := CatalogueContract.load_from(CONTRACT_FIXTURE)
+    check(c.present, "the synthetic contract did not load: %s" % c.problem)
+    # THE ROW LOADS AT ALL, which is the first thing that could have gone wrong:
+    # a footprint carrying a shape and no dimensions must not be refused by the
+    # reader, whose job is to hand values up and interpret none of them.
+    var rule_foot := c.footprint_of("not-a-type-sized-by-rule")
+    check(str(rule_foot.get("shape", "")) == "rule",
+            "the fixture's rule-sized row did not survive the reader: footprint %s"
+                    % str(rule_foot))
+    check(not rule_foot.has("w_m") and not rule_foot.has("l_m"),
+            "the rule-sized row carries a dimension (%s), so it is not the case the "
+                    % str(rule_foot) + "branch exists for and the test below proves nothing")
+
+    # AN L OF THREE TILES ON A LATTICE AUTHORED HERE. `index_of` reads
+    # `indices` and nothing else, which is what the loaded file fills, so this
+    # stands in for a loaded lattice rather than for a field production leaves
+    # unset. gx 3..4, gy 7..8 at 100 m a side.
+    var centres := DressingCentres.new()
+    centres.indices = {"15,0,0": [3, 7], "15,0,1": [4, 7], "15,1,1": [4, 8]}
+    var tiles: Array = [[15, 0, 0], [15, 0, 1], [15, 1, 1]]
+    var tile_m := 100
+    var want: Array = [300, 700, 500, 900]
+
+    var box := MassingFold.box_of_tiles(tiles, centres, tile_m)
+    check(_same_numbers(box, want),
+            "the box of the three tiles is %s and the lattice above gives %s"
+                    % [str(box), str(want)])
+    var seat := MassingFold.seat_for_feature(tiles, "not-a-type-sized-by-rule", 1300,
+            centres, c, [], {}, {}, 1, tile_m)
+    check(_same_numbers(seat, want),
+            "a rule-sized footprint seated %s; owner ruling 2317 seats it to the box of "
+                    % str(seat) + "its own tiles, %s" % str(want))
+    check(_same_numbers(seat, box),
+            "the seat %s is not the box %s this client already computes, so it is a "
+                    % [str(seat), str(box)] + "second definition of the same rectangle")
+
+    # ⚠ RULING 2317's OWN CAVEAT, AS A NUMBER RATHER THAN A COMMENT. The box
+    # covers four cells and the tile set is three, so the seat exceeds the tiles
+    # by exactly the corner of the L. The owner accepted that cost; it is
+    # asserted so that a later change which quietly stopped paying it -- or
+    # started paying more -- is visible.
+    var cells_in_box := ((int(seat[2]) - int(seat[0])) / tile_m) \
+            * ((int(seat[3]) - int(seat[1])) / tile_m)
+    check(cells_in_box == 4 and tiles.size() == 3,
+            "the box covers %d cell(s) over %d tile(s); the L-corner case this asserts is "
+                    % [cells_in_box, tiles.size()] + "not the geometry above any more")
+
+    # CONTROL 1: the ordinary area row still seats its own plan on these tiles.
+    # Its AREA is asserted rather than its corners, because the plan's long side
+    # is laid along the box's and that orientation is `boxed_m`'s business, not
+    # this test's; 11 x 13 is 143 either way round.
+    var ordinary := MassingFold.seat_for_feature(tiles, "not-a-type-early", 1300,
+            centres, c, [], {}, {}, 1, tile_m)
+    check(ordinary.size() == 4, "an ordinary area row seated nothing: %s" % str(ordinary))
+    check(not _same_numbers(ordinary, want),
+            "an ordinary area row seated the whole tile box %s, so the rule-sized branch "
+                    % str(ordinary) + "is capturing rows that name their own rectangle")
+    var ord_area := (int(ordinary[2]) - int(ordinary[0])) * (int(ordinary[3]) - int(ordinary[1]))
+    check(ord_area == 11 * 13,
+            "an ordinary area row seated %d m2 against its 11 x 13 plan" % ord_area)
+    check(int(ordinary[0]) >= int(want[0]) and int(ordinary[1]) >= int(want[1])
+                    and int(ordinary[2]) <= int(want[2]) and int(ordinary[3]) <= int(want[3]),
+            "the ordinary seat %s is not inside the box %s" % [str(ordinary), str(want)])
+
+    # CONTROL 2: a width with no length is still no rectangle. This is the guard
+    # the rule-sized branch now reads BEFORE, and a reordering that let it
+    # through would seat a route class to its whole tile box.
+    var edgeish := MassingFold.seat_for_feature(tiles, "not-a-type-late", 1300,
+            centres, c, [], {}, {}, 1, tile_m)
+    check(edgeish.is_empty(),
+            "a footprint with a width and no length seated %s; there is no rectangle to "
+                    % str(edgeish) + "seat and a route class is not a feature anybody seats")
+    var unnamed := MassingFold.seat_for_feature(tiles, "not-a-type-absent", 1300,
+            centres, c, [], {}, {}, 1, tile_m)
+    check(unnamed.is_empty(),
+            "a type the contract does not name seated %s rather than nothing" % str(unnamed))
+
+    # CONTROL 3: THE BOX'S REFUSAL IS NOT ESCAPED. A tile the lattice cannot
+    # place shrinks a min/max box silently, which is why `box_of_tiles` returns
+    # empty instead; a rule-sized row buys no exemption from it.
+    var lost: Array = [[15, 0, 0], [15, 9, 9]]
+    check(MassingFold.box_of_tiles(lost, centres, tile_m).is_empty(),
+            "the box of a set with an unplaceable tile is not empty, so this control is "
+                    + "no longer testing a refusal")
+    var refused := MassingFold.seat_for_feature(lost, "not-a-type-sized-by-rule", 1300,
+            centres, c, [], {}, {}, 1, tile_m)
+    check(refused.is_empty(),
+            "a rule-sized row with an unplaceable tile seated %s, so the new branch is "
+                    % str(refused) + "seating to a box that shrank without saying so")
+    print("the rule-sized seat: %s over %d tiles, the box's 4th cell the L's corner; the "
+            % [str(seat), tiles.size()] + "ordinary, width-only, unnamed and unplaceable "
+            + "controls each still answer as before")
+
+
+func test_every_dimensionless_footprint_is_an_edge_or_sized_by_rule() -> void:
+    """THE PROPERTY THE SEAT'S LENGTH GUARD RESTS ON, AGAINST THE FETCHED FILE.
+
+    `seat_for_feature` reads a missing `l_m` as "no rectangle to seat" unless
+    the shape says the row is sized by rule. That is a claim about the DATA, and
+    the comment there used to support it with a tally -- *four of the 46 real
+    types* -- which went stale the moment the contract grew. A tally restated in
+    prose is a second source that nothing compares; this is the comparison.
+
+    ⚠ WHAT IS ASSERTED IS THE PARTITION AND NOT A COUNT, deliberately, so that
+    the check survives the next catalogue bump instead of having to be re-typed
+    at it: every row either names a length, or is an `edge` with a width, or is
+    sized by rule with neither dimension. A count would go red on a bump that
+    broke nothing.
+
+    ⚠ AND IT CANNOT PASS VACUOUSLY. A loop over rows that all name a length
+    would satisfy every assertion inside it and prove nothing, so the edge
+    tally is asserted non-zero: today's file is known to carry such rows, and a
+    file that stopped carrying them would be reporting a green for an empty
+    loop.
+    """
+    var c := CatalogueContract.load_from()
+    if c.types.is_empty():
+        print("the footprint partition: SKIPPED -- the contract is not fetched")
+        return
+    check(c.present, "the fetched contract did not load: %s" % c.problem)
+    var with_length := 0
+    var edges := 0
+    var by_rule := 0
+    for name in c.types:
+        var t := str(name)
+        var f := c.footprint_of(t)
+        var shape := str(f.get("shape", ""))
+        if f.get("l_m") != null:
+            with_length += 1
+            continue
+        # NO LENGTH. Exactly two shapes may be here, and each owes its own
+        # dimensions -- an `edge` a width (the seat reads it for nothing, but
+        # `MassingCity` sizes the route class's band from it), a `rule` row
+        # neither (it is seated to its tile box, owner ruling 2317).
+        if shape == "edge":
+            edges += 1
+            check(f.get("w_m") != null,
+                    "an `edge` row carries neither dimension, so its band has no width: %s"
+                            % str(f))
+        elif shape == "rule":
+            by_rule += 1
+            check(f.get("w_m") == null,
+                    "a rule-sized row carries a width (%s); the sizing is by rule and the "
+                            % str(f) + "seat reads neither dimension, so one here is a "
+                            + "question for the contract rather than for the client")
+        else:
+            check(false,
+                    "a footprint names no length and its shape is `%s`, which the seat has "
+                            % shape + "no case for: it would be refused as a route class and "
+                            + "the feature would draw nothing at all")
+    check(with_length + edges + by_rule == c.types.size(),
+            "the three cases account for %d of %d rows, so a row fell through the partition"
+                    % [with_length + edges + by_rule, c.types.size()])
+    check(edges > 0,
+            "no row of the fetched contract carries a width without a length, so every "
+                    + "assertion in the loop above held vacuously")
+    print("the footprint partition: %d row(s) name a length, %d are `edge` with a width, "
+            % [with_length, edges] + "%d are sized by rule with neither -- %d in all"
+            % [by_rule, c.types.size()])
 
 
 func test_the_four_fields_are_verified_against_the_war_and_aftermath_rows() -> void:

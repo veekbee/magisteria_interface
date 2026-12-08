@@ -1,6 +1,7 @@
 {
   "_what": "A SYNTHETIC catalogue contract, authored from contract/catalogue_contract_schema.json. Every type name, year, era and state below is invented. See README.md.",
-  "_available_to": "NULL ON EVERY ROW OF A REAL CONTRACT (decision 2177 (b)), and null on three of the four below. `not-a-type-retired` carries a value BECAUSE NO REAL FILE DOES: the retirement bound is otherwise a check nothing can fail, and a fixture is the only place it can be exercised at all. That is a bound on what a green suite here proves, not a claim about any catalogue.",
+  "_available_to": "NULL ON EVERY ROW OF A REAL CONTRACT (decision 2177 (b)), and null on four of the five below. `not-a-type-retired` carries a value BECAUSE NO REAL FILE DOES: the retirement bound is otherwise a check nothing can fail, and a fixture is the only place it can be exercised at all. That is a bound on what a green suite here proves, not a claim about any catalogue.",
+  "_shape_is_THE_ONE_VALUE_HERE_THAT_IS_NOT_INVENTED, and the departure is deliberate": "Every other value in this file is invented, and `shape` is invented on four of the five rows (`not-a-shape`). `not-a-type-sized-by-rule` carries the REAL token `rule`, because `MassingFold.seat_for_feature` BRANCHES on it (owner ruling 2317, \u00a725 backlog 866): a row sized by rule carries neither `w_m` nor `l_m` and is seated to the box of its own tiles. An invented token would exercise the branch's FALSE side only, which is what the four rows above already do. A vocabulary token the client dispatches on is not an authored value -- no type name, year, era or state is borrowed here -- and that is the whole of the departure.",
   "types": [
     {
       "type": "not-a-type-early",
@@ -52,6 +53,19 @@
       ],
       "damage_states": ["not-a-state-one"],
       "model_ref": "not-a-type-retired@not-an-era-two#not-a-state-one"
+    },
+    {
+      "type": "not-a-type-sized-by-rule",
+      "class": "not-a-class",
+      "footprint_m": {"shape": "rule"},
+      "massing": "model",
+      "available_from": 1300,
+      "available_to": null,
+      "era_variants": [
+        {"era": "not-an-era-three", "from": 1300}
+      ],
+      "damage_states": ["not-a-state-one"],
+      "model_ref": "not-a-type-sized-by-rule@not-an-era-three#not-a-state-one"
     }
   ]
 }

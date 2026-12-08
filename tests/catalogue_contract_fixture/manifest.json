@@ -3,5 +3,5 @@
   "_the_form_is_measured": "A real manifest carries its catalogue digest as \"sha256:<64 hex>\", written from the catalogue file's own sha256. The prefix is load-bearing: a bare-hex compare fails on FORMAT while the bytes are identical, and that red reads as a digest mismatch when it is a parsing bug.",
   "_the_key_name_is_NOT_this": "Decision 2177 (c) and heading 4.5 settle that the contract's digest rides in each manifest BESIDE the catalogue's, which fixes the FORM and not the SPELLING. No published source names the key, so this file does not claim one: `CatalogueContract.digest_problem` takes the VALUE and never looks a key up, and `contract_digest` below is this fixture's own label, not a prediction of the emitter's.",
   "_if_this_test_goes_red": "First suspect this pair, not a real defect: the digest below is of `catalogue_contract.json`'s exact bytes, so ANY edit to that file must be followed by re-running `shasum -a 256` and updating this value. A red here means the fixture pair drifted or the reader's digest form changed -- both of which are the check working.",
-  "contract_digest": "sha256:bb0eedece056bef343fe204d501bad3514ee350b7715d3d74dd9a4c98c7cdf77"
+  "contract_digest": "sha256:ce0577e2796b19ddbee8847c4be9642484c68af0afc546df62fc904921c609c9"
 }

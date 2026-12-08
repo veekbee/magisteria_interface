@@ -1115,10 +1115,28 @@ static func seat_for_feature(tiles: Array, feature_type: String, year: int,
         ground_kind: Dictionary, widths: Dictionary, seed: int,
         tile_m: int) -> Array:
     var foot := cat.footprint_of(feature_type)
-    if foot.is_empty() or foot.get("l_m") == null:
-        # AN `edge` FOOTPRINT HAS A WIDTH AND NO LENGTH -- four of the 46 real
-        # types are route classes -- so there is no rectangle to seat. Not a
-        # refusal: a route class is not a feature anybody seats.
+    if foot.is_empty():
+        # NO CATALOGUE ROW IS NOT A SEAT OF ZERO SIZE. Contract
+        # `algorithm["6.3"]` makes `rect` null where the type has no catalogue
+        # area row, and `MassingCity.under_min_area` refuses a null rather than
+        # counting it, so an empty return here is the shape that reaches it.
+        return []
+    # ⚠ A FOOTPRINT SIZED BY RULE CARRIES NEITHER DIMENSION, and that is a THIRD
+    # case rather than a variant of the one below. Read BEFORE the length guard,
+    # because such a row has no `l_m` either and would otherwise be refused by a
+    # guard whose reason is not its reason.
+    var sized_by_rule := str(foot.get("shape", "")) == "rule"
+    if not sized_by_rule and foot.get("l_m") == null:
+        # AN `edge` FOOTPRINT HAS A WIDTH AND NO LENGTH, so there is no
+        # rectangle to seat. Not a refusal: a route class is not a feature
+        # anybody seats.
+        #
+        # ⚠ THIS COMMENT READ "four of the 46 real types are route classes" AND
+        # THE COUNT WENT STALE -- the contract this tree fetches carries more
+        # rows than that today. The tally is the CONTRACT's and is not restated
+        # here. What this branch rests on is a PROPERTY, and
+        # `test_every_dimensionless_footprint_is_an_edge_or_sized_by_rule`
+        # asserts that property against the fetched file instead of this prose.
         return []
     # THE BOX, FROM THE ONE DEFINITION. `MassingCity` needs the same box to
     # reach `boxed_m` for decision 2227's denominator, and a second copy of
@@ -1127,6 +1145,46 @@ static func seat_for_feature(tiles: Array, feature_type: String, year: int,
     var box := MassingFold.box_of_tiles(tiles, centres, tile_m)
     if box.is_empty():
         return []
+    if sized_by_rule:
+        # ⚠⚠ THE BOX IS THE SEAT -- owner ruling 2317, §25 backlog 866. A row
+        # sized by rule names no rectangle for this client to lay out, so the
+        # choice lay between drawing it in the box of its own tiles, refusing it
+        # by name, and one model per tile; the owner took the box. Before this
+        # branch such a row reached the length guard above and drew NOTHING, and
+        # a feature that draws nothing is indistinguishable on screen from one
+        # refused by name -- which is why two of the three choices looked alike.
+        #
+        # ⚠ THE BOX'S REFUSAL STILL DOMINATES, which is why this sits BELOW it: a
+        # tile the lattice cannot place is an empty box, and seating a rectangle
+        # to a box that shrank silently is the defect `box_of_tiles` exists to
+        # refuse. A rule-sized row buys no exemption from it.
+        #
+        # ⚠ RETURNED WHOLE, AND NOT THROUGH `seat_in_box`. Passing the box's own
+        # extent as the plan would centre it at a zero gap and give this same
+        # rectangle whenever NO band crossed it -- and whenever one did, the
+        # slide would have no room and the CLIP would shrink the feature to the
+        # largest clear rectangle inside it. That is a FOURTH outcome and was
+        # not among the three the owner chose from. So the band work below is
+        # skipped rather than computed and discarded.
+        #
+        # ⚠ WHAT THE BOX COSTS, which is owner ruling 2317's own caveat: these
+        # tile sets are 4-contiguous by construction, so the box exceeds the set
+        # only at the corners of an L. The ruling accepted that.
+        #
+        # ⚠ AND IT MOVES NO PUBLISHED FIGURE. `MassingCity` sizes decision
+        # 2227's denominator from `w_m` and `l_m`, which a rule-sized row has
+        # neither of, so `boxed_m` reads 0 x 0 and `under_min_area` refuses a
+        # zero denominator rather than dividing by it. That refusal is also the
+        # right ANSWER and not a lucky escape: a seat equal to its own box is
+        # 1000 per mille of it and can never be under a minimum share, so a
+        # later reader who gives these rows a real plan finds the count
+        # unchanged.
+        #
+        # The dimensions are not read even if a row carries them -- the sizing
+        # is by rule, which is what `shape` says. A rule-sized row that also
+        # carried `w_m` or `l_m` would be a question for the contract, not a
+        # case for this branch to resolve one way or the other.
+        return box
     var is_transport := cat.class_of(feature_type) == "transport"
     var bands: Array = []
     var laid := MassingFold.routes_to(routes, year)
@@ -1156,6 +1214,12 @@ static func seat_for_feature(tiles: Array, feature_type: String, year: int,
         var r: Array = b["rect"]
         bands.append([int(r[0]) + gi.x * tile_m, int(r[1]) + gi.y * tile_m,
                 int(r[2]) + gi.x * tile_m, int(r[3]) + gi.y * tile_m])
+    # ⚠ BOTH DIMENSIONS INDEXED UNGUARDED, AND §25 BACKLOG 867 IS THE ROW FOR
+    # IT -- not closed here, and not made worse here either. A row carrying a
+    # length without a width passes the guard above (its `l_m` is not null and
+    # its shape is not `rule`) and fails on an invalid index on this line. No
+    # published contract carries a row of that form, so it is unreachable today;
+    # the restructure above moved neither the guard's reach nor this line's.
     return MassingFold.seat_in_box(box, int(foot["w_m"]), int(foot["l_m"]), bands)
 
 

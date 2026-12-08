@@ -41,6 +41,28 @@ each is authored inside the test that needs it and written under `user://`, so t
 fixture stays a *valid* contract and cannot drift into being a bag of broken ones. The controls are
 in `tests/run_headless.gd`.
 
+## Amended at owner ruling 2317 — a fifth type, sized by rule
+
+**`not-a-type-sized-by-rule` (available_from 1300, `footprint_m` `{"shape": "rule"}`)** is new. It
+carries **neither `w_m` nor `l_m`**, because a footprint sized by rule names no rectangle: the client
+seats it to the box of its own tiles (owner ruling 2317, §25 backlog 866), and before that branch
+existed such a row reached the length guard meant for route classes and drew nothing at all.
+
+⚠ **ITS `shape` IS THE ONE VALUE IN THIS DIRECTORY THAT IS NOT INVENTED, and the departure is the
+point.** The other four rows carry `not-a-shape`, and `MassingFold.seat_for_feature` **dispatches on
+the literal token `rule`** — so an invented token would exercise the branch's FALSE side only, which
+those four rows already do. A vocabulary token the client branches on is not an authored value: no
+type name, year, era or state is borrowed here, and the rule above (*a grep for a real type name never
+lands here*) is untouched. The departure is recorded in the file itself as well, beside `_what`,
+because a later reader tidying the fixture back toward *every value invented* would silently turn this
+row's branch off.
+
+⚠ **AND IT IS A FIXTURE, SO IT PROVES THE BRANCH AND NOT THE DATA.** No contract this tree fetches
+carries a rule-sized row today, so the real reach of the branch arrives with the catalogue bump
+(§25 backlog 877) and not with this row. What the suite can prove now is that such a row **loads**
+through the real reader rather than being refused, and that the seat returns the tile box for it —
+with the ordinary and the route-class paths unmoved beside it as controls.
+
 ## Amended at decision 2177 — a fourth type, and a manifest
 
 **`not-a-type-retired` (available_from 1100, `available_to` 1150)** is new, and it is the only row that
