@@ -47,11 +47,40 @@ extends RefCounted
 ## each year is a different answer. What this removes is folding the SAME year
 ## again, which is what a drag did sixty times a second.
 
+## ⚠⚠ THESE STAY FOUR WHILE `ExplorerView.DECLARED` IS NOW SIX, AND THE
+## DIVERGENCE IS DELIBERATE. The span plan (owner ruling 2289's selection,
+## 2026-12-09) added 2040 and 2073 as BANDS -- years the owner can jump to. It
+## did not add them here, for two reasons, and neither is inertia:
+##
+##   1. THE BOUND BELOW RESTS ON A MEASURED MEMORY FIGURE AND THE COST OF
+##      RAISING IT IS UNMEASURED. Owner ruling 2141 measured the peak resident
+##      set at 491,814,912 B holding ONE fold, and declined to trade a measured
+##      CPU cost for an unmeasured memory one. Two more resident folds is
+##      exactly that trade again, and nothing has measured it since.
+##   2. RESIDENCY WOULD BUY NOTHING AT THOSE TWO YEARS ANYWAY. Measured on
+##      `ga-1503010406`: no tile row is dated later than 2039 and no feature row
+##      later than 2030, so `DressingFold.fold` returns THE SAME BUILT SET at
+##      2040 and 2073 as at 2039. Keeping them resident would hold two more
+##      copies of a fold already resident under 2039.
+##
+## ⚠ SO THE REAL SAVING HERE IS A DIFFERENT ONE AND IS NOT TAKEN: every year at
+## or after 2039 could share the 2039 entry outright, which would make a drag
+## across the aftermath cost one fold instead of thirty-four. That is a claim
+## about fold identity and needs its own test and its own measurement, so it is
+## named here and left for a row of its own rather than smuggled into a band
+## change. What varies across those years is the CONDITIONS, which this memo
+## does not hold.
 const DECLARED: Array[int] = [1890, 1940, 1990, 2039]
 
 ## The declared four plus the current year. Stated here and in the handover
 ## because a bound nobody writes down is a bound the next change raises by
 ## accident.
+##
+## ⚠ AND IT IS NOW GUARDED RATHER THAN ONLY STATED: the relation
+## `RESIDENT_CAP == DECLARED.size() + 1` is asserted by
+## `test_the_bands_and_the_memo_s_resident_years_are_related_as_declared`,
+## because this comment has said "the declared four plus the current year" since
+## it was written and a sentence is not a mechanism.
 const RESIDENT_CAP := 5
 
 ## Why this memo is not memoising, if it is not. Empty when all is well.

@@ -124,6 +124,7 @@ func _initialize() -> void:
     _run(test_the_fold_memo_is_keyed_on_the_rows_identity_and_not_the_year_alone, "test_the_fold_memo_is_keyed_on_the_rows_identity_and_not_the_year_alone")
     _run(test_the_fold_memo_folds_a_year_once_and_bounds_what_it_keeps, "test_the_fold_memo_folds_a_year_once_and_bounds_what_it_keeps")
     _run(test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing, "test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing")
+    _run(test_the_bands_and_the_memo_s_resident_years_are_related_as_declared, "test_the_bands_and_the_memo_s_resident_years_are_related_as_declared")
     _run(test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids, "test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids")
     _run(test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement, "test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement")
     _run(test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own, "test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own")
@@ -1697,6 +1698,77 @@ func test_the_fold_memo_folds_a_year_once_and_bounds_what_it_keeps() -> void:
     check(bare.resident_years().is_empty(),
             "a memo with no identity cached %s: every rows set would share one bucket, "
                     % str(bare.resident_years()) + "which is the staleness this key prevents")
+
+
+## THE THREE "DECLARED" LISTS ARE THREE DIFFERENT CLAIMS, and this holds the
+## relations between them so that no later edit can assume they are one.
+##
+## ⚠⚠ THEY HELD THE SAME FOUR VALUES -- 1890, 1940, 1990, 2039 -- FOR LONG
+## ENOUGH THAT THE NAMES READ AS SYNONYMS, and the span plan separated them:
+##
+##   * `ExplorerView.DECLARED` is the KEYBOARD BANDS, what the owner can jump to.
+##     Six entries since the span plan: the original four plus 2040, the war's
+##     end, and 2073, the aftermath's.
+##   * `DressingFoldMemo.DECLARED` is what the FOLD MEMO KEEPS RESIDENT, bounded
+##     by a memory figure owner ruling 2141 MEASURED. Still four, deliberately:
+##     the two new bands fold to the same built set as 2039, so residency would
+##     hold duplicates, and raising a measured bound for an unmeasured gain is
+##     the trade 2141 declined.
+##   * the suite's own `DECLARED_YEARS` is the years an emitted REFERENCE FOLD
+##     exists for. Still four, and NOT negotiable by this file: there is no
+##     `fold_2040.json` upstream to compare against.
+##
+## ⚠ THE DANGEROUS DIRECTION IS A RESIDENT YEAR THAT IS NOT A BAND -- the memo
+## holding a year the owner cannot reach -- so the subset is asserted that way
+## round and not as equality, which would forbid the divergence this landing
+## deliberately introduced.
+func test_the_bands_and_the_memo_s_resident_years_are_related_as_declared() -> void:
+    var bands: Array = ExplorerView.DECLARED
+    check(bands.size() >= 2,
+            "the view declares %d band(s); with fewer than two there is nothing to jump "
+                    % bands.size() + "between and the keyboard handler is dead code")
+    var rising := true
+    for i in range(1, bands.size()):
+        if int(bands[i]) <= int(bands[i - 1]):
+            rising = false
+    check(rising,
+            ("the bands are not strictly increasing: %s. Number key N jumps to the Nth, so "
+                    + "an unsorted list makes the keyboard order differ from the slider's and "
+                    + "there is no way to tell from the view which one is wrong.") % str(bands))
+    for b in bands:
+        check(int(b) >= ExplorerView.LO and int(b) <= ExplorerView.HI,
+                ("band %d is outside the span %d..%d, so its key would jump to a year the "
+                        + "slider clamps away and the view would answer a keypress by not "
+                        + "moving.") % [int(b), ExplorerView.LO, ExplorerView.HI])
+    check(int(bands[bands.size() - 1]) == ExplorerView.HI,
+            ("the last band is %d and the span ends at %d. The owner chose the span's end as "
+                    + "the aftermath's last year and asked to jump to it, so the end of the "
+                    + "span and the last band are one year, not two.")
+                    % [int(bands[bands.size() - 1]), ExplorerView.HI])
+    check(bands.size() <= 9,
+            ("%d bands, and the keyboard offers nine: `KEY_1`..`KEY_9` are consecutive and the "
+                    + "handler indexes from `KEY_1`, so a tenth band would run off the digits "
+                    + "and index out of range.") % bands.size())
+    check(bands.has(2040),
+            "2040 is not a band, and it is the war's end -- all 339 of the city's war tile "
+                    + "rows carry that year and no other, so it is the one year the war is "
+                    + "visible at full strength with no decay over it yet")
+    check(bands.has(2073),
+            "2073 is not a band, and it is the aftermath's last year, which is the settled "
+                    + "state the owner asked to be able to reach")
+    var resident: Array = DressingFoldMemo.DECLARED
+    for y in resident:
+        check(bands.has(int(y)),
+                ("the memo keeps %d resident and it is not a band: a year held in a bounded "
+                        + "cache that the owner cannot jump to spends the bound on nothing. "
+                        + "Bands are %s, resident are %s.")
+                        % [int(y), str(bands), str(resident)])
+    check(DressingFoldMemo.RESIDENT_CAP == resident.size() + 1,
+            ("the memo's bound is %d and it holds %d declared year(s) plus one rotating slot, "
+                    + "which is %d. That comment has said \"the declared four plus the current "
+                    + "year\" since it was written, and a sentence is not a mechanism: either "
+                    + "the bound moved without the list or the list moved without the bound.")
+                    % [DressingFoldMemo.RESIDENT_CAP, resident.size(), resident.size() + 1])
 
 
 func test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing() -> void:
@@ -32313,14 +32385,26 @@ func test_a_dressings_damage_is_reachable_or_its_absence_is_reported() -> void:
                     + "to be showing some")
 
     # ---- (a) THE SPAN REACHES THE DAMAGE, OR THE EXCEPTION NAMES THE DECISION ----
-    # ⚠ THE DECLARED EXCEPTION, AND IT IS DECLARED SO THAT IT DATES ITSELF.
-    # `ga-1503010406`'s decay is all 2040..2073 and the view's HI is 2039, so
-    # this half CANNOT pass for it today and must not be made to. The expected
-    # result names the SPAN DECISION (owner ruling 2289's selection, "last built
-    # city + that year's damage", to be confirmed as a plan before it is built)
-    # rather than passing silently. The day the span reaches 2040 this entry is
-    # wrong and the check below says so -- in BOTH directions.
-    var awaiting_the_span_decision := {"ga-1503010406": 2040}
+    # ⚠⚠ THE EXCEPTION IS NOW EMPTY, AND IT EMPTIED ITSELF AS DESIGNED.
+    # It read `{"ga-1503010406": 2040}` while the view's HI was 2039: the city's
+    # 18,026 aftermath rows are all 2040..2073, so this half could not pass for
+    # it and was declared rather than quietly skipped. The entry said the day
+    # the span reached 2040 it would be wrong and the check below would say so
+    # in BOTH directions -- and that is exactly what happened. The span plan
+    # (owner ruling 2289's selection, confirmed with the owner as a plan on
+    # 2026-12-09, their words *"keep the order, start landing A"*) moved HI to
+    # 2073, the entry went wrong, and the exemption came out.
+    #
+    # ⚠ THE MECHANISM STAYS AND IS ASSERTED UNUSED. A future dressing whose
+    # conditions fall outside the span can be declared here again, but doing so
+    # has to be a deliberate act: the check below refuses a silently re-armed
+    # exemption, which is the same discipline that made this one dateable.
+    var awaiting_the_span_decision := {}
+    check(awaiting_the_span_decision.is_empty(),
+            ("a dressing is declared as awaiting the span decision, but the span decision was "
+                    + "made and built: owner ruling 2289's selection took HI to %d. Re-arming "
+                    + "this exemption needs a reason recorded beside it, and the list holds %s")
+                    % [ExplorerView.HI, str(awaiting_the_span_decision)])
     var any_rows_seen := false
     for id in DressingFold.DRESSINGS_WITH_A_WAR:
         var probs: Array = []
@@ -32333,6 +32417,37 @@ func test_a_dressings_damage_is_reachable_or_its_absence_is_reported() -> void:
         any_rows_seen = true
         var earliest := ExplorerView._earliest_condition_year(war, after)
         var reachable := earliest <= ExplorerView.HI
+        # ⚠⚠ THE HALF THE OLD SPAN COULD NOT ASSERT AT ALL: that the span reaches
+        # the LAST condition year and not merely the first. While HI was 2039 no
+        # dressing's conditions were reachable, so "reaches the damage" could only
+        # ever have meant "reaches its beginning". The owner chose 2073 precisely
+        # so the whole aftermath is inside the span -- *"the end of the aftermath
+        # phase isn't critical, 2073 works"* -- and this is that choice as a
+        # check: if upstream ever extends the aftermath past HI, a tail of it
+        # becomes undrawable and this goes red instead of the owner finding out
+        # by sliding to the end and seeing nothing change.
+        #
+        # ⚠ COMPUTED HERE AND NOT BY A PRODUCTION HELPER. `_earliest_condition_year`
+        # has a counterpart's worth of trust behind it; a `_latest_condition_year`
+        # written to satisfy this line would be production code whose only caller
+        # is its own test. The max over `calendar_year` is a different route from
+        # anything the view computes, which is what makes it evidence.
+        var latest := -(1 << 30)
+        for source in [war, after]:
+            for entry in (source as Array):
+                var r: Dictionary = entry
+                if r.has("calendar_year") and r["calendar_year"] != null:
+                    latest = maxi(latest, int(r["calendar_year"]))
+        check(latest <= ExplorerView.HI,
+                ("dressing `%s`'s last condition is dated %d and this view's span ends at %d, "
+                        + "so its final %d year(s) of damage cannot be reached at any year the "
+                        + "slider offers. The span no longer covers the data it was sized to "
+                        + "cover.") % [id, latest, ExplorerView.HI, latest - ExplorerView.HI])
+        check(earliest >= ExplorerView.LO,
+                ("dressing `%s`'s earliest condition is dated %d, BEFORE the span's first year "
+                        + "%d -- a tile in a condition before the record begins. The span's "
+                        + "lower end is not the suspect here; the row is.")
+                        % [id, earliest, ExplorerView.LO])
         if awaiting_the_span_decision.has(id):
             check(not reachable,
                     ("dressing `%s` is declared as awaiting the span decision, and its "

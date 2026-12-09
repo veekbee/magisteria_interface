@@ -31,8 +31,50 @@ extends Node2D
 ## simulation's, not this repo's (decision 2075's rejection, G-8).
 
 const LO := 1877
-const HI := 2039
-const DECLARED := [1890, 1940, 1990, 2039]
+
+## THE SPAN'S UPPER END, 2073 SINCE THE SPAN PLAN -- owner ruling 2289's
+## selection, confirmed with the owner as a plan on 2026-12-09 and built as
+## Landing A of `godot_interface_patches/2026-12-09-span-plan-post-2039.md`.
+##
+## ⚠⚠ IT IS 2073 BECAUSE THAT IS THE LAST YEAR THE DATA SPEAKS ABOUT, and the
+## owner chose it in those terms: *"the end of the aftermath phase isn't
+## critical, 2073 works"*. MEASURED on `ga-1503010406` before the choice was
+## put: 18,026 aftermath rows over 9 distinct calendar years, 2040..2073. So
+## the span now covers the whole aftermath rather than part of it, and
+## `test_a_dressings_damage_is_reachable_or_its_absence_is_reported` asserts that
+## against the fetched rows instead of trusting this sentence.
+##
+## ⚠ WHAT THIS MOVED, AND WHAT IT DID NOT. It moved the LAST DRAWABLE YEAR from
+## 2039 to 2073. It did NOT move the fabric: the city carries no tile row later
+## than 2039 and no feature row later than 2030, so `DressingFold.fold` -- which
+## discards rows dated after the year asked for -- returns THE SAME BUILT SET at
+## 2040 and at 2073 as it does at 2039. That identity is the data's and not a
+## clamp, which is why owner ruling 2289's "last built city" needed no code.
+## What varies across the new years is the CONDITIONS alone.
+const HI := 2073
+
+## THE KEYBOARD BANDS: number key N jumps to `DECLARED[N - 1]`.
+##
+## ⚠⚠ THIS IS NOT THE SAME LIST AS `DressingFoldMemo.DECLARED`, AND SINCE THE
+## SPAN PLAN THE TWO DELIBERATELY DIFFER. This one is what the owner can jump
+## to; that one is what the fold memo keeps resident, bounded by a MEASURED
+## memory figure under owner ruling 2141. They held the same four values for so
+## long that the names read as synonyms, and they are not.
+## `test_the_bands_and_the_memo_s_resident_years_are_related_as_declared` holds
+## the relation so a later edit to either cannot quietly assume the other.
+##
+## ⚠ AND IT IS NOT THE TEST SUITE'S `DECLARED_YEARS` EITHER, which is the years
+## an emitted REFERENCE FOLD exists for -- `fold_1890`, `fold_1940`, `fold_1990`
+## and `fold_2039`, and nothing at 2040 or 2073. A band is a place the owner can
+## stand; a reference year is a place the client can be judged. Adding a band
+## does not create a reference, and this list growing must never be read as
+## licence to look for `fold_2040.json`.
+##
+## 2040 is the war's end -- the owner's words, *"2040 is the end of the war
+## phase since the war actions are less than a year long"* -- and the rows agree:
+## all 339 of the city's war tile rows carry calendar year 2040 and no other.
+## 2073 is the aftermath's end, as above.
+const DECLARED := [1890, 1940, 1990, 2039, 2040, 2073]
 
 var _load: DressingLoad
 var _centres: DressingCentres
@@ -1006,7 +1048,18 @@ func _unhandled_input(e: InputEvent) -> void:
             set_year(_year - 1)
         elif k == KEY_RIGHT:
             set_year(_year + 1)
-        elif k >= KEY_1 and k <= KEY_4:
+        elif k >= KEY_1 and k < KEY_1 + DECLARED.size():
+            # ⚠ THE BOUND IS DERIVED FROM THE ARRAY AND NOT WRITTEN TWICE. It
+            # read `k <= KEY_4` while `DECLARED` held four years, which is two
+            # facts that have to agree and no mechanism making them: the span
+            # plan added a fifth and sixth band, and a bound left at KEY_4 would
+            # have made the sixth unreachable with nothing going red, while a
+            # bound raised past the array's length is an invalid index. Derived,
+            # they are one fact.
+            #
+            # ⚠ THE CEILING IS NINE BANDS. `KEY_1`..`KEY_9` are consecutive, so
+            # this holds while `DECLARED` has at most nine entries; a tenth
+            # would run off the digits.
             set_year(int(DECLARED[k - KEY_1]))
         elif k == KEY_A:
             _issue("advance", {"years": 1})
