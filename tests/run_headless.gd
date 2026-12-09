@@ -126,6 +126,7 @@ func _initialize() -> void:
     _run(test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing, "test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing")
     _run(test_the_bands_and_the_memo_s_resident_years_are_related_as_declared, "test_the_bands_and_the_memo_s_resident_years_are_related_as_declared")
     _run(test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view, "test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view")
+    _run(test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named, "test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named")
     _run(test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids, "test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids")
     _run(test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement, "test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement")
     _run(test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own, "test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own")
@@ -1787,13 +1788,241 @@ func test_the_bands_and_the_memo_s_resident_years_are_related_as_declared() -> v
 ## beside this test would be a copy this test keeps green while the view drifts.
 ##
 ## ⚠ THE MAGNITUDES ARE THE REAL ONES, and that is the point of the constants
-## below rather than a tidy 0,0 origin. EPSG:5070 puts the compact city near
+## below rather than a tidy 0,0 origin. EPSG:5070 puts the ground-arc city near
 ## (-1.69e6, 1.33e6) m, where float32 has an ulp of 0.125 m -- so a round trip
 ## checked near the origin would prove nothing about the view the owner uses.
 ## The numbers come from the fetched centres file, named in the comment at each.
+## The smallest tile size, in screen pixels, at which every gravity draws a
+## DIFFERENT condition width. Searched by CALLING `DressingDraw.condition_width`,
+## so the answer follows that function's constants instead of restating them.
+##
+## ⚠ THIS IS A FLOOR AND NOT A READABLE SIZE. At the value it returns the two
+## gravest weights are about 0.00017 px apart. Use `_tile_px_where_the_ladder_is_whole`
+## for anything the owner is told.
+##
+## `-1.0` when no size in the searched range separates them, which would mean the
+## weighting cannot be expressed at any zoom this view offers.
+func _tile_px_where_every_gravity_differs() -> float:
+    var s := 1.0
+    while s <= 128.0:
+        var seen := {}
+        for g in range(1, DressingDraw.CONDITION_STEPS + 1):
+            seen[DressingDraw.condition_width(g, s)] = true
+        if seen.size() == DressingDraw.CONDITION_STEPS:
+            return s
+        s += 0.01
+    return -1.0
+
+
+## The smallest tile size at which the gravest weight reaches its full
+## `CONDITION_MAX_PX` -- the size at which the cap stops clamping anything and
+## the whole ladder is expressed. **THIS is the figure the owner is given.**
+func _tile_px_where_the_ladder_is_whole() -> float:
+    var s := 1.0
+    while s <= 128.0:
+        if is_equal_approx(DressingDraw.condition_width(DressingDraw.CONDITION_STEPS, s),
+                DressingDraw.CONDITION_MAX_PX):
+            return s
+        s += 0.01
+    return -1.0
+
+
+## ---- LANDING E: the war's placed installations, grouped and counted ----
+##
+## ⚠⚠ THE IDS CANNOT BE WRITTEN DOWN IN THIS TREE, AND THAT SHAPES THE WHOLE
+## TEST. Two of the five installation kinds are compound snake_case names that
+## `tests/forbidden_names.json` forbids, and a feature's id CARRIES ITS KIND as a
+## prefix -- so asserting `absent == ["<the id>"]` would publish a forbidden name
+## in the very file that forbids it, and the leak guard would refuse the commit.
+##
+## SO THE ID IS BOUND BY ITS SHA256, which is the form this repository already
+## chose for exactly this problem: *one sha256 per name ... so a name can be
+## forbidden while appearing nowhere*. The digest below pins WHICH installation
+## is absent as tightly as the plaintext would, and publishes nothing. A
+## different installation going absent fails here by digest.
+##
+## ⚠ AND THE PIN IS NOT A SELF-COMPARISON. The digest was computed from the
+## fetched artefact's own `feature` string, not from anything this tree holds, so
+## it cannot agree with itself the way a value read out of its own oracle does.
+const ABSENT_INSTALLATION_SHA256 := \
+        "6ad5697a601381e56f65df85a6e3d5b6e3034111c5d340c5a088200d13f35c80"
+
+
+func test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named() -> void:
+    """The owner's fifth answer: *"show them, add them to the aftermath layer so
+    they can be toggled"*. This is the fold behind that layer.
+
+    ⚠ THE COUNT THIS TEST EXISTS TO PIN IS **FIVE**, NOT 54. The span plan said
+    "the 54 war-placed features" and 54 is a count of TILES; there are 60 rows
+    carrying five `feature` ids. A count of rows read as a count of things is the
+    same error as a figure quoted without its population, and this lane has now
+    made it three times. The grouping is asserted so it cannot be made again.
+    """
+    # ---- the synthetic half, which needs no artefact at all ----
+    var dress: Array = [{"tile": [1, 0, 0]}, {"tile": [1, 0, 1]}, {"tile": [1, 0, 2]}]
+    var war: Array = [
+            {"event": "feature_placed", "feature": "f-in", "tile": [1, 0, 1],
+                    "calendar_year": 2040},
+            {"event": "feature_placed", "feature": "f-in", "tile": [1, 0, 0],
+                    "calendar_year": 2040},
+            {"event": "feature_placed", "feature": "f-out", "tile": [9, 9, 9],
+                    "calendar_year": 2040},
+            {"event": "feature_placed", "feature": "f-late", "tile": [1, 0, 2],
+                    "calendar_year": 2041},
+            {"event": "feature_placed", "feature": "f-nullyear", "tile": [1, 0, 2],
+                    "calendar_year": null},
+            {"event": "feature_placed", "tile": [1, 0, 2], "calendar_year": 2040},
+            {"event": "feature_placed", "feature": "f-notile", "calendar_year": 2040},
+            {"event": "damaged", "feature": "f-wrongevent", "tile": [1, 0, 2],
+                    "calendar_year": 2040}]
+    var got := WarFold.installations_at(dress, war, 2040)
+    var placed: Dictionary = got["placed"]
+    var absent: Array = got["absent"]
+    check(placed.size() == 1 and placed.has("f-in"),
+            "the placed set is %s; only the feature with a tile inside the dressing belongs "
+                    % str(placed.keys()) + "there")
+    check((placed["f-in"] as Array) == ["1,0,0", "1,0,1"],
+            ("the tile keys are %s, not sorted ascending. A notice built from an unsorted "
+            + "list reorders itself between redraws for no reason the owner can see.")
+                    % str(placed["f-in"]))
+    check(absent == ["f-out"],
+            ("the absent list is %s. A feature whose every tile falls outside the dressing "
+            + "is the case the on-screen notice exists for, and it must be reported by ID "
+            + "rather than counted.") % str(absent))
+    check(not placed.has("f-late") and not absent.has("f-late"),
+            "a row dated after the year asked for is not placed and is not absent either -- "
+            + "it has not happened yet, which is a third state and not a missing piece")
+    check(not placed.has("f-nullyear") and not absent.has("f-nullyear"),
+            "a row with a NULL calendar_year is skipped. `int(null)` is 0, which is before "
+            + "every year this view can show, so treating it as a year would stand the "
+            + "installation in 1890 and in every year after it")
+    check(not placed.has("f-notile") and not absent.has("f-notile"),
+            "a row with no `tile` is skipped rather than counted as an absence: it places "
+            + "nothing anywhere, so it is not a piece this dressing is missing")
+    check(not placed.has("f-wrongevent") and not absent.has("f-wrongevent"),
+            "a row whose event is not `feature_placed` is not an installation, even when it "
+            + "carries a `feature` field")
+    check(int((got["rows"] as Dictionary).get("f-in", 0)) == 2,
+            "the row count per feature is %s; it counts rows at or before the year, placed "
+                    % str(got["rows"]) + "or not, which is what makes an absence's size sayable")
+    # ⚠ AND THE YEAR FILTER IS CHECKED IN BOTH DIRECTIONS. A fold that ignored
+    # the year entirely would pass every assertion above.
+    var early := WarFold.installations_at(dress, war, 2039)
+    check((early["placed"] as Dictionary).is_empty() and (early["absent"] as Array).is_empty(),
+            ("at 2039 the fold returns %s and %s, and every synthetic row above is dated "
+            + "2040 or later. A fold that ignored the year would have passed every check "
+            + "before this one.") % [str(early["placed"]), str(early["absent"])])
+    var later := WarFold.installations_at(dress, war, 2041)
+    check((later["placed"] as Dictionary).has("f-late"),
+            "at 2041 the row dated 2041 is placed; the filter is `<=` and not `<`")
+
+    # ---- THE TOGGLE'S MECHANISM, which IS testable without a window ----
+    #
+    # ⚠⚠ THE LAYER IS TURNED OFF BY WITHHOLDING THE CONDITIONS, NOT BY A SECOND
+    # DRAW PATH, and that choice is what makes the owner's comparison honest: the
+    # damage is then the ONLY difference between the two pictures. The view holds
+    # the flag and cannot be opened here, but the thing the flag relies on can be
+    # checked directly -- an empty conditions dictionary must produce gravity 0
+    # on every row, and gravity 0 must draw nothing.
+    var pal := {"PALETTE": {"x": [0.5, 0.5, 0.5]}, "density_ref": 1.0}
+    var fold := {"1,0,0": {"class": "x", "density_per_km2": 1.0},
+            "1,0,1": {"class": "x", "density_per_km2": 1.0}}
+    var order: Array[String] = ["damaged"] as Array[String]
+    var off := DressingDraw.tile_rows(fold, pal, 1.0, {}, {}, order)
+    check(off.size() == 2, "the withheld-conditions pass dropped rows: %d of 2" % off.size())
+    for row: Dictionary in off:
+        check(int(row.get("gravity", -1)) == 0,
+                ("a row's gravity is %d with NO conditions supplied. The damage layer is "
+                + "switched off by passing an empty dictionary, so a non-zero gravity here "
+                + "would mean the layer cannot be switched off at all.")
+                        % int(row.get("gravity", -1)))
+    check(DressingDraw.condition_width(0, 40.0) == 0.0,
+            "gravity 0 draws a %f px outline, so switching the layer off would still draw "
+                    % DressingDraw.condition_width(0, 40.0)
+            + "a mark on every tile in the city")
+    # ⚠ AND THE CONTROL: with conditions supplied the same rows must gain a
+    # gravity, or the two checks above pass on a function that always returns 0.
+    var on := DressingDraw.tile_rows(fold, pal, 1.0, {},
+            {"1,0,0": {"damage": "damaged", "damage_year": 2040, "decay": 0,
+                    "occupied": false}}, order)
+    var any_gravity := false
+    for row: Dictionary in on:
+        if int(row.get("gravity", 0)) > 0:
+            any_gravity = true
+    check(any_gravity,
+            "no row gained a gravity when a condition WAS supplied, so the two checks above "
+            + "are passing on a path that reports 0 unconditionally and the toggle proves "
+            + "nothing")
+
+    # ---- the real half, on `ga-1503010406` ----
+    var problems: Array = []
+    var rows := WarRows.rows_from(WAR_DIR + "tiles.ga-1503010406.jsonl",
+            WarRows.TILE_FIELDS, problems)
+    var own := DressingFold.read_rows(DressingFold.rows_dir("ga-1503010406") + "tiles.jsonl")
+    if rows.is_empty() or own.is_empty():
+        print("the war's installations: SKIPPED -- ga-1503010406's war rows or its own "
+                + "tiles are not fetched")
+        return
+    var real := WarFold.installations_at(own, rows, ExplorerView.HI)
+    var rplaced: Dictionary = real["placed"]
+    var rabsent: Array = real["absent"]
+    var rrows: Dictionary = real["rows"]
+    check(rrows.size() == 5,
+            ("ga-1503010406 carries %d distinct war installations, and the measurement this "
+            + "test pins is FIVE. The plan said 54, which was a count of tiles.")
+                    % rrows.size())
+    var total_rows := 0
+    for f in rrows:
+        total_rows += int(rrows[f])
+    check(total_rows == 60,
+            "the five installations account for %d rows, not the measured 60" % total_rows)
+    var sizes: Array = []
+    var total_placed := 0
+    for f in rplaced:
+        sizes.append((rplaced[f] as Array).size())
+        total_placed += (rplaced[f] as Array).size()
+    sizes.sort()
+    check(sizes == [6, 12, 12, 24],
+            ("the placed footprints are %s tiles, not the measured [6, 12, 12, 24]. These "
+            + "are what the layer draws, so a change here changes what the owner sees.")
+                    % str(sizes))
+    check(total_placed == 54,
+            ("%d tiles are placed, not the measured 54 -- which is the number the plan "
+            + "mistook for a count of features.") % total_placed)
+    # ⚠ ONE ABSENT INSTALLATION, PINNED BY DIGEST AND NOT BY NAME. See the
+    # constant's comment: its kind is a forbidden string in this tree.
+    check(rabsent.size() == 1,
+            ("%d installations have no tile in ga-1503010406 and the measurement is ONE. "
+            + "This is the count the on-screen notice is built from.") % rabsent.size())
+    if rabsent.size() == 1:
+        check(str(rabsent[0]).sha256_text() == ABSENT_INSTALLATION_SHA256,
+                "the absent installation is not the one this test pins (digest mismatch). "
+                + "Its plaintext is deliberately not printed here -- its kind is a forbidden "
+                + "name in this tree -- so compare the digest against the artefact's own "
+                + "`feature` string rather than guessing from the view")
+        check(int(rrows.get(rabsent[0], 0)) == 6,
+                ("the absent installation has %d rows and the measurement is 6 -- ALL of "
+                + "them outside the dressing. A partial absence would be a different "
+                + "defect and would need a different notice.")
+                        % int(rrows.get(rabsent[0], 0)))
+    # ⚠ AND NOTHING IS PLACED BEFORE 2040, which is the whole reason the fold is
+    # recomputed per year rather than once at bind.
+    var before := WarFold.installations_at(own, rows, 2039)
+    check((before["placed"] as Dictionary).is_empty(),
+            ("ga-1503010406 places %d installations at 2039, and every `feature_placed` row "
+            + "it carries is dated 2040. If this is ever non-empty the layer is showing the "
+            + "war standing before it started.") % (before["placed"] as Dictionary).size())
+    var at_war := WarFold.installations_at(own, rows, 2040)
+    check((at_war["placed"] as Dictionary).size() == rplaced.size(),
+            "the installations placed at 2040 differ in number from those at the span's end, "
+            + "and no `feature_placed` row on this city is dated after 2040")
+
+
 func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view() -> void:
-    # The compact city's extent and tile size, from the fetched
-    # `centres.json` (48,155 centres, tile_m 100.0). Recorded here as literals
+    # ⚠ `ga-1503010406`'s extent and tile size -- THE GROUND-ARC CITY, which is
+    # the one the owner works with ("we are working with the ground arc city, not
+    # the compact city", 2026-12-09) and the only one of the two that carries war
+    # rows at all. 48,051 centres, tile_m 100.0. Recorded here as literals
     # so this test does not depend on the fetch having happened -- the
     # arithmetic under test is pure, and an un-fetched tree should still check
     # it. `test_the_centres_bind_and_their_indices_match_the_oracle` holds the FILE to
@@ -1964,7 +2193,8 @@ func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view(
     # window, 2.95 px.
     check(is_equal_approx(tile_m * fit, 5.992805755395683),
             ("a tile draws %f px at the fit in the owner's own window, and the recorded "
-            + "measurement is 5.992805755395683. The ceiling, the backlog row and this "
+            + "measurement is 5.992805755395683 on `ga-1503010406`. The ceiling, the "
+            + "backlog row and this "
             + "test all quote figures derived from this one, so it is pinned.")
             % (tile_m * fit))
     var small := ExplorerView.fit_scale_for(bbox, tile_m, 1600.0, 900.0,
@@ -1972,13 +2202,60 @@ func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view(
     check(is_equal_approx(tile_m * small, 2.9496402877697845),
             "a tile draws %f px at the fit in a 1600 x 900 window, not the recorded "
                     % (tile_m * small) + "2.9496402877697845")
-    check(tile_m * fit < DressingDraw.CONDITION_MAX_PX,
-            ("a tile at the fit is %f px, which is not below %f -- and §25 backlog 848's "
-            + "whole finding was that severity is INEXPRESSIBLE at the fit, because the "
-            + "condition weights for gravities 2, 3 and 4 all round to the same width "
-            + "there. If the fit has grown past that, the zoom is no longer answering the "
-            + "complaint it was built for and the backlog row needs re-measuring.")
-            % [tile_m * fit, DressingDraw.CONDITION_MAX_PX])
+    # ---- 6b. THE THRESHOLDS, DERIVED BY CALLING `condition_width` ----
+    #
+    # ⚠⚠ THIS REPLACES A WEAKER CHECK, AND THE WEAKER ONE SHIPPED. Landing D
+    # asserted the fit was below `CONDITION_MAX_PX` (8.0) as its stand-in for
+    # "severity is unreadable at the fit". That was TRUE and it was not the
+    # threshold: at 8 px a tile there are three distinct weights, not one. 8.0
+    # was a constant that happened to sit below the right answer, which is an
+    # agreement that holds until it doesn't.
+    #
+    # ⚠ AND BOTH THRESHOLDS ARE SEARCHED FOR BY CALLING THE REAL FUNCTION, never
+    # retyped. If `CONDITION_MIN_PX`, `CONDITION_MAX_PX`, `CONDITION_STEPS` or
+    # `CONDITION_CAP_FRACTION` ever move, these follow them -- or this test fails
+    # by name. A retyped 11.67 would be the replica defect one more time.
+    var floor_px := _tile_px_where_every_gravity_differs()
+    var whole_px := _tile_px_where_the_ladder_is_whole()
+    check(floor_px > 0.0 and whole_px > 0.0,
+            ("the severity thresholds could not be derived from `condition_width` (floor %f, "
+            + "whole %f). Every figure the owner is given about zooming until the damage "
+            + "reads comes from these two, so an underivable pair is not a smaller problem "
+            + "than a wrong one.") % [floor_px, whole_px])
+    check(whole_px >= floor_px,
+            ("the ladder is whole at %f px but its weights only separate at %f px, which is "
+            + "backwards: reaching the full RANGE cannot need less room than merely being "
+            + "distinct.") % [whole_px, floor_px])
+    # ⚠ THE FLOOR IS NOT A READABLE FIGURE AND MUST NEVER BE QUOTED AS ONE. At
+    # `floor_px` the two gravest weights differ by about 0.00017 px -- gravity 3
+    # draws 5.83333 and the cap puts gravity 4 at 5.83350. That is a
+    # floating-point boundary, not something an eye resolves. The figure the
+    # owner is given is `whole_px`, where the cap stops clamping and the gravest
+    # weight reaches its true `CONDITION_MAX_PX`.
+    var g3 := DressingDraw.condition_width(DressingDraw.CONDITION_STEPS - 1, floor_px)
+    var g4 := DressingDraw.condition_width(DressingDraw.CONDITION_STEPS, floor_px)
+    check(absf(g4 - g3) < 0.01,
+            ("at the derived floor of %f px the two gravest weights differ by %s px, which "
+            + "is more than a boundary -- so the comment calling it unreadable is wrong and "
+            + "the floor may be the figure to quote after all. Re-measure before changing "
+            + "what the owner is told.") % [floor_px, str(g4 - g3)])
+    check(ExplorerView.MAX_TILE_PX >= whole_px,
+            ("the zoom ceiling puts %f px on a tile and the severity ladder is only whole at "
+            + "%f px, so the owner can reach the ceiling and STILL not be able to tell "
+            + "gravity 3 from gravity 4. The ceiling exists to make severity readable; if it "
+            + "stops clearing this it is the wrong ceiling.")
+            % [ExplorerView.MAX_TILE_PX, whole_px])
+    check(tile_m * fit < floor_px,
+            ("a tile at the fit is %f px and the weights do not even separate until %f px, "
+            + "so §25 backlog 848's finding still holds and the zoom is still answering it. "
+            + "If the fit ever rises past this, severity is readable without zooming and the "
+            + "backlog row needs re-measuring rather than re-citing.")
+            % [tile_m * fit, floor_px])
+    check(whole_px / (tile_m * fit) <= hi,
+            ("reaching the whole ladder from the fit needs %fx and the ceiling is only %fx, "
+            + "so the readable size is NOT REACHABLE in this window. That is the one "
+            + "arrangement in which the zoom cannot do its job, and it would be invisible "
+            + "without this line.") % [whole_px / (tile_m * fit), hi])
     check(ExplorerView.max_zoom_for(tile_m, small) > ExplorerView.max_zoom_for(tile_m, fit),
             "a smaller window must offer MORE zoom, not less: the ceiling is a tile size, "
             + "so the tighter the fit the further in the view has to travel to reach it. A "
@@ -1992,10 +2269,40 @@ func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view(
     # shape this repository keeps meeting. Skipped rather than failed when the
     # artefact is not fetched, because an unfetched tree is not a defect and the
     # arithmetic in parts 1 to 5 is pure and was just checked without it.
-    var real := DressingCentres.load_from(LAT_SHA, DRESS_SHA, REF_DIR)
-    if real == null or not real.is_bound():
+    # ⚠⚠ AND IT READS `ga-1503010406`, NOT THE DEFAULT DRESSING. Landing D bound
+    # these literals to `REF_DIR` -- `da6-compact`'s centres -- and the check
+    # PASSED, because the two cities have an identical extent: same bbox to the
+    # last digit, same `tile_m`, 48,155 centres against 48,051. A test bound to
+    # either one is green today. **That is a currency check that cannot see a
+    # versioned sibling**, and it would have stayed green forever while the city
+    # the owner actually looks at drifted away from the one being checked.
+    #
+    # ⚠ SO THE DRESSING IS ASSERTED BY NAME AND NOT BY EXTENT. While the extents
+    # are equal, re-pointing alone proves nothing: a swap back would pass on the
+    # coincidence. These two lines are what make a swap fail by name.
+    check(GROUND_CITY.contains("ga-1503010406") and GROUND_RENDERS.contains("ga-1503010406"),
+            ("this test reads %s and %s, and it is written about `ga-1503010406` -- the "
+            + "ground-arc city, which is the one the owner works with and the only one of "
+            + "the two that carries war rows at all. The extents coincide, so a wrong "
+            + "dressing here does not fail on the numbers; it has to fail on the name.")
+                    % [GROUND_CITY, GROUND_RENDERS])
+    var fetched := DressingLoad.load_from(GROUND_CITY + "PIN", GROUND_CITY)
+    if not fetched.is_present():
         print("explorer transform: the extent literals are NOT CHECKED against the file "
-                + "-- the compact centres are not fetched")
+                + "-- ga-1503010406 is not fetched")
+        return
+    # ⚠ FETCHED BUT UNBINDABLE IS A FAILURE, NOT A SKIP, AND THAT ASYMMETRY IS
+    # THE POINT. An unfetched tree is a valid state and skips loudly. But if the
+    # rows ARE here and the centres will not bind to them, the files disagree --
+    # which is exactly what a swapped directory produces, and a skip would turn
+    # the manager's condition into a check that reports nothing when it fires.
+    var real := _ground_centres()
+    check(real != null and real.is_bound(),
+            ("ga-1503010406's rows are fetched but its centres will not bind: %s. A swapped "
+            + "or re-emitted centres file lands here, and this must FAIL rather than skip, "
+            + "or the binding below silently stops happening.")
+                    % (str(real.problems) if real != null else "no centres at all"))
+    if real == null or not real.is_bound():
         return
     check(is_equal_approx(real.tile_m, tile_m),
             "the fetched centres declare tile_m %f and this test assumes %f; every pixel "

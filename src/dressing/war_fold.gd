@@ -257,6 +257,87 @@ static func conditions_at(dressing_rows: Array, war_rows: Array, aftermath_rows:
     return {"by_tile": by_tile, "orphans": missing}
 
 
+## ---- THE WAR'S PLACED INSTALLATIONS, as the span plan's Landing E draws them ----
+##
+## The owner's fifth answer, 2026-12-09: *"show them, add them to the aftermath
+## layer so they can be toggled"*.
+##
+## ⚠⚠ WHY THESE ROWS NEED A FUNCTION OF THEIR OWN AT ALL. A `feature_placed` row
+## is NOT in `row_to_state` and is not `decayed` or `occupied`, so
+## `condition_for` falls through all three branches and returns the tile's
+## condition unchanged. They are therefore invisible to `conditions_at` -- the
+## rows are loaded, carried, and drawn by nothing. That fall-through is why the
+## owner's answer needed asking rather than assuming: the data was already here.
+##
+## ⚠ AND IT GROUPS BY `feature`, NOT BY TILE, BECAUSE THE COUNTS ARE NOT THE
+## SAME FACT. Measured on `ga-1503010406`: **60 rows carrying FIVE distinct
+## `feature` ids** (12, 12, 24, 6 and 6 tiles). A count of rows is a count of
+## tiles, and this lane has already published "54 features" when it meant 54
+## tiles. An installation is the thing the owner sees and the thing a notice has
+## to be able to name, so the grouping is the return value's shape.
+##
+## ⚠⚠ AND WHAT IS **NOT** DERIVED HERE, DELIBERATELY. The row's `cause` carries
+## an installation identifier whose text encodes a type, and the `feature` id
+## encodes one too. **Neither is split.** Both are carried verbatim as opaque
+## identifiers. Taking a type out of a string is this client deciding what the
+## simulation's names mean, which is the thing this client does not do -- and
+## separately, those type names are forbidden in this tree, so a split would
+## have produced a forbidden string at runtime and put it on screen.
+##
+## RETURNS, with every tile key sorted so a redraw cannot reorder a notice:
+##   `placed`  feature id -> the tile keys THIS DRESSING PLACES, sorted
+##   `absent`  feature ids with rows at this year and NO placed tile, sorted
+##   `rows`    feature id -> how many rows it has, placed or not
+##
+## ⚠ `absent` IS THE WHOLE REASON THE DRESSING'S ROWS ARE AN ARGUMENT. On
+## `ga-1503010406` one of the five installations has all six of its tiles
+## outside the dressing, and its SIBLING of the same kind is wholly inside -- so
+## a view that silently skipped it would show the owner one of a pair and give
+## them no way to learn there were two. *A city with pieces silently missing is
+## the one defect a person cannot catch by looking.* The caller is expected to
+## NAME these on screen, which is why they are returned as ids and not a count.
+static func installations_at(dressing_rows: Array, war_rows: Array,
+        year: int) -> Dictionary:
+    var known := {}
+    for entry in dressing_rows:
+        var d: Dictionary = entry
+        if d.has("tile"):
+            known[DressingFold.tile_key(d["tile"])] = true
+    var placed := {}
+    var rows := {}
+    for entry in war_rows:
+        var r: Dictionary = entry
+        if str(r.get("event", "")) != "feature_placed":
+            continue
+        if not r.has("tile") or not r.has("feature"):
+            continue
+        # ⚠ A ROW WITH NO YEAR IS SKIPPED, NOT TREATED AS YEAR ZERO. `int(null)`
+        # is 0, which is before every year this view can show, so a null would
+        # place an installation in every year at once.
+        if r.get("calendar_year") == null:
+            continue
+        if int(r["calendar_year"]) > year:
+            continue
+        var fid := str(r["feature"])
+        rows[fid] = int(rows.get(fid, 0)) + 1
+        if not placed.has(fid):
+            placed[fid] = {}
+        var k := DressingFold.tile_key(r["tile"])
+        if known.has(k):
+            (placed[fid] as Dictionary)[k] = true
+    var out := {}
+    var absent: Array = []
+    for fid in placed:
+        var keys: Array = (placed[fid] as Dictionary).keys()
+        keys.sort()
+        if keys.is_empty():
+            absent.append(fid)
+        else:
+            out[fid] = keys
+    absent.sort()
+    return {"placed": out, "absent": absent, "rows": rows}
+
+
 ## How grave a tile's condition is, 0 (untouched) upward — the drawn weight's
 ## input and nothing else.
 ##

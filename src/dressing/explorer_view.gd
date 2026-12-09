@@ -120,6 +120,38 @@ var _dressing := DressingFold.DEFAULT_DRESSING
 ## which carries no war rows at all.
 var _war_tiles: Array = []
 var _after_tiles: Array = []
+## ---- THE DAMAGE LAYER: the span plan's Landing E ----
+##
+## The owner, 2026-12-09: *"I would like a zoom function as well as a layer
+## showing the damage that I can toggle between to see the contrast"* and, of the
+## war's placed installations, *"show them, add them to the aftermath layer so
+## they can be toggled"*.
+##
+## ⚠ ONE FLAG FOR BOTH, BECAUSE THE OWNER ASKED FOR ONE LAYER. The conditions and
+## the installations go on and off together; two toggles would be a structure
+## they did not ask for and a second thing to explain.
+##
+## ⚠ AND IT STARTS **ON**, which is the state every year before this landing
+## drew. Starting off would silently change what the committed view shows, and a
+## toggle's default is not a quiet matter -- it is what the owner sees when they
+## open the city without pressing anything.
+var _damage: bool = true
+
+## feature id -> its tile keys INSIDE this dressing, sorted. From
+## `WarFold.installations_at`; never derived here.
+var _installations: Dictionary = {}
+
+## Tile key -> true, flattened from `_installations` once per year so the draw
+## loop is a lookup rather than a scan of five arrays per tile.
+var _installation_tiles: Dictionary = {}
+
+## ⚠ FEATURE IDS WITH ROWS AT THIS YEAR AND NOT ONE TILE IN THIS DRESSING, AND
+## THEY ARE DRAWN ON SCREEN. On `ga-1503010406` there is one, and its sibling of
+## the same kind is wholly inside -- so saying nothing would show the owner one
+## of a pair with no way to learn there were two. The ids come from the data at
+## runtime and are NEVER written into this tree: those names are forbidden here.
+var _installations_absent: Array = []
+
 var _conditions: Dictionary = {}
 var _severity: Array[String] = [] as Array[String]
 
@@ -250,6 +282,17 @@ const CLICK_M := 60.0
 ## a tile actually measures at the fit, which is why no zoom multiple is written
 ## down anywhere here.
 const MAX_TILE_PX := 40.0
+
+## How much of a tile's side the installation pip takes, Landing E.
+##
+## ⚠ A FRACTION OF THE TILE AND NOT A PIXEL COUNT, so the mark rides the zoom
+## exactly as the tile does and needs no second rule. A third of the side keeps
+## it clear of the condition outline on the perimeter, whose widest weight is
+## 8 px against a tile that is at least 24 px by the time this is readable.
+##
+## ⚠ PROVISIONAL, LIKE THE TREATMENT IT SERVES. The owner rules the look; if
+## they choose a different mark this number goes with it.
+const INSTALLATION_PIP_FRACTION := 0.34
 
 ## Vertical screen space the chrome reserves. TWO NUMBERS BECAUSE THE CODE HAS
 ## ALWAYS USED TWO: the fit keeps 80 px clear (header and slider), while the
@@ -612,6 +655,29 @@ func set_year(y: int) -> void:
                 _contract.row_to_state)
         _conditions = got["by_tile"]
         _outside = got["orphans"]
+    # ⚠ THE INSTALLATIONS MOVE WITH THE YEAR TOO, and for the same reason the
+    # conditions do: every `feature_placed` row on this city is dated 2040, so a
+    # fold computed once at bind would show the war's installations standing in
+    # 1890. Computed here, they appear in the year they were placed and not
+    # before. ⚠ AND THE DRESSING'S OWN ROWS ARE PASSED because membership is what
+    # `absent` is measured against -- see `installations_at`.
+    #
+    # ⚠ THE COST IS NAMED RATHER THAN GUESSED AT: this walks the dressing's own
+    # rows to build a membership set, which is the same work `conditions_at`
+    # above already does, so a year change now pays it TWICE. On
+    # `ga-1503010406` that is 48,051 keys per fold. It is left as it is because
+    # the alternative -- passing a prebuilt set in -- couples this fold to the
+    # caller's order of operations for a saving nobody has measured on a running
+    # view, and a flight is a person's step. If a year change ever feels slow,
+    # THIS is the first thing to measure and the note is here to say so.
+    if not _war_tiles.is_empty():
+        var inst := WarFold.installations_at(_tiles, _war_tiles, _year)
+        _installations = inst["placed"]
+        _installations_absent = inst["absent"]
+        _installation_tiles = {}
+        for fid in _installations:
+            for k in (_installations[fid] as Array):
+                _installation_tiles[str(k)] = true
     # ⚠ THE REFUSAL, BEFORE ANYTHING IS DRAWN. A tile the centres do not place
     # is not skipped: a city drawn with pieces silently missing is exactly what
     # the owner cannot detect by looking, which is the one thing they are here
@@ -970,9 +1036,17 @@ func _draw() -> void:
 
     _unknown_classes.clear()
     _unknown_routes.clear()
+    # ⚠⚠ THE LAYER IS TURNED OFF BY WITHHOLDING THE CONDITIONS, NOT BY SKIPPING
+    # THE DRAWING. `tile_rows` computes each row's `gravity` from this argument,
+    # and `condition_width` returns 0.0 at gravity 0, so an empty dictionary
+    # makes the whole outline pass draw nothing THROUGH THE PATH IT ALREADY HAS.
+    # A second code path guarded by the flag would be a way for the two states to
+    # disagree about anything other than the damage -- which is precisely what
+    # the owner wants to compare, so it must be the ONLY difference.
+    var shown: Dictionary = _conditions if _damage else {}
     for row: Dictionary in DressingDraw.tile_rows(fold, _palette,
             float(_palette.get("density_ref", 1.0)), _unknown_classes,
-            _conditions, _severity):
+            shown, _severity):
         var c := _centres.centre_of(str(row["key"]))
         var p := _to_screen(c[0], c[1])
         var r := Rect2(p - Vector2(side, side) * 0.5, Vector2(side, side))
@@ -1001,6 +1075,38 @@ func _draw() -> void:
             draw_rect(r, DressingDraw.CONDITION_CASING, false,
                     w + DressingDraw.CONDITION_CASING_PX * 2.0)
             draw_rect(r, DressingDraw.CONDITION_LINE, false, w)
+        # ⚠⚠ THE WAR'S PLACED INSTALLATIONS -- **PROVISIONAL TREATMENT, AND THE
+        # OWNER HAS NOT RULED IT.** The manager's instruction was that if a
+        # default is needed to run at all it must be one that SHOWS BOTH, marked
+        # provisional. This is that default and nothing more.
+        #
+        # ⚠ IT AUTHORS NO COLOUR, DELIBERATELY. The look and any authored value
+        # are the owner's under ruling 2252, so this mark differs from the
+        # condition outline by POSITION AND SHAPE -- a pip at the tile's centre
+        # against an outline on its perimeter -- and reuses the very same
+        # casing/line pair, whose worst-case contrast is a measured 4.48:1
+        # against every fill this view can draw with no exemption. A new colour
+        # here would be me choosing the look.
+        #
+        # ⚠ AND SHOWING BOTH IS NOT A COSMETIC PREFERENCE: on `ga-1503010406` one
+        # installation's tiles are damaged TO THE LAST TILE, and it is the only
+        # overlap between the 60 placed rows and the war's 279 condition rows. A
+        # treatment where damage wins erases that installation; one where the
+        # footprint wins hides that it was hit. Both are real losses, which is
+        # why the choice is the owner's at the look and not mine here.
+        #
+        # ⚠ WHAT THE OWNER MUST BE TOLD, AND IT IS WHY THE ZOOM LANDED FIRST: at
+        # the fit a tile is 5.99 px on their own window, so this pip is about
+        # 2 px and sits under the condition outline. The installations are
+        # legible ZOOMED IN, which is what `(tile N px)` in the header is for.
+        if _damage and _installation_tiles.has(str(row["key"])):
+            var pip := side * INSTALLATION_PIP_FRACTION
+            if pip >= 1.0:
+                var q := Rect2(p - Vector2(pip, pip) * 0.5, Vector2(pip, pip))
+                draw_rect(q, DressingDraw.CONDITION_CASING, false,
+                        DressingDraw.CONDITION_CASING_PX * 2.0)
+                draw_rect(q, DressingDraw.CONDITION_LINE, false,
+                        DressingDraw.CONDITION_CASING_PX)
 
     var edge := DressingDraw.edge_color(_palette)
     # THE SAME TWO SORT RULES EITHER WAY. A session's rows are already standing
@@ -1204,10 +1310,32 @@ func _draw_pin(pin: Dictionary, edge: Color, side: float) -> void:
 func _chrome(vp: Vector2) -> void:
     var edge := DressingDraw.edge_color(_palette)
     var in_session := _session != null and _session.is_present()
-    var head := "DA-6 compact   %d   %s" % [_year, _zoom_label()]
+    # ⚠ THE DRESSING IS NAMED FROM `_dressing` AND IS NO LONGER A LITERAL. It
+    # read "DA-6 compact" at every selection, which is a label that can be WRONG
+    # -- `--dressing` repoints the view and the default is only one of the three
+    # this tree can open. A view that names the wrong city while drawing the
+    # right one is the kind of error a person cannot catch by looking, and this
+    # lane has just paid for exactly that mistake in its own notes.
+    #
+    # ⚠ AND THE LAYER'S STATE IS ON SCREEN BECAUSE A TOGGLE WITHOUT A READOUT IS
+    # UNREADABLE AT ITS QUIET END. "Damage off" and "a year with no damage in it"
+    # draw the same picture -- at 1890 they ARE the same picture -- so without
+    # this line the owner cannot tell a working toggle from a broken one.
+    # ⚠⚠ A DRESSING WITH NO WAR ROWS SAYS SO, AND THAT IS NOT COSMETIC. On such a
+    # dressing -- which includes `DressingFold.DEFAULT_DRESSING`, the one that
+    # opens when `--dressing` is not passed -- pressing the toggle changes
+    # NOTHING on screen, because there is no damage to withhold. "A working
+    # toggle on a city with no war" and "a broken toggle" are then the same
+    # picture, and the owner has no way to tell them apart. So the view names the
+    # reason instead of offering a state that cannot move.
+    var layer := "damage ON" if _damage else "damage off"
+    if not DressingFold.DRESSINGS_WITH_A_WAR.has(_dressing):
+        layer = "no war rows for this dressing"
+    var head := "%s   %d   %s   %s" % [_dressing, _year, _zoom_label(), layer]
     if in_session:
-        head = "session %s   %d   (built to %d)   %s" % [_session.session_name,
-                _year, _session.year, _zoom_label()]
+        head = "session %s   %s   %d   (built to %d)   %s   %s" % [
+                _session.session_name, _dressing, _year, _session.year,
+                _zoom_label(), layer]
     _text(Vector2(20, 24), head, edge)
     var y := vp.y - 30.0
     draw_line(Vector2(20, y), Vector2(vp.x - 20, y), edge, 1.0)
@@ -1255,6 +1383,28 @@ func _chrome(vp: Vector2) -> void:
     # It answers "are there unnamed types at all"; the string drawn on the
     # feature answers "which one is it", which is what 2177 (a) asks for. Do not
     # delete the per-feature label as redundant with this line -- it is not.
+    # ⚠⚠ AN INSTALLATION THIS DRESSING DOES NOT PLACE IS **NAMED**, NOT SKIPPED.
+    # Measured on `ga-1503010406`: of five placed installations one has every one
+    # of its tiles outside the dressing, and another of the same kind is wholly
+    # inside -- so a silent skip shows the owner one of a pair and gives them no
+    # way to learn there were two. This is the same standard as the lines above
+    # it: *a city with pieces silently missing is the one defect a person cannot
+    # catch by looking.*
+    #
+    # ⚠ THE IDS COME FROM THE DATA AND ARE NOT WRITTEN ANYWHERE IN THIS TREE.
+    # Those names are forbidden here, so the notice can only ever be built at
+    # runtime from the rows -- which is also the only form that stays correct
+    # when the artefact is re-staged.
+    #
+    # ⚠ AND IT IS SHOWN ONLY WHILE THE LAYER IS ON, because that is when the
+    # other four are drawn. A notice about a missing member of a layer nobody is
+    # looking at would be noise, and the owner's toggle is how they choose to
+    # look.
+    if _damage and not _installations_absent.is_empty():
+        _text(Vector2(20, line_y), "war installations with no tile in %s: %s"
+                % [_dressing, ", ".join(PackedStringArray(_installations_absent))],
+                Color(0.8, 0.1, 0.6))
+        line_y += 18.0
     if not _types_unnamed.is_empty():
         _text(Vector2(20, line_y), "feature types the catalogue contract does not name: %s"
                 % ", ".join(PackedStringArray(_types_unnamed.keys())),
@@ -1476,6 +1626,18 @@ func _unhandled_input(e: InputEvent) -> void:
             _zoom_by(1.0 / BasinView.ZOOM_STEP_KEY, _camera_on_screen())
         elif k == KEY_0 or k == KEY_KP_0:
             _zoom_reset()
+        elif k == KEY_D:
+            # ⚠ THE GESTURE THE OWNER ASKED FOR: *"a layer showing the damage
+            # that I can toggle between to see the contrast"*. One key, both
+            # ways, and the year does NOT move -- the contrast they want is
+            # between two drawings of the SAME year, so a toggle that also
+            # changed the year would answer a different question.
+            #
+            # ⚠ AND IT DOES NOT TOUCH THE ZOOM EITHER. Landing D made the zoom
+            # survive a year change for this exact gesture; a toggle that reset
+            # it would undo that at the moment it matters most.
+            _damage = not _damage
+            queue_redraw()
         elif k == KEY_A:
             _issue("advance", {"years": 1})
         elif k == KEY_R:
