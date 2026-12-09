@@ -1754,8 +1754,13 @@ func test_the_bands_and_the_memo_s_resident_years_are_related_as_declared() -> v
                     + "rows carry that year and no other, so it is the one year the war is "
                     + "visible at full strength with no decay over it yet")
     check(bands.has(2073),
-            "2073 is not a band, and it is the aftermath's last year, which is the settled "
-                    + "state the owner asked to be able to reach")
+            "2073 is not a band, and it is the CITY's last condition year -- the point at "
+                    + "which `ga-1503010406` has finished decaying, which is a different fact "
+                    + "from the end of the record and worth its own key")
+    check(bands.has(2079),
+            "2079 is not a band, and it is the LAST condition year of any fetched dressing "
+                    + "(`ga-1504000507` runs to it). It is also the span's end, so without it "
+                    + "the owner can reach the end of the record by dragging but not by key")
     var resident: Array = DressingFoldMemo.DECLARED
     for y in resident:
         check(bands.has(int(y)),

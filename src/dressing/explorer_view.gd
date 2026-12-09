@@ -32,26 +32,44 @@ extends Node2D
 
 const LO := 1877
 
-## THE SPAN'S UPPER END, 2073 SINCE THE SPAN PLAN -- owner ruling 2289's
+## THE SPAN'S UPPER END, 2079 SINCE THE SPAN PLAN -- owner ruling 2289's
 ## selection, confirmed with the owner as a plan on 2026-12-09 and built as
 ## Landing A of `godot_interface_patches/2026-12-09-span-plan-post-2039.md`.
 ##
-## ⚠⚠ IT IS 2073 BECAUSE THAT IS THE LAST YEAR THE DATA SPEAKS ABOUT, and the
-## owner chose it in those terms: *"the end of the aftermath phase isn't
-## critical, 2073 works"*. MEASURED on `ga-1503010406` before the choice was
-## put: 18,026 aftermath rows over 9 distinct calendar years, 2040..2073. So
-## the span now covers the whole aftermath rather than part of it, and
-## `test_a_dressings_damage_is_reachable_or_its_absence_is_reported` asserts that
-## against the fetched rows instead of trusting this sentence.
+## ⚠⚠ IT IS 2079 BECAUSE THAT IS THE LAST YEAR ANY FETCHED DRESSING'S
+## CONDITIONS ARE DATED, AND THE FIRST ANSWER WAS 2073 BECAUSE A FIGURE WAS
+## QUOTED WITHOUT ITS POPULATION. Measured across BOTH dressings that carry a
+## war, which is the measurement that should have been taken first:
+##
+##     ga-1503010406   18,365 rows   2040 .. 2073
+##     ga-1504000507      451 rows   1914 .. 2079
+##
+## The owner was given 2073 as "the last aftermath row" and chose it in those
+## terms -- *"the end of the aftermath phase isn't critical, 2073 works"* -- but
+## 2073 is the CITY's end alone. At 2073 the town's last six years of damage,
+## 2074..2079, would have been unreachable: the very "the damage exists and the
+## span cannot reach it" state this landing exists to end, moved to a different
+## dressing and left there knowingly. Re-measured and put back to the owner, who
+## chose 2079.
+##
+## ⚠ THE SUPERSEDED REASON IS KEPT RATHER THAN DELETED, because it is the
+## useful half: a count or a bound quoted without naming the set it was taken
+## over is the same error as dividing damaged tiles by the damaged-tile count
+## instead of the dressing's, which this lane made the same afternoon. The guard
+## is not a rule to remember; it is that
+## `test_a_dressings_damage_is_reachable_or_its_absence_is_reported` now asserts
+## `latest <= HI` for EVERY dressing with a war, so the next dressing whose tail
+## falls outside the span goes red instead of going quiet. That check is what
+## caught this one, before the gate rather than after it.
 ##
 ## ⚠ WHAT THIS MOVED, AND WHAT IT DID NOT. It moved the LAST DRAWABLE YEAR from
-## 2039 to 2073. It did NOT move the fabric: the city carries no tile row later
+## 2039 to 2079. It did NOT move the fabric: the city carries no tile row later
 ## than 2039 and no feature row later than 2030, so `DressingFold.fold` -- which
 ## discards rows dated after the year asked for -- returns THE SAME BUILT SET at
-## 2040 and at 2073 as it does at 2039. That identity is the data's and not a
+## 2040 and at 2079 as it does at 2039. That identity is the data's and not a
 ## clamp, which is why owner ruling 2289's "last built city" needed no code.
 ## What varies across the new years is the CONDITIONS alone.
-const HI := 2073
+const HI := 2079
 
 ## THE KEYBOARD BANDS: number key N jumps to `DECLARED[N - 1]`.
 ##
@@ -73,8 +91,12 @@ const HI := 2073
 ## 2040 is the war's end -- the owner's words, *"2040 is the end of the war
 ## phase since the war actions are less than a year long"* -- and the rows agree:
 ## all 339 of the city's war tile rows carry calendar year 2040 and no other.
-## 2073 is the aftermath's end, as above.
-const DECLARED := [1890, 1940, 1990, 2039, 2040, 2073]
+## 2073 is the CITY's settled end and 2079 the LAST of either dressing's, and
+## both are bands because they are different facts: a jump to 2073 is a jump to
+## the city finished decaying, and a jump to 2079 is a jump to the end of the
+## record. Keeping only the later one would have made the city's own end
+## unreachable by key.
+const DECLARED := [1890, 1940, 1990, 2039, 2040, 2073, 2079]
 
 var _load: DressingLoad
 var _centres: DressingCentres
