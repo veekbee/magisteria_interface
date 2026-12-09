@@ -1426,6 +1426,16 @@ func _chrome(vp: Vector2) -> void:
     # are words to draw -- the same one-fact condition as the filter line above.
     # An undamaged city and an undamageABLE one are indistinguishable by looking,
     # and the owner lost a look to exactly that.
+    # ⚠ OWNER RULING 2289's REQUIREMENT, IN WORDS. Past the last year the fabric
+    # changes, the picture stops moving and nothing on screen says why -- a
+    # frozen fabric and a broken slider look identical. The year is derived from
+    # this dressing's own rows, so the town (whose fabric stops at 2000) gets its
+    # own number rather than the city's.
+    var fab_notice := ExplorerView.fabric_notice_for(_dressing, _year,
+            ExplorerView.last_fabric_year(_tiles, _features, _routes))
+    if fab_notice != "":
+        _text(Vector2(20, line_y), fab_notice, Color(0.6, 0.8, 1))
+        line_y += 18.0
     var cond_notice := ExplorerView.conditions_notice_for(
             _dressing, _war_tiles, _after_tiles, _conditions, _year, _span_hi())
     if cond_notice != "":
@@ -1886,6 +1896,70 @@ static func conditions_notice_for(dressing: String, war_rows: Array, after_rows:
                 + "the span cannot reach it.") % [dressing, n_rows, earliest, span_hi])
     return (("`%s` has %d war and aftermath rows and none of them has taken effect by %d; the "
             + "earliest is dated %d.") % [dressing, n_rows, year, earliest])
+
+
+## ---- THE FABRIC NOTICE: owner ruling 2289, the span plan's Landing B ----
+##
+## The ruling requires the view to *say in words that the fabric is 2039's*. A
+## year past the last year this dressing's fabric changes draws that last year's
+## city, and the view states it instead of leaving the owner to infer it from a
+## picture that stops moving.
+##
+## ⚠⚠ AND THE YEAR IS **DERIVED**, NOT WRITTEN AS 2039. The ruling names 2039
+## because the owner was speaking about the ground-arc city. MEASURED across the
+## three dressings this tree can open:
+##
+##   `ga-1503010406`   tiles to 2039, features to 2030, routes to 1912  -> **2039**
+##   `da6-compact`     tiles to 2039, features to 2030, routes to 1912  -> **2039**
+##   `ga-1504000507`   tiles to **2000**, features to 1935, routes to 1912 -> **2000**
+##
+## **THE TOWN'S FABRIC FREEZES AT 2000, THIRTY-NINE YEARS EARLIER**, and its
+## conditions run to 2079 -- so it has seventy-nine years of frozen fabric where
+## the city has forty. A notice carrying the literal 2039 would be correct on two
+## dressings and would LIE on the third, in a view the owner can select it in.
+## That is a figure quoted without its population, which is the error this lane
+## has now made three times in this plan alone; so the number comes from the rows.
+##
+## ⚠ ALL THREE ROW KINDS, because "the fabric" is not only the tiles. A feature
+## or a route dated after the last tile row would mean the city still changes,
+## and a notice reading only `tiles.jsonl` would say it had stopped. Today the
+## tiles are last on every dressing, so this is a guard against a future
+## re-emission rather than a live correction -- which is exactly when a guard has
+## to already exist.
+static func last_fabric_year(tile_rows: Array, feature_rows: Array,
+        route_rows: Array) -> int:
+    var best := -1
+    for source in [tile_rows, feature_rows, route_rows]:
+        for entry in (source as Array):
+            var r: Dictionary = entry
+            # ⚠ `calendar_year` AND NOTHING ELSE. `_earliest_condition_year`'s
+            # comment below records what guessing this key cost once already: a
+            # histogram under `year`/`y`/`t` matched nothing, the empty result
+            # read as "no data", and the outlines reported unreachable by
+            # construction. A guessed key's miss is not an absence.
+            if r.has("calendar_year") and r["calendar_year"] != null:
+                best = maxi(best, int(r["calendar_year"]))
+    return best
+
+
+## The words for the year on screen; `""` when there is nothing to say.
+##
+## ⚠ THE REFUSAL IS LOUD AND IS NOT SILENCE. `last_fabric` of -1 means no row
+## carried a year at all, and the honest answer there is NOT "the fabric is
+## current" -- it is that the view cannot tell. Returning `""` would make an
+## underivable year look exactly like a year inside the fabric's own span, which
+## is the absence-read-as-a-pass shape this tree keeps meeting.
+static func fabric_notice_for(dressing: String, year: int, last_fabric: int) -> String:
+    if last_fabric < 0:
+        return (("`%s` carries no tile, feature or route row with a `calendar_year`, so the "
+                + "last year its fabric changes cannot be derived. The city drawn here may "
+                + "be any year's.") % dressing)
+    if year <= last_fabric:
+        return ""
+    return (("the buildings are %d's. `%s` carries no tile, feature or route row dated after "
+            + "%d, so every year from %d to %d draws the same fabric -- what changes past "
+            + "%d is the damage, not the city.")
+            % [last_fabric, dressing, last_fabric, last_fabric, year, last_fabric])
 
 
 ## The earliest `calendar_year` across both row sets, or a year above any span

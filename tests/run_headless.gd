@@ -127,6 +127,7 @@ func _initialize() -> void:
     _run(test_the_bands_and_the_memo_s_resident_years_are_related_as_declared, "test_the_bands_and_the_memo_s_resident_years_are_related_as_declared")
     _run(test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view, "test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view")
     _run(test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named, "test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named")
+    _run(test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows, "test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows")
     _run(test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids, "test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids")
     _run(test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement, "test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement")
     _run(test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own, "test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own")
@@ -1846,6 +1847,120 @@ func _tile_px_where_the_ladder_is_whole() -> float:
 ## it cannot agree with itself the way a value read out of its own oracle does.
 const ABSENT_INSTALLATION_SHA256 := \
         "6ad5697a601381e56f65df85a6e3d5b6e3034111c5d340c5a088200d13f35c80"
+
+
+## ---- LANDING B: owner ruling 2289's fabric notice ----
+##
+## ⚠⚠ THE MEASURED FREEZE YEARS, AND THE REASON THIS TEST EXISTS AT ALL. The
+## ruling says *the fabric is 2039's*, which is true of the city the owner was
+## speaking about and FALSE of the town:
+##
+##   `ga-1503010406`   tiles 1877..2039, features ..2030, routes ..1912  -> 2039
+##   `da6-compact`     tiles 1877..2039, features ..2030, routes ..1912  -> 2039
+##   `ga-1504000507`   tiles 1877..**2000**, features ..1935, routes ..1912 -> **2000**
+##
+## The town's fabric stops thirty-nine years earlier than the city's, and its
+## conditions still run to 2079 -- so a notice carrying the literal 2039 would be
+## right twice and would LIE on a dressing the owner can select. The pin below is
+## what holds the code to deriving it.
+const FABRIC_YEARS := {"da6-compact": 2039, "ga-1503010406": 2039,
+        "ga-1504000507": 2000}
+
+
+func test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows() -> void:
+    """Owner ruling 2289: the view must *say in words that the fabric is 2039's*.
+
+    ⚠ A FROZEN FABRIC AND A BROKEN SLIDER DRAW THE SAME PICTURE. Past the last
+    year a dressing's rows are dated, the city stops changing and nothing on
+    screen says why -- which is the same class of defect as the damage notice
+    beside it, where an undamaged city and an undamageABLE one were
+    indistinguishable and the owner lost a look to it.
+    """
+    # ---- the derivation, on rows this test owns ----
+    check(ExplorerView.last_fabric_year([], [], []) == -1,
+            "no rows at all must give -1 and not 0: year 0 is before every year this view "
+            + "can show, so it would read as a fabric frozen before the city existed")
+    check(ExplorerView.last_fabric_year([{"calendar_year": 1900}],
+            [{"calendar_year": 1950}], [{"calendar_year": 1920}]) == 1950,
+            "the last fabric year must be the maximum across ALL THREE row kinds; a feature "
+            + "dated after the last tile row means the city still changes, and a derivation "
+            + "reading only the tiles would say it had stopped")
+    check(ExplorerView.last_fabric_year([{"calendar_year": 2039}],
+            [{"calendar_year": null}], [{"nope": 1}]) == 2039,
+            "a null `calendar_year` and a row without the key are both ignored rather than "
+            + "read as year 0")
+    # ---- the notice ----
+    check(ExplorerView.fabric_notice_for("d", 2039, 2039) == "",
+            "there is nothing to say AT the last fabric year: that year's fabric IS the "
+            + "year's own, so a notice there would be telling the owner the city is frozen "
+            + "while they are looking at the year it froze in")
+    check(ExplorerView.fabric_notice_for("d", 2000, 2039) == "",
+            "there is nothing to say inside the fabric's own span")
+    var past := ExplorerView.fabric_notice_for("ga-1503010406", 2079, 2039)
+    # ⚠ THE CONTROL, AND IT IS NOT DECORATION: every emptiness check above passes
+    # on a function that returns "" for everything, which is what a mistyped
+    # comparison would do.
+    check(past != "",
+            "a year past the last fabric year must produce WORDS. Without this line the two "
+            + "checks above are satisfied by a function that never says anything, and owner "
+            + "ruling 2289's requirement would be unmet with the suite green")
+    check(past.contains("2039") and past.contains("2079")
+                    and past.contains("ga-1503010406"),
+            ("the notice is %s. It must carry the year the fabric stopped, the year on "
+            + "screen and the dressing's id -- the owner can select three dressings with "
+            + "two different freeze years, so a notice naming neither is unreadable.")
+                    % past)
+    # ⚠ AN UNDERIVABLE YEAR IS SAID OUT LOUD, NOT PASSED OVER. "" here would make
+    # it indistinguishable from a year inside the fabric's own span.
+    var cannot := ExplorerView.fabric_notice_for("d", 1900, -1)
+    check(cannot != "",
+            "a dressing whose rows carry no year at all must produce a notice saying the "
+            + "fabric's last year cannot be derived. Returning nothing would make 'I cannot "
+            + "tell' look exactly like 'the city is current', which is the absence-read-as-"
+            + "a-pass shape this tree keeps meeting")
+
+    # ---- the three dressings, against their own files ----
+    var checked := 0
+    for id in DressingFold.DRESSINGS:
+        var dir := DressingFold.rows_dir(str(id))
+        var tiles := DressingFold.read_rows(dir + "tiles.jsonl")
+        if tiles.is_empty():
+            print("the fabric notice: %s SKIPPED -- its rows are not fetched" % str(id))
+            continue
+        var got := ExplorerView.last_fabric_year(tiles,
+                DressingFold.read_rows(dir + "features.jsonl"),
+                DressingFold.read_rows(dir + "routes.jsonl"))
+        check(got == int(FABRIC_YEARS.get(str(id), -2)),
+                ("`%s`'s fabric last changes in %d and this test pins %s. The notice quotes "
+                + "this number to the owner, so a re-emission that moves it must be seen "
+                + "rather than silently narrated.")
+                        % [str(id), got, str(FABRIC_YEARS.get(str(id), "nothing"))])
+        checked += 1
+    check(checked > 0,
+            "not one dressing's fabric year was checked against its files, so every pin in "
+            + "FABRIC_YEARS is unverified and the loop reported nothing")
+    # ⚠⚠ AND THE GUARD'S OWN REASON IS CHECKED. The year is derived rather than
+    # typed BECAUSE the three dressings do not agree. If a re-emission ever makes
+    # them agree, this fails -- which is the correct failure: it does not mean the
+    # derivation is wrong, it means the justification written beside it has
+    # expired and whoever reads this should know before trusting the comment.
+    if checked == DressingFold.DRESSINGS.size():
+        var distinct := {}
+        for id in DressingFold.DRESSINGS:
+            distinct[int(FABRIC_YEARS[str(id)])] = true
+        check(distinct.size() >= 2,
+                ("THIS IS NOT A REGRESSION AND MUST NOT BE READ AS ONE. All three dressings "
+                + "now freeze in the same year (%s), and the comments beside "
+                + "`last_fabric_year` justify deriving the year on the grounds that they DO "
+                + "NOT agree. **The derivation is still correct and still what the owner's "
+                + "ruling needs.** What has expired is the stated REASON beside it.\n\n"
+                + "THE REMEDY IS TO REWRITE THE COMMENT, and to update this check's pins to "
+                + "the newly measured years. **Do NOT delete the derivation and do NOT "
+                + "replace it with a literal year.** A single freeze year today is a fact "
+                + "about today's artefacts, not a property of the data: the next re-emission "
+                + "can part them again, and a literal would then be wrong in a view the "
+                + "owner can select. A reason that has quietly expired is how a guard loses "
+                + "its meaning while still passing.") % str(distinct.keys()))
 
 
 func test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named() -> void:
