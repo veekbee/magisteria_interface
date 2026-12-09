@@ -139,6 +139,13 @@ var _unknown_classes: Dictionary = {}
 ## World origin in EPSG:5070 metres, float64, subtracted before any Vector2.
 var _ox: float = 0.0
 var _oy: float = 0.0
+
+## ⚠ THE EFFECTIVE SCALE, AND IT IS DERIVED -- `_fit_scale * _zoom`, assigned
+## ONLY in `_clamp_view`. It stays because everything already drawn from it (the
+## tile `side`, and the outline widths taken from that) then follows the zoom
+## with no edit. ASSIGNING IT ANYWHERE ELSE SPLITS THE ZOOM IN TWO: the
+## transform reads `_fit_scale` and `_zoom` directly, so a `_scale` set by hand
+## would move the tile squares and leave their positions behind.
 var _scale: float = 1.0
 
 ## pin_id -> Array of [x, y] float64, as moved by the owner. Empty until a drag.
@@ -222,6 +229,66 @@ const TOOLS := {KEY_Z: "zone", KEY_F: "feature", KEY_C: "centre", KEY_T: "route"
         KEY_K: "cap", KEY_W: "renew"}
 ## A press and release closer than this in metres is a click, not a drag.
 const CLICK_M := 60.0
+
+
+## ---- THE ZOOM: §25 backlog 848's first half, and the span plan's Landing D ----
+##
+## The owner's words, 2026-12-09: *"I would like a zoom function as well as a
+## layer showing the damage that I can toggle between to see the contrast"*.
+##
+## ⚠⚠ WHY A CEILING OF 40 SCREEN PIXELS PER TILE, AND WHY IT IS NOT A GUESS.
+## §25 backlog 848 is a measurement: at a 900 px viewport a tile draws 39.10 px
+## in the town and about 3.25 px in the city, and at 3.25 px the condition
+## weights for gravities 2, 3 and 4 ALL draw 1.62 px -- so severity is not
+## expressible there at any colour. The owner looked at the town AT 39.10 px and
+## ruled *"the damage was legible, it looks good to me"* (owner ruling 2304). So
+## 40 px is the tile size at which this owner has already confirmed severity
+## reads. The ceiling is that confirmation, carried over.
+##
+## ⚠ AND IT IS A TILE SIZE, NOT A ZOOM FACTOR, so it does not go stale when the
+## city's extent or the viewport changes. `max_zoom_for` divides it by whatever
+## a tile actually measures at the fit, which is why no zoom multiple is written
+## down anywhere here.
+const MAX_TILE_PX := 40.0
+
+## Vertical screen space the chrome reserves. TWO NUMBERS BECAUSE THE CODE HAS
+## ALWAYS USED TWO: the fit keeps 80 px clear (header and slider), while the
+## centring offsets by 40. They were bare literals in `_fit` and `_to_screen`
+## and are named here because the pixel audit of Landing D had to decide, for
+## each one, whether a zoom scales it. Neither does: reserved furniture does not
+## grow when the map does.
+const CHROME_FIT_PX := 80.0
+const CHROME_CENTRE_PX := 40.0
+
+## The fit, at zoom 1.0 -- screen pixels per world metre with the whole dressing
+## contained. `_scale` below stays the EFFECTIVE scale, `_fit_scale * _zoom`, so
+## every quantity already derived from it (the tile `side`, and the outline
+## widths taken from that) follows the zoom with no edit. That is the whole
+## reason the audit found only six sites to move.
+var _fit_scale: float = 1.0
+
+## 1.0 is the fit and is the FLOOR: this view has no reason to show less than
+## the dressing it was opened on.
+var _zoom: float = 1.0
+
+## The world point at the view's centre, in metres. Distinct from `_ox`/`_oy`,
+## which stay the DATA's centre as `_fit` measured it; panning moves this and
+## leaves that alone, so "re-centre" remains expressible.
+var _cam_x: float = 0.0
+var _cam_y: float = 0.0
+
+## The dressing's extent, `[minx, miny, maxx, maxy]` -- BasinView's bbox order,
+## so its camera clamp can be called without reordering at the call site.
+var _bbox: Array = []
+
+## Whether `_fit` has run. ⚠ IT EXISTS SO A YEAR CHANGE DOES NOT THROW THE ZOOM
+## AWAY. `_fit` runs on every bind, and the owner's stated purpose is to zoom in
+## and then move between years to see the contrast; resetting the zoom each time
+## would make that impossible while looking like a redraw.
+var _fitted: bool = false
+
+## Pan in progress, by middle-drag.
+var _panning: bool = false
 
 var _tool: String = ""
 var _tool_choice: int = 0
@@ -612,28 +679,289 @@ func _fit(fold: Dictionary) -> void:
         maxy = maxf(maxy, c[1])
     if minx == INF:
         return
-    var pad := _centres.tile_m
     _ox = (minx + maxx) * 0.5
     _oy = (miny + maxy) * 0.5
-    var w := (maxx - minx) + pad * 2.0
-    var h := (maxy - miny) + pad * 2.0
     var vp := get_viewport_rect().size
-    _scale = minf(vp.x / maxf(w, 1.0), (vp.y - 80.0) / maxf(h, 1.0))
+    _bbox = [minx, miny, maxx, maxy]
+    # CALLED, NOT COPIED -- see `fit_scale_for`. A `0.0` back means the window is
+    # unmeasurable; the previous fit is kept rather than replaced by a scale
+    # that would collapse the city to a point.
+    var fs := ExplorerView.fit_scale_for(_bbox, _centres.tile_m, vp.x, vp.y,
+            CHROME_FIT_PX)
+    if fs > 0.0:
+        _fit_scale = fs
+    # ⚠ THE ZOOM AND THE CAMERA SURVIVE A RE-FIT. `_fit` runs on every bind, and
+    # the owner's purpose is to zoom in and THEN move between years; throwing the
+    # zoom away each time would defeat the feature while looking like a redraw.
+    # Only the first fit seats the camera.
+    if not _fitted:
+        _cam_x = _ox
+        _cam_y = _oy
+        _zoom = 1.0
+        _fitted = true
+    # ⚠ BUT BOTH ARE RE-CLAMPED, because the extent and the fit both move with
+    # the year: an early year occupies fewer tiles, so the same `_zoom` is a
+    # different number of pixels and a camera that was inside the old extent can
+    # be outside the new one.
+    _clamp_view()
+
+
+## Bring the zoom and the camera inside what the data and the window allow, and
+## republish `_scale`. THE ONE PLACE `_scale` IS ASSIGNED.
+##
+## ⚠ THE CAMERA CLAMP IS `BasinView.clamp_camera_px`, CALLED AND NOT COPIED, and
+## the units work out because that function is unit-agnostic: it divides a
+## viewport length by a "pixels per bbox unit" figure to get half the visible
+## rect in bbox units. There that figure is a Camera2D zoom over drawn units;
+## here it is `_scale` over metres. Same arithmetic, same two regimes -- clamped
+## so the visible rect stays inside the extent when zoomed in, PINNED TO THE
+## EXTENT'S CENTRE when the view already contains it, which is what makes the
+## fit unpannable without a second rule saying so.
+##
+## ⚠ THE HEIGHT PASSED IS THE DRAWABLE HEIGHT, `vp.y - CHROME_FIT_PX`, not the
+## window's. Passing the window's would let the clamp count the header and the
+## slider as space the city may occupy, and the bottom rows would sit under the
+## axis at the extent's edge.
+func _clamp_view() -> void:
+    var vp := get_viewport_rect().size
+    # `_centres` is null until the lattice loads, and `tile_m` is read below.
+    if _centres == null:
+        return
+    if _fit_scale <= 0.0 or vp.x <= 0.0 or vp.y <= CHROME_FIT_PX:
+        # Unmeasurable: leave the view alone rather than publish a scale derived
+        # from a window that is not there. `_draw` refuses on the same test.
+        return
+    var z := ExplorerView.zoom_clamped(_zoom, _centres.tile_m, _fit_scale)
+    if z > 0.0:
+        _zoom = z
+    _scale = _fit_scale * _zoom
+    if _bbox.size() == 4:
+        var c := BasinView.clamp_camera_px(_cam_x, _cam_y, _scale, vp.x,
+                vp.y - CHROME_FIT_PX, _bbox)
+        if not c.is_empty():
+            _cam_x = float(c[0])
+            _cam_y = float(c[1])
+
+
+## Multiply the zoom, holding the world point under `at` in place. `at` outside
+## the viewport is harmless -- the clamp owns the outcome either way.
+func _zoom_by(factor: float, at: Vector2) -> void:
+    if factor <= 0.0 or not _fitted:
+        return
+    var vp := get_viewport_rect().size
+    var w := _to_world(at)
+    _zoom = _zoom * factor
+    var cam := ExplorerView.camera_holding(w[0], w[1], at.x, at.y, _fit_scale,
+            ExplorerView.zoom_clamped(_zoom, _centres.tile_m, _fit_scale),
+            vp.x, vp.y, CHROME_CENTRE_PX)
+    if not cam.is_empty():
+        _cam_x = float(cam[0])
+        _cam_y = float(cam[1])
+    _clamp_view()
+    queue_redraw()
+
+
+## Back to the fit: zoom 1.0, camera on the extent's centre.
+func _zoom_reset() -> void:
+    if not _fitted:
+        return
+    _zoom = 1.0
+    _cam_x = _ox
+    _cam_y = _oy
+    _clamp_view()
+    queue_redraw()
+
+
+## Where the camera centre lands on screen -- the one point a zoom change does
+## not move. Derived from `screen_of`'s own offsets so the two cannot disagree.
+func _camera_on_screen() -> Vector2:
+    var vp := get_viewport_rect().size
+    return Vector2(vp.x * 0.5, (vp.y - CHROME_CENTRE_PX) * 0.5)
+
+
+## How the zoom reads, in the unit its ceiling is written in.
+##
+## ⚠ TILE PIXELS AND NOT A BARE MULTIPLE, because the multiple answers no
+## question the owner has. §25 backlog 848's complaint was that severity is
+## indistinguishable at 3.25 px a tile and legible at 39.10; this line says
+## which of those the screen is showing, so "zoom until the damage reads" is a
+## thing that can be done by looking rather than by guessing.
+func _zoom_label() -> String:
+    if _centres == null:
+        return "zoom x%.2f" % _zoom
+    return "zoom x%.2f (tile %.1f px)" % [_zoom, _centres.tile_m * _scale]
+
+
+## ---- THE TRANSFORM AS PURE FUNCTIONS, so the gate can exercise it ----
+##
+## ⚠⚠ NO GATE TEST MAY OPEN A WINDOW, and the transform used to read instance
+## state and the live viewport, so nothing could exercise it at all. Everything
+## it needs is a parameter here, on the same footing as `conditions_notice_for`
+## taking `year` and `span_hi`. **`_to_screen` and `_to_world` below CALL these.**
+## That is not tidiness: a copy of the arithmetic beside the test is a copy the
+## test keeps green while the view drifts away from it.
+##
+## ⚠⚠ AND THEY REFUSE RATHER THAN RETURN A NUMBER. An empty result means the
+## arguments do not describe a view: a scale or zoom at or below zero, or a
+## viewport with no area. `BasinView.drawn_for_screen_px` returns `0.0` in that
+## case, and that would be WRONG here -- A MISSING VIEWPORT IS NOT A TINY ONE,
+## and a 0.0 scale puts every tile at the view's centre, which looks like data.
+## Refusing makes the caller say what it wants to do about it.
+##
+## THE INVERSE IS EXACT, and `test_the_screen_and_world_transforms_are_exact_inverses`
+## asserts it at the clamp bounds as well as inside them.
+static func screen_of(wx: float, wy: float, cam_x: float, cam_y: float,
+        fit_scale: float, zoom: float, vp_w: float, vp_h: float,
+        chrome_px: float) -> PackedFloat64Array:
+    if fit_scale <= 0.0 or zoom <= 0.0 or vp_w <= 0.0 or vp_h <= 0.0:
+        return PackedFloat64Array()
+    var scale := fit_scale * zoom
+    var out := PackedFloat64Array()
+    out.append((wx - cam_x) * scale + vp_w * 0.5)
+    # y is inverted: EPSG:5070 northing rises, screen y falls.
+    out.append((cam_y - wy) * scale + (vp_h - chrome_px) * 0.5)
+    return out
+
+
+## The inverse of `screen_of`, refusing on the same conditions. float64
+## throughout so a drag lands where the owner pointed rather than 0.125 m away.
+static func world_of(px: float, py: float, cam_x: float, cam_y: float,
+        fit_scale: float, zoom: float, vp_w: float, vp_h: float,
+        chrome_px: float) -> PackedFloat64Array:
+    if fit_scale <= 0.0 or zoom <= 0.0 or vp_w <= 0.0 or vp_h <= 0.0:
+        return PackedFloat64Array()
+    var scale := fit_scale * zoom
+    var out := PackedFloat64Array()
+    out.append((px - vp_w * 0.5) / scale + cam_x)
+    out.append(cam_y - (py - (vp_h - chrome_px) * 0.5) / scale)
+    return out
+
+
+## The highest zoom worth offering: the one that puts `MAX_TILE_PX` on a tile.
+##
+## ⚠ `0.0` MEANS REFUSED AND IS NOT AMBIGUOUS HERE, unlike a refusing scale: a
+## usable answer is never below 1.0, because 1.0 is the fit and the floor. So a
+## caller can read `<= 0.0` as "no zoom range can be derived" without having to
+## distinguish it from a very small one.
+static func max_zoom_for(tile_m: float, fit_scale: float) -> float:
+    if tile_m <= 0.0 or fit_scale <= 0.0:
+        return 0.0
+    return maxf(1.0, MAX_TILE_PX / (tile_m * fit_scale))
+
+
+## Pixels per metre with the whole extent contained and one tile of padding on
+## each side; `0.0` when the extent or the window cannot be measured.
+##
+## ⚠ EXTRACTED SO THE CEILING CAN BE CHECKED AGAINST THE DATA IT WAS MEASURED
+## ON. §25 backlog 848's figures -- 3.25 px a tile in the city, 39.10 in the
+## town -- were read off a running window; with the fit as a pure function the
+## suite can feed the REAL extent and confirm that `MAX_TILE_PX` is above the
+## city's fit, so the zoom has somewhere to go. Left inline in `_fit`, that was
+## a number in a backlog note with nothing holding the code to it.
+##
+## ⚠ WHAT THE SUITE DOES **NOT** CHECK, SO NOBODY READS MORE INTO IT: that 40 px
+## is near the TOWN's 39.10. This view loads the compact city only, and the town
+## is a different dressing with its own extent; the suite has no fit for it to
+## compare against. The 39.10 figure is the owner's own look at owner ruling
+## 2304 and is a cited measurement, not an asserted one.
+##
+## ⚠ `maxf(w, 1.0)` IS NOT A TOLERANCE, it is a divide-by-zero guard inherited
+## from the inline version: a single-tile dressing has a zero-width extent
+## before the padding is added. The padding makes `w` at least `2 * pad`, so the
+## clamp is unreachable for any real extent -- it is kept because "unreachable"
+## rests on `pad > 0`, which is `tile_m`, which a refused centres file can leave
+## at 0.0.
+static func fit_scale_for(bbox: Array, pad: float, vp_w: float, vp_h: float,
+        chrome_px: float) -> float:
+    if bbox.size() < 4 or vp_w <= 0.0 or vp_h <= chrome_px:
+        return 0.0
+    var w := (float(bbox[2]) - float(bbox[0])) + pad * 2.0
+    var h := (float(bbox[3]) - float(bbox[1])) + pad * 2.0
+    return minf(vp_w / maxf(w, 1.0), (vp_h - chrome_px) / maxf(h, 1.0))
+
+
+## A zoom brought inside the usable range; `0.0` when no range can be derived.
+##
+## ⚠ `BasinView.clamp_zoom` IS DELIBERATELY NOT REUSED, and the reason is both
+## ends of the range. Its floor is `fit_zoom(view, bbox)` recomputed per call,
+## because there a Camera2D zoom is an absolute number that has to be compared
+## against the basin's extent; here the fit IS 1.0 by construction, so the floor
+## is the literal 1.0 and nothing can drift out of step with it. Its ceiling is
+## `MAX_ZOOM = 8.0`, a measurement in that view's drawn units about separating
+## node footprints -- it says nothing about a dressing tile. Calling it would
+## import two numbers measured for other data.
+##
+## ⚠ THE FLOOR IS THE FIT, which is the property worth naming: zooming out
+## cannot lose the dressing, because the furthest out the view goes is the view
+## that contains it. There is no "where did it go" state, and `0` is for
+## returning to the fit deliberately rather than for rescue.
+static func zoom_clamped(zoom: float, tile_m: float, fit_scale: float) -> float:
+    var hi := max_zoom_for(tile_m, fit_scale)
+    if hi <= 0.0:
+        return 0.0
+    return clampf(zoom, 1.0, hi)
+
+
+## The camera centre that puts world point (`wx`, `wy`) at screen (`px`, `py`).
+## Empty when the arguments do not describe a view, on `screen_of`'s conditions.
+##
+## THIS IS WHAT MAKES THE WHEEL ZOOM AT THE CURSOR: read the world point under
+## the pointer BEFORE changing the zoom, then ask for the camera that holds it
+## there AFTER. It is `screen_of` solved for the camera, so
+## `screen_of(w, camera_holding(w, p, ...), ...) == p` -- asserted, rather than
+## two sign conventions hand-checked against each other.
+##
+## ⚠ THE CLAMP CAN STILL MOVE IT, AND THAT IS CORRECT, NOT A BUG TO CHASE. At
+## the extent's edge the dressing-stays-on-screen bound outranks the cursor
+## anchor, so the point under the pointer slides. The alternative is panning off
+## into void to honour a gesture.
+static func camera_holding(wx: float, wy: float, px: float, py: float,
+        fit_scale: float, zoom: float, vp_w: float, vp_h: float,
+        chrome_px: float) -> PackedFloat64Array:
+    if fit_scale <= 0.0 or zoom <= 0.0 or vp_w <= 0.0 or vp_h <= 0.0:
+        return PackedFloat64Array()
+    var scale := fit_scale * zoom
+    var out := PackedFloat64Array()
+    out.append(wx - (px - vp_w * 0.5) / scale)
+    # y inverted, as in `screen_of`.
+    out.append(wy + (py - (vp_h - chrome_px) * 0.5) / scale)
+    return out
 
 
 ## World metres to screen. The subtraction is float64; only the result narrows.
+##
+## ⚠ THE REFUSAL BRANCH IS LOUD RATHER THAN SILENT. `_draw` returns before any
+## drawing when the viewport has no usable area, so this should be unreachable
+## from there; if it is ever reached the view would otherwise stack every tile
+## at one point and look like a city of one block.
 func _to_screen(x: float, y: float) -> Vector2:
     var vp := get_viewport_rect().size
-    # y is inverted: EPSG:5070 northing rises, screen y falls.
-    return Vector2(float((x - _ox) * _scale) + vp.x * 0.5,
-            float((_oy - y) * _scale) + (vp.y - 40.0) * 0.5)
+    var q := ExplorerView.screen_of(x, y, _cam_x, _cam_y, _fit_scale, _zoom,
+            vp.x, vp.y, CHROME_CENTRE_PX)
+    if q.is_empty():
+        printerr("explorer: the transform refused -- scale %f zoom %f viewport %s"
+                % [_fit_scale, _zoom, str(vp)])
+        return Vector2.ZERO
+    return Vector2(float(q[0]), float(q[1]))
 
 
 func _draw() -> void:
     var vp := get_viewport_rect().size
     if _refusal != "":
+        # ⚠ THE REFUSAL IS DRAWN BEFORE THE WINDOW IS JUDGED, and that order is
+        # deliberate: it uses no transform, and a refusal nobody can read is the
+        # one state this view must never reach.
         draw_rect(Rect2(Vector2.ZERO, vp), Color(0.1, 0.1, 0.12))
         _text(Vector2(28, 56), _refusal, Color(1, 0.85, 0.3))
+        return
+    # ⚠ AN UNUSABLE WINDOW DRAWS NOTHING, AND THIS GUARD IS WHAT MAKES THE
+    # TRANSFORM'S REFUSAL A STATED LIMIT WITH A MECHANISM. `screen_of` refuses a
+    # zero-area viewport rather than returning 0.0; without this test the
+    # refusal would be reached once per tile, print once per tile, and stack the
+    # whole city at the origin -- a drawing that looks like data. Returning here
+    # means that branch is unreachable from `_draw`, which is the point of
+    # having written it.
+    if vp.x <= 0.0 or vp.y <= CHROME_FIT_PX or _fit_scale <= 0.0:
         return
     draw_rect(Rect2(Vector2.ZERO, vp), DressingDraw.background_color(_palette))
     var fold := _fold_now()
@@ -876,9 +1204,10 @@ func _draw_pin(pin: Dictionary, edge: Color, side: float) -> void:
 func _chrome(vp: Vector2) -> void:
     var edge := DressingDraw.edge_color(_palette)
     var in_session := _session != null and _session.is_present()
-    var head := "DA-6 compact   %d" % _year
+    var head := "DA-6 compact   %d   %s" % [_year, _zoom_label()]
     if in_session:
-        head = "session %s   %d   (built to %d)" % [_session.session_name, _year, _session.year]
+        head = "session %s   %d   (built to %d)   %s" % [_session.session_name,
+                _year, _session.year, _zoom_label()]
     _text(Vector2(20, 24), head, edge)
     var y := vp.y - 30.0
     draw_line(Vector2(20, y), Vector2(vp.x - 20, y), edge, 1.0)
@@ -980,10 +1309,20 @@ func _text(at: Vector2, s: String, col: Color) -> void:
 ## float64 so a drag lands where the owner pointed rather than 0.125 m away.
 func _to_world(p: Vector2) -> PackedFloat64Array:
     var vp := get_viewport_rect().size
-    var out := PackedFloat64Array()
-    out.append(float(p.x - vp.x * 0.5) / _scale + _ox)
-    out.append(_oy - float(p.y - (vp.y - 40.0) * 0.5) / _scale)
-    return out
+    var q := ExplorerView.world_of(p.x, p.y, _cam_x, _cam_y, _fit_scale, _zoom,
+            vp.x, vp.y, CHROME_CENTRE_PX)
+    if q.is_empty():
+        # ⚠ THE VIEW'S CENTRE, AND SAID OUT LOUD. Callers index [0] and [1], so
+        # an empty return here would crash a drag rather than refuse it; the
+        # centre is a defined point and the printerr makes the state visible
+        # instead of letting a pin quietly land in the middle of the city.
+        printerr("explorer: the inverse transform refused -- scale %f zoom %f viewport %s"
+                % [_fit_scale, _zoom, str(vp)])
+        var fallback := PackedFloat64Array()
+        fallback.append(_cam_x)
+        fallback.append(_cam_y)
+        return fallback
+    return q
 
 
 ## Which pin's polygon contains a screen point, or "".
@@ -1007,6 +1346,16 @@ func _pin_at(p: Vector2) -> String:
     # no polygon to contain anything -- the same blind spot the point-kind guards
     # cover on the drag. Half a tile, in float64 metres, so the pick does not
     # depend on the zoom.
+    #
+    # ⚠ THAT LAST SENTENCE WAS HYPOTHETICAL WHEN IT WAS WRITTEN AND IS NOW LIVE:
+    # there was no zoom, so "does not depend on the zoom" named a property
+    # nothing could test. Landing D makes it a real one, and it holds -- the
+    # radius is in metres, so the same ground area is picked at every
+    # magnification. The direction of the consequence is worth stating: at the
+    # fit half a tile is about 3 screen pixels, which is a hard pick, and
+    # zooming in does not enlarge the pick area but DOES enlarge the pin, so a
+    # containment hit (the loop above) gets easier while this fallback stays
+    # exactly as generous. That is the right way round.
     var w := _to_world(p)
     return PlacePin.point_pick(pins, w[0], w[1], _centres.tile_m * 0.5)
 
@@ -1025,6 +1374,21 @@ func _unhandled_input(e: InputEvent) -> void:
         return
     if e is InputEventMouseButton:
         var mb := e as InputEventMouseButton
+        # ⚠ THE ZOOM AND PAN BUTTONS ARE READ BEFORE THE LEFT-BUTTON GUARD
+        # BELOW, which returns on everything else. They were free: nothing in
+        # this view has ever bound the wheel or the middle button, so
+        # zoom-at-cursor and middle-drag pan displace no existing gesture --
+        # and the LEFT button keeps dragging pins at every zoom, which is why
+        # `_to_world` had to stay exact rather than gain a zoom factor.
+        if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+            _zoom_by(BasinView.ZOOM_STEP_WHEEL, mb.position)
+            return
+        if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+            _zoom_by(1.0 / BasinView.ZOOM_STEP_WHEEL, mb.position)
+            return
+        if mb.button_index == MOUSE_BUTTON_MIDDLE:
+            _panning = mb.pressed
+            return
         if mb.button_index != MOUSE_BUTTON_LEFT:
             return
         if _tool != "":
@@ -1035,6 +1399,20 @@ func _unhandled_input(e: InputEvent) -> void:
             _selected = _dragging
         else:
             _dragging = ""
+        return
+    if e is InputEventMouseMotion and _panning:
+        var pm := e as InputEventMouseMotion
+        # THE DELTA IS TWO WORLD POINTS SUBTRACTED, not a screen delta divided
+        # by the scale -- the same reason the pin drag below gives: the division
+        # happens inside `world_of` in float64, and the signs (including the
+        # inverted y) live in ONE place instead of being re-derived here with a
+        # chance of being re-derived wrongly.
+        var pa := _to_world(pm.position - pm.relative)
+        var pb := _to_world(pm.position)
+        _cam_x -= pb[0] - pa[0]
+        _cam_y -= pb[1] - pa[1]
+        _clamp_view()
+        queue_redraw()
         return
     if e is InputEventMouseMotion and _dragging != "":
         var mm := e as InputEventMouseMotion
@@ -1083,6 +1461,21 @@ func _unhandled_input(e: InputEvent) -> void:
             # this holds while `DECLARED` has at most nine entries; a tenth
             # would run off the digits.
             set_year(int(DECLARED[k - KEY_1]))
+        # ⚠ ALL THREE SPELLINGS OF EACH, A LESSON ALREADY PAID FOR IN
+        # `basin_view.gd`: on a US layout shift+= arrives as `KEY_EQUAL`, not
+        # `KEY_PLUS`, so a binding written only for `KEY_PLUS` passes a test
+        # that constructs `KEY_PLUS` and does nothing at all under a hand.
+        #
+        # ⚠ AND THE KEYBOARD ZOOM ANCHORS WHERE THE CAMERA ALREADY IS, which is
+        # `(vp.x / 2, (vp.y - CHROME_CENTRE_PX) / 2)` by `screen_of` -- not the
+        # window's centre. Anchoring at the window's centre would walk the
+        # camera a little further every press, by half the chrome reserve.
+        elif k == KEY_EQUAL or k == KEY_PLUS or k == KEY_KP_ADD:
+            _zoom_by(BasinView.ZOOM_STEP_KEY, _camera_on_screen())
+        elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+            _zoom_by(1.0 / BasinView.ZOOM_STEP_KEY, _camera_on_screen())
+        elif k == KEY_0 or k == KEY_KP_0:
+            _zoom_reset()
         elif k == KEY_A:
             _issue("advance", {"years": 1})
         elif k == KEY_R:

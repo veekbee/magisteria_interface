@@ -125,6 +125,7 @@ func _initialize() -> void:
     _run(test_the_fold_memo_folds_a_year_once_and_bounds_what_it_keeps, "test_the_fold_memo_folds_a_year_once_and_bounds_what_it_keeps")
     _run(test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing, "test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing")
     _run(test_the_bands_and_the_memo_s_resident_years_are_related_as_declared, "test_the_bands_and_the_memo_s_resident_years_are_related_as_declared")
+    _run(test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view, "test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view")
     _run(test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids, "test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids")
     _run(test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement, "test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement")
     _run(test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own, "test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own")
@@ -1775,6 +1776,248 @@ func test_the_bands_and_the_memo_s_resident_years_are_related_as_declared() -> v
                     + "the bound moved without the list or the list moved without the bound.")
                     % [DressingFoldMemo.RESIDENT_CAP, resident.size(), resident.size() + 1])
 
+
+## ---- LANDING D's PROPERTY TEST: the zoom's arithmetic, with no window open ----
+##
+## ⚠⚠ THIS TEST EXISTS BECAUSE THE TRANSFORM USED TO BE UNREACHABLE. It read
+## instance state and `get_viewport_rect()`, and no gate test may open a window,
+## so the arithmetic that places every tile had nothing on it at all. The five
+## statics take every input as a parameter for exactly this reason, and
+## `_to_screen`, `_to_world` and `_fit` CALL them -- a copy of the arithmetic
+## beside this test would be a copy this test keeps green while the view drifts.
+##
+## ⚠ THE MAGNITUDES ARE THE REAL ONES, and that is the point of the constants
+## below rather than a tidy 0,0 origin. EPSG:5070 puts the compact city near
+## (-1.69e6, 1.33e6) m, where float32 has an ulp of 0.125 m -- so a round trip
+## checked near the origin would prove nothing about the view the owner uses.
+## The numbers come from the fetched centres file, named in the comment at each.
+func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view() -> void:
+    # The compact city's extent and tile size, from the fetched
+    # `centres.json` (48,155 centres, tile_m 100.0). Recorded here as literals
+    # so this test does not depend on the fetch having happened -- the
+    # arithmetic under test is pure, and an un-fetched tree should still check
+    # it. `test_the_centres_bind_and_their_indices_match_the_oracle` holds the FILE to
+    # its own index arithmetic; the block at the end of this test holds these
+    # literals to the file.
+    var bbox := [-1702763.6678021685, 1316062.2044408391,
+            -1676563.6678021685, 1343662.2044408391]
+    var tile_m := 100.0
+    # The owner's own window, measured: 2782 x 1746.
+    var vw := 2782.0
+    var vh := 1746.0
+    var chrome := ExplorerView.CHROME_CENTRE_PX
+
+    # ---- 1. the refusals, and a good case beside them ----
+    #
+    # ⚠ THE GOOD CASE IS NOT DECORATION. Every refusal check below passes
+    # trivially if the function returns empty for EVERYTHING, which is exactly
+    # what a mistyped guard would do. One non-empty result is what makes the
+    # other eight mean something.
+    var fit := ExplorerView.fit_scale_for(bbox, tile_m, vw, vh,
+            ExplorerView.CHROME_FIT_PX)
+    check(fit > 0.0, "the real extent in the owner's own window yields no fit scale (%f); "
+            % fit + "every refusal check below would then pass on a function that refuses "
+            + "everything")
+    var ok := ExplorerView.screen_of(float(bbox[0]), float(bbox[1]),
+            float(bbox[0]), float(bbox[1]), fit, 1.0, vw, vh, chrome)
+    check(not ok.is_empty(), "screen_of refuses a well-formed view; the refusal checks "
+            + "below are then vacuous")
+
+    # scale, zoom, width, height -- each at zero and each negative.
+    var bad := [[0.0, 1.0, vw, vh], [-1.0, 1.0, vw, vh],
+            [fit, 0.0, vw, vh], [fit, -1.0, vw, vh],
+            [fit, 1.0, 0.0, vh], [fit, 1.0, -1.0, vh],
+            [fit, 1.0, vw, 0.0], [fit, 1.0, vw, -1.0]]
+    for b in bad:
+        var a: Array = b
+        var why := ("fit_scale %f zoom %f viewport %f x %f does not describe a view, and "
+                + "%s must REFUSE it rather than answer. `drawn_for_screen_px` returns 0.0 "
+                + "in this case and that would be wrong here: A MISSING VIEWPORT IS NOT A "
+                + "TINY ONE, and a 0.0 scale stacks every tile on the view's centre, which "
+                + "draws as a city of one block.")
+        check(ExplorerView.screen_of(0.0, 0.0, 0.0, 0.0, float(a[0]), float(a[1]),
+                float(a[2]), float(a[3]), chrome).is_empty(),
+                why % [float(a[0]), float(a[1]), float(a[2]), float(a[3]), "screen_of"])
+        check(ExplorerView.world_of(0.0, 0.0, 0.0, 0.0, float(a[0]), float(a[1]),
+                float(a[2]), float(a[3]), chrome).is_empty(),
+                why % [float(a[0]), float(a[1]), float(a[2]), float(a[3]), "world_of"])
+        check(ExplorerView.camera_holding(0.0, 0.0, 0.0, 0.0, float(a[0]), float(a[1]),
+                float(a[2]), float(a[3]), chrome).is_empty(),
+                why % [float(a[0]), float(a[1]), float(a[2]), float(a[3]),
+                        "camera_holding"])
+
+    # ---- 2. the scalar helpers refuse with 0.0, which is unambiguous here ----
+    check(ExplorerView.max_zoom_for(0.0, fit) == 0.0,
+            "a tile with no size yields no zoom ceiling; dividing would give INF and reach "
+            + "the clamp")
+    check(ExplorerView.max_zoom_for(tile_m, 0.0) == 0.0,
+            "an unmeasured fit yields no zoom ceiling, for the same reason")
+    check(ExplorerView.zoom_clamped(4.0, 0.0, fit) == 0.0,
+            "zoom_clamped has no range to clamp into without a tile size, and must say so "
+            + "rather than return the input unchanged")
+    check(ExplorerView.fit_scale_for([], tile_m, vw, vh, 80.0) == 0.0,
+            "a bbox of fewer than four numbers is not an extent")
+    check(ExplorerView.fit_scale_for(bbox, tile_m, vw, 80.0, 80.0) == 0.0,
+            "a window whose whole height is the chrome reserve leaves no drawable area, and "
+            + "the subtraction would give 0 -- or, one pixel shorter, a NEGATIVE scale, "
+            + "which flips the map")
+
+    # ---- 3. the zoom range: the fit is the floor, the tile size is the ceiling ----
+    var hi := ExplorerView.max_zoom_for(tile_m, fit)
+    check(hi > 1.0, ("the zoom ceiling is %f, so there is nowhere to zoom TO. The fit is "
+            + "1.0 by construction, so a ceiling at or below it means `MAX_TILE_PX` (%f) is "
+            + "already satisfied at the fit and the whole landing is inert.")
+            % [hi, ExplorerView.MAX_TILE_PX])
+    check(is_equal_approx(tile_m * fit * hi, ExplorerView.MAX_TILE_PX),
+            ("at the ceiling a tile draws %f px and `MAX_TILE_PX` is %f. The ceiling's ONE "
+            + "job is to be the zoom at which a tile reaches the size the owner confirmed "
+            + "legible (owner ruling 2304, the town at 39.10 px), so if these differ the "
+            + "constant no longer means what its comment says.")
+            % [tile_m * fit * hi, ExplorerView.MAX_TILE_PX])
+    check(ExplorerView.zoom_clamped(0.5, tile_m, fit) == 1.0,
+            "zooming out past the fit is refused by clamping to it. THE PROPERTY: the "
+            + "furthest out the view goes is the view that contains the dressing, so there "
+            + "is no 'where did the city go' state for `0` to rescue -- it exists for "
+            + "returning to the fit deliberately")
+    check(is_equal_approx(ExplorerView.zoom_clamped(hi * 100.0, tile_m, fit), hi),
+            "zooming in past the ceiling is refused by clamping to it")
+    check(is_equal_approx(ExplorerView.zoom_clamped(2.0, tile_m, fit), 2.0),
+            "an interior zoom is passed through unchanged; a clamp that moved it would make "
+            + "every wheel notch a different size")
+
+    # ---- 4. the round trip, at the clamp bounds and inside them ----
+    #
+    # ⚠ AT THE BOUNDS AND NOT ONLY INSIDE THEM. An inverse pair can agree
+    # everywhere the arguments are comfortable and disagree exactly where a
+    # clamp has just moved one of them, which is where the owner's gesture ends
+    # up every time they reach the extent's edge.
+    #
+    # The tolerance is 1e-6 m. It is not a fudge: the lattice step the pins ride
+    # is 0.0198 m, so a round trip accurate to a micrometre is four orders
+    # better than anything the data can express. float32 at this magnitude
+    # cannot do it -- its ulp here is 0.125 m -- which is why the statics take
+    # and return float64 and the `Vector2` narrowing happens only at the end.
+    var tol := 1.0e-6
+    for z in [1.0, hi, 1.0 + (hi - 1.0) * 0.5, hi * 0.999]:
+        var zoom := float(z)
+        var scale := fit * zoom
+        var cam := BasinView.clamp_camera_px((float(bbox[0]) + float(bbox[2])) * 0.5,
+                (float(bbox[1]) + float(bbox[3])) * 0.5, scale, vw,
+                vh - ExplorerView.CHROME_FIT_PX, bbox)
+        check(not cam.is_empty(), ("the camera clamp refused a scale of %f on the real "
+                + "extent; the bounds this loop tests do not exist") % scale)
+        # The clamp's own extremes on each axis, and the centre it pins to.
+        var corners := [[float(bbox[0]), float(bbox[1])], [float(bbox[2]), float(bbox[3])],
+                [float(cam[0]), float(cam[1])],
+                [float(bbox[0]), float(bbox[3])], [float(bbox[2]), float(bbox[1])]]
+        for c in corners:
+            var pt: Array = c
+            var wx := float(pt[0])
+            var wy := float(pt[1])
+            var sp := ExplorerView.screen_of(wx, wy, float(cam[0]), float(cam[1]),
+                    fit, zoom, vw, vh, chrome)
+            check(not sp.is_empty(), "screen_of refused inside the clamped range")
+            var back := ExplorerView.world_of(float(sp[0]), float(sp[1]),
+                    float(cam[0]), float(cam[1]), fit, zoom, vw, vh, chrome)
+            check(not back.is_empty(), "world_of refused inside the clamped range")
+            check(absf(float(back[0]) - wx) < tol and absf(float(back[1]) - wy) < tol,
+                    ("the round trip at zoom %f moved (%f, %f) to (%f, %f) -- off by "
+                    + "(%s, %s) m, past the %s m tolerance. The pin drag reads the world "
+                    + "through `world_of` and draws it through `screen_of`, so a transform "
+                    + "that is not its own inverse moves a pin the owner only looked at.")
+                    % [zoom, wx, wy, float(back[0]), float(back[1]),
+                            float(back[0]) - wx, float(back[1]) - wy, tol])
+
+        # ---- 5. zoom-at-cursor: the point under the pointer stays under it ----
+        #
+        # This is `screen_of` solved for the camera, so the property is checkable
+        # rather than two sign conventions hand-matched. Checked at the window's
+        # corners as well as its middle, because the cursor is most often NOT in
+        # the middle and the chrome offset only shows up off-centre.
+        for q in [[vw * 0.5, (vh - chrome) * 0.5], [0.0, 0.0], [vw, vh],
+                [vw, 0.0], [0.0, vh], [vw * 0.25, vh * 0.75]]:
+            var at: Array = q
+            var px := float(at[0])
+            var py := float(at[1])
+            var w0 := ExplorerView.world_of(px, py, float(cam[0]), float(cam[1]),
+                    fit, zoom, vw, vh, chrome)
+            check(not w0.is_empty(), "world_of refused a point inside the window")
+            var held := ExplorerView.camera_holding(float(w0[0]), float(w0[1]), px, py,
+                    fit, zoom, vw, vh, chrome)
+            check(not held.is_empty(), "camera_holding refused a well-formed view")
+            var again := ExplorerView.screen_of(float(w0[0]), float(w0[1]),
+                    float(held[0]), float(held[1]), fit, zoom, vw, vh, chrome)
+            check(not again.is_empty(), "screen_of refused the held camera")
+            check(absf(float(again[0]) - px) < 1.0e-6
+                            and absf(float(again[1]) - py) < 1.0e-6,
+                    ("the camera that should hold (%f, %f) under the pointer puts it at "
+                    + "(%f, %f) instead, at zoom %f. The wheel reads the world point, "
+                    + "changes the zoom and asks for this camera, so an error here is the "
+                    + "map sliding out from under the cursor on every notch.")
+                    % [px, py, float(again[0]), float(again[1]), zoom])
+
+    # ---- 6. the fit, against the data §25 backlog 848 was measured on ----
+    #
+    # ⚠ EACH FIGURE NAMES ITS WINDOW, because a tile size without one is not a
+    # fact. The measurements: on the owner's 2782 x 1746 window the compact
+    # city's 26,200 x 27,600 m extent fits at 5.99 px a tile; on a 1600 x 900
+    # window, 2.95 px.
+    check(is_equal_approx(tile_m * fit, 5.992805755395683),
+            ("a tile draws %f px at the fit in the owner's own window, and the recorded "
+            + "measurement is 5.992805755395683. The ceiling, the backlog row and this "
+            + "test all quote figures derived from this one, so it is pinned.")
+            % (tile_m * fit))
+    var small := ExplorerView.fit_scale_for(bbox, tile_m, 1600.0, 900.0,
+            ExplorerView.CHROME_FIT_PX)
+    check(is_equal_approx(tile_m * small, 2.9496402877697845),
+            "a tile draws %f px at the fit in a 1600 x 900 window, not the recorded "
+                    % (tile_m * small) + "2.9496402877697845")
+    check(tile_m * fit < DressingDraw.CONDITION_MAX_PX,
+            ("a tile at the fit is %f px, which is not below %f -- and §25 backlog 848's "
+            + "whole finding was that severity is INEXPRESSIBLE at the fit, because the "
+            + "condition weights for gravities 2, 3 and 4 all round to the same width "
+            + "there. If the fit has grown past that, the zoom is no longer answering the "
+            + "complaint it was built for and the backlog row needs re-measuring.")
+            % [tile_m * fit, DressingDraw.CONDITION_MAX_PX])
+    check(ExplorerView.max_zoom_for(tile_m, small) > ExplorerView.max_zoom_for(tile_m, fit),
+            "a smaller window must offer MORE zoom, not less: the ceiling is a tile size, "
+            + "so the tighter the fit the further in the view has to travel to reach it. A "
+            + "ceiling that moved the other way would be a zoom factor in disguise")
+
+    # ---- 7. and the literals above are held to the fetched file ----
+    #
+    # ⚠ WITHOUT THIS THE MEASURED FIGURES IN PART 6 ARE A SELF-CONSISTENT COPY.
+    # They are derived from this extent, so a re-emission that moved the city
+    # would leave every check above green and every number in them wrong -- the
+    # shape this repository keeps meeting. Skipped rather than failed when the
+    # artefact is not fetched, because an unfetched tree is not a defect and the
+    # arithmetic in parts 1 to 5 is pure and was just checked without it.
+    var real := DressingCentres.load_from(LAT_SHA, DRESS_SHA, REF_DIR)
+    if real == null or not real.is_bound():
+        print("explorer transform: the extent literals are NOT CHECKED against the file "
+                + "-- the compact centres are not fetched")
+        return
+    check(is_equal_approx(real.tile_m, tile_m),
+            "the fetched centres declare tile_m %f and this test assumes %f; every pixel "
+                    % [real.tile_m, tile_m] + "figure above is that number times a scale")
+    var lo_x := INF
+    var lo_y := INF
+    var hi_x := -INF
+    var hi_y := -INF
+    for k in real.centres:
+        var xy: Array = real.centres[k]
+        lo_x = minf(lo_x, float(xy[0]))
+        hi_x = maxf(hi_x, float(xy[0]))
+        lo_y = minf(lo_y, float(xy[1]))
+        hi_y = maxf(hi_y, float(xy[1]))
+    var got := [lo_x, lo_y, hi_x, hi_y]
+    for i in range(4):
+        check(absf(float(got[i]) - float(bbox[i])) < 1.0e-6,
+                ("the fetched centres' extent is %s and this test assumes %s -- they differ "
+                + "at index %d by %s m. The fit, the tile size at the fit and the zoom "
+                + "ceiling in part 6 are all derived from the assumed extent, so a moved "
+                + "city makes them a faithful record of the wrong artefact.")
+                % [str(got), str(bbox), i, float(got[i]) - float(bbox[i])])
 
 func test_the_memoised_fold_equals_the_direct_fold_on_the_real_dressing() -> void:
     """THE MEMO MUST NOT CHANGE AN ANSWER, only how often it is computed.
