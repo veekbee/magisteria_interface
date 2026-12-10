@@ -128,6 +128,7 @@ func _initialize() -> void:
     _run(test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view, "test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view")
     _run(test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named, "test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named")
     _run(test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows, "test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows")
+    _run(test_the_conditions_coverage_holds_its_relations_and_pins_today_s_rows, "test_the_conditions_coverage_holds_its_relations_and_pins_today_s_rows")
     _run(test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids, "test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids")
     _run(test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement, "test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement")
     _run(test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own, "test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own")
@@ -2131,6 +2132,457 @@ func test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named(
     check((at_war["placed"] as Dictionary).size() == rplaced.size(),
             "the installations placed at 2040 differ in number from those at the span's end, "
             + "and no `feature_placed` row on this city is dated after 2040")
+
+
+# --------------------------------------------------------------------------
+# LANDING C: the conditions' coverage, with no oracle anywhere
+# --------------------------------------------------------------------------
+
+## ⚠⚠ THERE IS NO CONDITIONS ORACLE AND THIS TEST IS WHAT STANDS IN FOR ONE. A
+## tree-wide search finds no condition, decay or damage reference artefact; the
+## city's upstream render set is eleven files and none of them is one. So the
+## per-tile condition VALUES at a post-2039 year are checked against nothing,
+## and the test says so in the gate's own output rather than letting a green run
+## imply a comparison that never happened.
+##
+## ⚠⚠ THE TWO LISTS, AND WHY THEY ARE SEPARATE (the manager's ruling under owner
+## ruling 2252). **RELATIONS** hold whatever upstream sends and are asserted
+## unconditionally. **FACTS** are measurements of today's rows, pinned so a
+## change is visible -- and §25 2325's war and aftermath re-run can move every
+## one of them with nothing wrong. So a fact's failure message says THE DATA
+## MOVED and names 2325 as the expected cause; it never says the code broke.
+## Writing a fact as a law would red on a correct re-emission, which is the
+## mirror of writing a law as a fact and never noticing it stopped holding.
+const COND_CITY := "ga-1503010406"
+const COND_CURVE := {2039: 0, 2040: 279, 2051: 290, 2053: 428, 2058: 17585,
+        2065: 17585, 2066: 17610, 2071: 17610, 2073: 17610}
+const COND_SATURATES_AT := 2066
+const COND_SATURATION := 17610
+const COND_NO_NEW_TILE_YEARS := [2065, 2071, 2073]
+const COND_STAGES := {"1": 17569, "2": 387, "3": 2, "null": 68}
+const COND_WAR_DRAWN := 279
+const COND_AFTERMATH_DRAWN := 17569
+const COND_OVERLAP := 238
+const COND_WAR_EVENTS := ["cleared", "damaged", "feature_placed"]
+const COND_AFTERMATH_EVENTS := ["decayed", "occupied"]
+
+
+## Whether a row DRAWS, decided from the contract and the one event name
+## `condition_for` handles outside it.
+##
+## ⚠ THE WAR'S DRAWING EVENTS COME FROM `row_to_state` AND ARE NOT TYPED HERE.
+## The contract owns that set; typing the two names today's rows happen to use
+## would be this test deciding what draws, and it would keep passing if the
+## contract gained a third state this view then failed to draw. The contract
+## carries exactly such a state already, unused by today's rows.
+func _row_draws(r: Dictionary, row_to_state: Dictionary) -> bool:
+    var e := str(r.get("event", ""))
+    if row_to_state.has(e):
+        return true
+    return e == "decayed" and r.get("stage") != null
+
+
+func test_the_conditions_coverage_holds_its_relations_and_pins_today_s_rows() -> void:
+    """§25 826's second half, covered without an oracle because none exists.
+
+    ⚠ THE SET-UNION ROUTE IS THE WHOLE POINT. `condition_for` resolves a
+    per-tile state LAST ROW WINS -- it tracks which damage is current, carries a
+    damage_year and overwrites. This test never resolves a state at all: it
+    unions the `tile` field over rows that draw. Same number, different
+    computation. **A per-year count recomputed `condition_for`'s way would be a
+    REPLICA of the read**, green while production is broken, which is the defect
+    this repository keeps meeting.
+
+    ⚠ AND THE THREE ZERO-DELTA YEARS ARE WHAT PROVE IT IS NOT A RESTATEMENT. At
+    2065, 2071 and 2073 the rows re-condition ground already drawn, so the
+    cumulative count does NOT move while rows arrive. A test asserting
+    "cumulative equals rows so far" would be wrong at three of eight years.
+    """
+    var cat := CatalogueContract.load_from()
+    var own := DressingFold.read_rows(DressingFold.rows_dir(COND_CITY) + "tiles.jsonl")
+    var problems: Array = []
+    # ⚠ THE PATHS ARE PRODUCTION'S OWN CONSTANTS, NOT THIS FILE'S COPY OF THEM.
+    # `WAR_DIR` exists here and names the same directory today; reading through
+    # it would mean the test and the view could be pointed at different
+    # artefacts while both looked right. `CityNode.WAR_TILES` is what
+    # `explorer_view.gd` reads, so there is one path and it cannot drift.
+    var war := WarRows.rows_from(CityNode.WAR_TILES + "tiles.%s.jsonl" % COND_CITY,
+            WarRows.TILE_FIELDS, problems)
+    var aft := WarRows.rows_from(CityNode.AFTERMATH_TILES + "tiles.%s.jsonl" % COND_CITY,
+            WarRows.TILE_FIELDS, problems)
+    if own.is_empty() or war.is_empty() or aft.is_empty() or not cat.present \
+            or cat.row_to_state.is_empty():
+        print("the conditions' coverage: SKIPPED -- %s's rows, the war's, the aftermath's "
+                % COND_CITY
+                + "or the catalogue contract's row_to_state is not fetched")
+        return
+
+    # ⚠⚠ THE CITY IS ASSERTED BY NAME AGAINST PRODUCTION'S OWN CONSTANT. Every
+    # figure below was measured on `ga-1503010406`, and the two cities this tree
+    # carries have an IDENTICAL extent and tile size -- which is exactly how a
+    # whole landing was once written against the wrong one of them with every
+    # derived pixel figure right by coincidence. Re-pointing `CityNode.CITY`
+    # without re-measuring here would leave these pins passing about a city the
+    # view no longer renders, so the mismatch is reported rather than assumed
+    # away.
+    check(CityNode.CITY == COND_CITY,
+            ("the view renders `%s` and every figure in this test was measured on `%s`. "
+            + "These must be the same city: the two dressings here share a bbox and a "
+            + "tile_m, so the pins below would keep passing while describing ground the "
+            + "owner is no longer looking at. Re-measure on the new city and re-pin.")
+                    % [CityNode.CITY, COND_CITY])
+
+    var r2s: Dictionary = cat.row_to_state
+    var types: Array = []
+    for name in cat.types:
+        types.append({"type": name,
+                "damage_states": (cat.types[name] as Dictionary)["damage_states"]})
+    var order := WarFold.severity_order(types)
+
+    # The dressing's own membership, so orphans are excluded from both routes.
+    var known := {}
+    for entry in own:
+        var d: Dictionary = entry
+        if d.has("tile"):
+            known[DressingFold.tile_key(d["tile"])] = true
+
+    # ---- ROUTE A: the set-union walk, year by year, resolving no state ----
+    var per_year := {}
+    for source in [war, aft]:
+        for entry in (source as Array):
+            var r: Dictionary = entry
+            if not r.has("tile") or r.get("calendar_year") == null:
+                continue
+            if not _row_draws(r, r2s):
+                continue
+            var k := DressingFold.tile_key(r["tile"])
+            if not known.has(k):
+                continue
+            var y := int(r["calendar_year"])
+            if not per_year.has(y):
+                per_year[y] = {}
+            (per_year[y] as Dictionary)[k] = true
+
+    var cum := {}
+    var walked := {}
+    for y in range(ExplorerView.LO, ExplorerView.HI + 1):
+        for k in (per_year.get(y, {}) as Dictionary):
+            cum[k] = true
+        walked[y] = cum.size()
+
+    # ⚠⚠ THERE IS NO MONOTONICITY CHECK HERE AND ITS ABSENCE IS DELIBERATE. A
+    # draft of this landing asserted `cum.size() >= last` at every one of the
+    # 203 years in the span, with a comment claiming it would catch an upstream
+    # event that RETRACTED a condition. **It would catch nothing.** The walk
+    # above only ever adds keys to `cum`, so the assertion is true by
+    # construction and arithmetically incapable of failing -- 203 green checks
+    # certifying a property of the loop that wrote them, with a false reason
+    # attached. That is the same defect as an inclusion-exclusion identity
+    # computed from one scan, which this landing rejects a few steps down, and it
+    # has no more right to be here for being spread over more lines.
+    #
+    # THE RETRACTION HAZARD IS REAL AND IT IS CAUGHT BELOW INSTEAD. A row that
+    # un-conditions a tile would lower `condition_for`'s resolved state while
+    # leaving this union untouched, so it surfaces as a DISAGREEMENT between the
+    # two routes -- and because the union is cumulative, a retraction at any
+    # year shows up at every later year the cross-check visits, the span's last
+    # among them. That is a check that can fail, which is the only kind worth
+    # the gate's time.
+
+    # ⚠⚠ ROUTE B: THE FOLD'S OWN DRAWN COUNT, through `conditions_at`,
+    # `condition_for`'s last-row-wins resolution and `gravity_of`'s ranking.
+    # This is the production read. Route A above never touched any of it.
+    var cross_years: Array = []
+    for y in COND_CURVE:
+        cross_years.append(int(y))
+    if not cross_years.has(ExplorerView.HI):
+        cross_years.append(ExplorerView.HI)
+    for y in cross_years:
+        var year := int(y)
+        var got := WarFold.conditions_at(own, war, aft, year, r2s)
+        var by_tile: Dictionary = got["by_tile"]
+        var drawn := 0
+        for k in by_tile:
+            if WarFold.gravity_of(by_tile[k], order) > 0:
+                drawn += 1
+        check(drawn == int(walked.get(year, -1)),
+                ("at %d the fold draws %d tiles and the set-union walk says %d. These are "
+                + "DIFFERENT COMPUTATIONS of one number -- the fold resolves a per-tile "
+                + "state last-row-wins and ranks it, the walk only unions tile keys -- so a "
+                + "disagreement means one of them is wrong and not that a pin is stale. A "
+                + "row that RETRACTS a condition lands here: it lowers the fold and leaves "
+                + "the union alone.")
+                        % [year, drawn, int(walked.get(year, -1))])
+
+    # ⚠ A NULL STAGE NEVER ADVANCES DECAY. A relation about the CODE, asserted
+    # with a synthetic row, true whatever upstream sends. `condition_for`
+    # tolerates a null-stage `decayed` row on purpose, so this is the property
+    # the drawing depends on -- NOT the biconditional about today's rows, which
+    # is a fact and is pinned further down.
+    var null_stage := MassingFold.condition_for(
+            [{"calendar_year": 2050, "event": "decayed", "stage": null}], 2060, r2s)
+    check(int(null_stage.get("decay", -1)) == 0,
+            ("a `decayed` row with a null stage advanced decay to %s. Upstream may "
+            + "legitimately record decay with no stage, and such a row must contribute "
+            + "nothing rather than being read as stage 0 or crashing on int(null).")
+                    % str(null_stage.get("decay")))
+    var real_stage := MassingFold.condition_for(
+            [{"calendar_year": 2050, "event": "decayed", "stage": 2}], 2060, r2s)
+    check(int(real_stage.get("decay", -1)) == 2,
+            "a `decayed` row WITH a stage must advance decay; without this the check above "
+            + "passes on a branch that ignores every stage")
+
+    # ⚠ `occupied` AND `feature_placed` DRAW NOTHING, and that is a relation
+    # worth asserting because it is the fall-through that reframed the owner's
+    # fifth answer: `feature_placed` is in no branch of `condition_for` at all,
+    # and `occupied` sets only its own flag.
+    for ev in ["occupied", "feature_placed"]:
+        var c := MassingFold.condition_for(
+                [{"calendar_year": 2040, "event": ev, "stage": null}], 2060, r2s)
+        check(WarFold.gravity_of(c, order) == 0,
+                ("a row whose event is `%s` gives gravity %d, so it would draw. Neither "
+                + "event is a condition: one records that a tile is in use and the other "
+                + "that an installation stands on it.")
+                        % [ev, WarFold.gravity_of(c, order)])
+
+    # ---- TODAY'S FACTS. A failure here says THE DATA MOVED. ----
+    #
+    # ⚠⚠ EVERY CHECK BELOW THIS LINE IS A MEASUREMENT OF TODAY'S ROWS, NOT A LAW.
+    # §25 2325 re-runs the war and the aftermath, and that can change every
+    # number here with nothing wrong anywhere. So each message names 2325 as the
+    # expected cause and asks for a re-measurement -- **never for the assertion
+    # to be deleted, and never implying the code broke.** The one exception is
+    # the vocabulary pin at the end, which is different and says so.
+    var stale := "§25 2325 re-runs the war and the aftermath, which can move this with "
+    stale += "nothing wrong. Re-measure and re-pin; do not delete the check."
+    for y in COND_CURVE:
+        check(int(walked.get(int(y), -1)) == int(COND_CURVE[y]),
+                ("`%s` draws %d tiles at %d and this test pins %d. %s")
+                        % [COND_CITY, int(walked.get(int(y), -1)), int(y),
+                                int(COND_CURVE[y]), stale])
+    # ⚠ THE BOUNDARY THE WHOLE SPAN PLAN TURNS ON: nothing at 2039, 279 at 2040.
+    # Owner ruling 2289 exists because the city past 2039 is the same buildings
+    # with damage over them, and this step is that sentence as a number.
+    check(int(walked.get(2039, -1)) == 0 and int(walked.get(2040, -1)) == COND_WAR_DRAWN,
+            ("the step across the war is %d -> %d and this test pins 0 -> %d. If anything is "
+            + "drawn AT 2039 the fabric and the damage have been confused, which is the one "
+            + "error owner ruling 2289's notice exists to prevent. %s")
+                    % [int(walked.get(2039, -1)), int(walked.get(2040, -1)),
+                            COND_WAR_DRAWN, stale])
+    # ⚠ THE THREE ZERO-DELTA YEARS, PINNED AS FACTS AND LOAD-BEARING AS METHOD.
+    # They are what makes the set-union route independent rather than a
+    # restatement: rows arrive and the count does not move. If a re-emission ever
+    # leaves none of them, the independence ARGUMENT weakens even though every
+    # relation still holds -- so this failing is a prompt to re-read the method
+    # note above, not only to re-pin a year list.
+    var zero_delta: Array = []
+    var before := 0
+    for y in range(ExplorerView.LO, ExplorerView.HI + 1):
+        var now := int(walked.get(y, 0))
+        if (per_year.get(y, {}) as Dictionary).size() > 0 and now == before:
+            zero_delta.append(y)
+        before = now
+    check(zero_delta == COND_NO_NEW_TILE_YEARS,
+            ("the years carrying rows that add no tile are %s and this test pins %s. These "
+            + "are not decoration: they are the evidence that the set-union route is not a "
+            + "row count in disguise, so if the list empties, re-read the method note on "
+            + "this test before re-pinning. %s") % [str(zero_delta),
+                    str(COND_NO_NEW_TILE_YEARS), stale])
+    check(int(walked.get(COND_SATURATES_AT, -1)) == COND_SATURATION
+                    and int(walked.get(ExplorerView.HI, -1)) == COND_SATURATION,
+            ("the drawn set reaches %d at %d and %d at the span's end; this test pins "
+            + "saturation at %d from %d. SATURATION BEGINS at that year -- the plateau's "
+            + "START is the figure, not the last year of the record. %s")
+                    % [int(walked.get(COND_SATURATES_AT, -1)), COND_SATURATES_AT,
+                            int(walked.get(ExplorerView.HI, -1)), COND_SATURATION,
+                            COND_SATURATES_AT, stale])
+
+    # ---- THE EVENT PARTITION: a second traversal, and a REAL failure mode ----
+    #
+    # ⚠⚠ THIS IS INCLUSION-EXCLUSION AND IT IS A TAUTOLOGY IF BOTH SIDES COME
+    # FROM ONE SCAN. |A u B| = |A| + |B| - |A n B| holds for any two sets
+    # whatever the data says, so computed one way it CANNOT FAIL and would be
+    # decoration in the landing whose purpose is to avoid exactly that.
+    #
+    # SO THE TWO SIDES COME FROM DIFFERENT TRAVERSALS, and the comment says
+    # which: the LEFT side is `cum`, built by the YEAR WALK above, year by year
+    # from `ExplorerView.LO` to `HI`. The RIGHT side is built here by
+    # partitioning rows BY FILE AND EVENT, never looking at a year at all.
+    #
+    # ⚠ AND THAT IS WHAT GIVES IT A FAILURE MODE RATHER THAN A PROOF: **a
+    # drawing row dated outside LO..HI, or carrying no year at all, is silently
+    # dropped by the year walk and counted by the partition.** That is the one
+    # disagreement the arithmetic can express, and it is a real defect -- a
+    # condition the owner can never reach at any year the slider offers. Landing
+    # A guards the same hazard from the other side with `latest <=
+    # ExplorerView.HI` on the raw rows; this catches it in the drawn set.
+    var war_drawn := {}
+    var aft_drawn := {}
+    for entry in war:
+        var rw: Dictionary = entry
+        if rw.has("tile") and _row_draws(rw, r2s) \
+                and known.has(DressingFold.tile_key(rw["tile"])):
+            war_drawn[DressingFold.tile_key(rw["tile"])] = true
+    for entry in aft:
+        var r2: Dictionary = entry
+        if r2.has("tile") and _row_draws(r2, r2s) \
+                and known.has(DressingFold.tile_key(r2["tile"])):
+            aft_drawn[DressingFold.tile_key(r2["tile"])] = true
+    var overlap := 0
+    for k in war_drawn:
+        if aft_drawn.has(k):
+            overlap += 1
+    check(war_drawn.size() + aft_drawn.size() - overlap == cum.size(),
+            ("the event partition sees %d + %d - %d = %d drawn tiles and the YEAR WALK "
+            + "reached %d. The arithmetic is inclusion-exclusion, so the only way these "
+            + "differ is that the two traversals saw DIFFERENT ROWS -- and the likeliest "
+            + "cause is a drawing row dated outside %d..%d or carrying no year, which the "
+            + "year walk drops and the partition keeps. Such a row is a condition the owner "
+            + "cannot reach at any year the slider offers.")
+                    % [war_drawn.size(), aft_drawn.size(), overlap,
+                            war_drawn.size() + aft_drawn.size() - overlap, cum.size(),
+                            ExplorerView.LO, ExplorerView.HI])
+    check(war_drawn.size() == COND_WAR_DRAWN and aft_drawn.size() == COND_AFTERMATH_DRAWN
+                    and overlap == COND_OVERLAP,
+            ("the war draws %d tiles, the aftermath %d, and they share %d; this test pins "
+            + "%d / %d / %d. %s") % [war_drawn.size(), aft_drawn.size(), overlap,
+                    COND_WAR_DRAWN, COND_AFTERMATH_DRAWN, COND_OVERLAP, stale])
+    # ⚠ AND THE OVERLAP IS THE `damaged` COUNT, WHICH IS A FACT WITH A MEANING:
+    # every war-damaged tile also decays, while the cleared ones do not. That is
+    # why the union is 17,610 and not 279 + 17,569. Stated because the
+    # arithmetic above would close just as well on a coincidence, and a reader
+    # should know which it is.
+    var damaged := {}
+    for entry in war:
+        var r3: Dictionary = entry
+        if str(r3.get("event", "")) == "damaged" and r3.has("tile") \
+                and known.has(DressingFold.tile_key(r3["tile"])):
+            damaged[DressingFold.tile_key(r3["tile"])] = true
+    check(overlap == damaged.size(),
+            ("the war and the aftermath share %d tiles and the war damaged %d. Today these "
+            + "are the same set -- every damaged tile goes on to decay and the cleared ones "
+            + "do not -- and if they part, the sentence explaining the union's size is no "
+            + "longer true even though the arithmetic still closes. %s")
+                    % [overlap, damaged.size(), stale])
+
+    # ---- THE STAGE VOCABULARY, and the null EXPLAINED rather than tolerated ----
+    #
+    # ⚠ A TOLERATED NULL IS A MECHANISM-SHAPED HOLE. `condition_for` skips a null
+    # stage, so the view is safe either way -- but "safe" and "understood" are
+    # different, and the biconditional below is what turns the null from
+    # something survived into something known. It is a FACT: upstream may
+    # legitimately send a `decayed` row with no stage, and the relation covering
+    # that case is asserted above with a synthetic row.
+    var stages := {}
+    var null_not_occupied := 0
+    var decayed_null := 0
+    for entry in aft:
+        var r4: Dictionary = entry
+        var skey := "null" if r4.get("stage") == null else str(int(r4["stage"]))
+        stages[skey] = int(stages.get(skey, 0)) + 1
+        if r4.get("stage") == null and str(r4.get("event", "")) != "occupied":
+            null_not_occupied += 1
+        if str(r4.get("event", "")) == "decayed" and r4.get("stage") == null:
+            decayed_null += 1
+    # ⚠ THE HISTOGRAM IS COMPARED KEY BY KEY, NOT WITH `==` ON THE DICTIONARIES.
+    # Dictionary equality has meant different things in different Godot versions
+    # -- reference in some, contents in others -- and a comparison that silently
+    # becomes "these are not the same object" would be false at every run while
+    # looking like a data check. The size carries an unexpected stage value and
+    # the lookup carries a missing or moved one.
+    var stages_match := stages.size() == COND_STAGES.size()
+    for skey2 in COND_STAGES:
+        if int(stages.get(skey2, -1)) != int(COND_STAGES[skey2]):
+            stages_match = false
+    check(stages_match,
+            ("the aftermath's `stage` values are %s and this test pins %s. %s")
+                    % [str(stages), str(COND_STAGES), stale])
+    # ⚠ THE JOIN, NOT THE MARGINALS. Reporting "68 nulls and 68 `occupied` rows"
+    # was done first and is NOT this check: two totals agreeing is consistent
+    # with some `decayed` rows being null and some `occupied` rows not. **The
+    # counts matching is not the rows corresponding.** Both directions are
+    # asserted here.
+    check(null_not_occupied == 0 and decayed_null == 0,
+            ("%d rows have a null stage without being `occupied`, and %d `decayed` rows have "
+            + "a null stage. Today the null falls exactly on `occupied` and nowhere else. A "
+            + "`decayed` row with no stage is tolerated by `condition_for` and draws nothing "
+            + "-- so this firing is not a crash, it means decay is being recorded without a "
+            + "stage and some of it is therefore invisible. %s")
+                    % [null_not_occupied, decayed_null, stale])
+
+    # ---- THE VOCABULARY PIN. ⚠ THE ONE FACT WHOSE FIRING CAN MEAN THE CODE
+    # MUST CHANGE, and it must ask rather than announce. ----
+    var war_events: Array = []
+    var aft_events: Array = []
+    for entry in war:
+        var e1 := str((entry as Dictionary).get("event", ""))
+        if not war_events.has(e1):
+            war_events.append(e1)
+    for entry in aft:
+        var e2 := str((entry as Dictionary).get("event", ""))
+        if not aft_events.has(e2):
+            aft_events.append(e2)
+    war_events.sort()
+    aft_events.sort()
+    var ask := "\n\nA NEW EVENT NAME IS NOT LIKE THE OTHER PINS HERE. Before re-pinning, "
+    ask += "answer BOTH:\n  (1) DOES IT DRAW? If so `row_to_state`, `gravity_of` and the "
+    ask += "condition pass must handle it, and until they do the view is silently not "
+    ask += "drawing something the data says happened.\n  (2) DOES IT RETRACT a condition? "
+    ask += "If so the cross-check above is the only thing standing between a retraction and "
+    ask += "a green run, and the set-union walk must be read as an UPPER BOUND on what is "
+    ask += "drawn rather than as the same number.\nRe-pinning without answering both is how "
+    ask += "a green run hides either an undrawn mark or a law that stopped being true."
+    check(war_events == COND_WAR_EVENTS,
+            ("the war's events are %s and this test pins %s.%s")
+                    % [str(war_events), str(COND_WAR_EVENTS), ask])
+    check(aft_events == COND_AFTERMATH_EVENTS,
+            ("the aftermath's events are %s and this test pins %s.%s")
+                    % [str(aft_events), str(COND_AFTERMATH_EVENTS), ask])
+
+    # ---- THE BUILT SET IS 2039's AT EVERY LATER YEAR ----
+    #
+    # ⚠ THIS NEEDS NO NEW MEASUREMENT AND LANDING B SUPPLIED THE PROOF: the
+    # city's tile rows end at 2039 and `DressingFold.fold` discards rows dated
+    # after the year asked for, so the identity holds BY THE DATA. Asserted
+    # rather than established -- and asserted on the FOLD rather than on the row
+    # dates, because the claim the owner cares about is that the buildings do not
+    # move, not that a file stops.
+    var at_2039 := DressingFold.fold(own, 2039)
+    for y in [2040, 2058, ExplorerView.HI]:
+        var later := DressingFold.fold(own, int(y))
+        check(later.size() == at_2039.size(),
+                ("the fold at %d has %d tiles and 2039's has %d. Owner ruling 2289 rests on "
+                + "these being the same city, and the fabric notice tells the owner so in "
+                + "words -- if they differ, the notice is a false statement on screen.")
+                        % [int(y), later.size(), at_2039.size()])
+    check(ExplorerView.last_fabric_year(own,
+            DressingFold.read_rows(DressingFold.rows_dir(COND_CITY) + "features.jsonl"),
+            DressingFold.read_rows(DressingFold.rows_dir(COND_CITY) + "routes.jsonl"))
+                    == 2039,
+            "%s's fabric must last change in 2039 for the identity above to be the reason "
+            % COND_CITY
+            + "the notice gives; Landing B pins this independently")
+
+    # ---- AND THE GATE SAYS WHAT IS NOT ORACLED ----
+    #
+    # ⚠⚠ A GREEN RUN MUST NOT IMPLY A COMPARISON THAT NEVER HAPPENED. There is
+    # no conditions oracle anywhere in this tree or upstream: the per-tile
+    # condition VALUES are checked against nothing. Everything above is internal
+    # consistency between two routes plus pinned measurements, which is real
+    # evidence and is not the same evidence as agreement with a reference.
+    # ⚠ THE PINNED FIGURES ARE ENUMERATED AND NOT COUNTED. A sentence saying "and
+    # N pinned measurements" is a number maintained by hand beside the things it
+    # counts -- I typed 7 for 11 sites while drafting this. Naming them cannot
+    # drift, and it tells a reader WHICH claims rest on today's rows.
+    print("conditions: NOT ORACLED -- the per-tile condition values at a post-2039 year are "
+            + "compared against no reference, because none exists upstream.")
+    print(("conditions: what IS checked -- the set-union route against the fold's own drawn "
+            + "count at %d years, the span's last among them; the event partition against "
+            + "the year walk; and, as measurements of TODAY's rows: the curve, the "
+            + "2039->2040 boundary, the zero-delta years, the saturation year and value, the "
+            + "war/aftermath/overlap sizes, the overlap being the damaged set, the stage "
+            + "histogram, the null-stage join, and both files' event vocabularies.")
+                    % cross_years.size())
 
 
 func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view() -> void:
