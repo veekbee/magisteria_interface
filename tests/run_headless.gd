@@ -129,6 +129,7 @@ func _initialize() -> void:
     _run(test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named, "test_the_war_s_installations_group_by_feature_and_an_unplaced_one_is_named")
     _run(test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows, "test_the_fabric_notice_names_a_year_derived_from_each_dressing_s_own_rows")
     _run(test_the_conditions_coverage_holds_its_relations_and_pins_today_s_rows, "test_the_conditions_coverage_holds_its_relations_and_pins_today_s_rows")
+    _run(test_an_unreadable_check_pin_refuses_out_loud_and_reds_the_run, "test_an_unreadable_check_pin_refuses_out_loud_and_reds_the_run")
     _run(test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids, "test_the_session_reader_reads_the_recorded_fixture_and_destroys_what_973_forbids")
     _run(test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement, "test_a_session_folds_binding_accepts_the_years_stepped_before_a_placement")
     _run(test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own, "test_the_panel_shows_the_ledgers_count_and_computes_none_of_its_own")
@@ -513,9 +514,95 @@ const CHECK_COUNTS := "res://tests/check_counts.json"
 ## Reported before the pass/fail line, because a suite that says ALL GREEN
 ## having quietly stopped running something has answered a different question
 ## from the one the reader asked.
+## WHY AN UNREADABLE PIN IS A FAILURE AND NOT A SILENCE (§25 883).
+##
+## ⚠⚠ `_fallen_checks` USED TO RETURN AN EMPTY LIST ON BOTH OF ITS EARLY EXITS --
+## pin absent, pin not a dictionary -- and an empty list is exactly what a CLEAN
+## COMPARISON returns. So the log could not tell "every row held" from "the guard
+## never ran", and the gate printed `CHECKS FELL 0` in both worlds. That zero is
+## the strongest line in the log and it was unfalsifiable.
+##
+## THIS IS NOT HYPOTHETICAL AND THE COST IS MEASURED. At Landing G's
+## verification gate -- the run whose entire purpose was to show the fresh pin
+## held -- the only way to establish that the comparison had HAPPENED was to
+## parse the pin BY HAND after the run. The gate's most important line rested on
+## a check somebody remembered to do afterwards, which is the same thing as not
+## having one.
+##
+## A GUARD THAT CAN GO ABSENT WITHOUT SAYING SO IS NOT A GUARD. It is the same
+## shape as a stated limit with no mechanism, and as a control that cannot fail.
+## So the refusal is LOUD and it REDS THE RUN: the pin is COMMITTED, so an absent
+## or unparseable one is a defect in the tree and never a reduced environment.
+##
+## ⚠ THE `artefacts_seen` MISMATCH IS DIFFERENT AND IS LEFT EXACTLY AS IT WAS.
+## That one IS a legitimate reduced run -- decision 972 hosts the layers at
+## `file://` paths, so CI sees almost none of them -- it already announces itself
+## as `NOT ENFORCED`, and turning it into a failure would red every CI run for a
+## reason that is not a regression. Refusing to compare is honest; refusing to
+## SAY you did not compare is the defect.
+static func pin_problem(path: String) -> String:
+    if not FileAccess.file_exists(path):
+        return ("the pin is ABSENT at %s. It is committed, so every checkout has it: this "
+                + "is a deleted or never-written file, not a reduced environment.") % path
+    var f := FileAccess.open(path, FileAccess.READ)
+    if f == null:
+        return ("the pin at %s exists and could not be OPENED (FileAccess error %d), so "
+                + "not one row was compared.") % [path, FileAccess.get_open_error()]
+    var text := f.get_as_text()
+    f.close()
+    if text.strip_edges() == "":
+        return "the pin at %s is EMPTY, so not one row was compared." % path
+    # ⚠⚠ `JSON.new().parse()` AND NOT `JSON.parse_string()`, FOR A REASON THE GATE
+    # ENFORCES. `parse_string` PRINTS an engine-level `ERROR: Parse JSON failed`
+    # on bad input, and `tools/verify.sh` reds the run on any error whose `at:`
+    # frame is not `push_error` -- so this function's own control, which feeds it
+    # deliberately broken JSON, would have turned the gate red by doing exactly
+    # what it is there to do. Measured, not reasoned about: a probe of these two
+    # statics printed that error before this was committed. `parse()` returns a
+    # code and stays silent, which is also why `_doc_at` uses it.
+    var parser := JSON.new()
+    if parser.parse(text) != OK:
+        return ("the pin at %s is not valid JSON (%s at line %d), so not one row was "
+                + "compared.") % [path, parser.get_error_message(), parser.get_error_line()]
+    var doc = parser.data
+    if typeof(doc) != TYPE_DICTIONARY:
+        return ("the pin at %s parses but is not a JSON object (it is %s), so not one "
+                + "row was compared.") % [path, type_string(typeof(doc))]
+    if typeof((doc as Dictionary).get("counts")) != TYPE_DICTIONARY:
+        return ("the pin at %s carries no `counts` object, so there are no rows to compare "
+                + "and a fall in any test would be invisible.") % path
+    return ""
+
+
+## The run's exit code, from the three things that can red it.
+##
+## ⚠ A STATIC, SO THE VERDICT CAN BE EXERCISED WITHOUT A 7,500-CHECK RUN, and the
+## normal path CALLS it rather than repeating it. The messages still branch per
+## case, because a reader needs to know WHICH of the three fired -- but the
+## number that path exits with comes from here and nowhere else.
+##
+## ⚠⚠ THE `--pin-counts` PATH DELIBERATELY DOES NOT USE THIS, AND UNIFYING THEM
+## WOULD BREAK RE-PINNING. A re-pin must refuse over a FAILING suite and must
+## NOT refuse over a FALLEN count, because re-pinning is precisely how an
+## intended fall gets declared -- so its verdict reads `_failures` alone. Route
+## it through here and a declared fall could never be recorded, which is the
+## declaration-by-diff mechanism one level up. Two verdicts here are not
+## duplication; they are two different questions, and the comment on that path
+## says which.
+static func exit_code_for(failures: int, fallen: int, pin_unreadable: bool) -> int:
+    if failures > 0 or fallen > 0 or pin_unreadable:
+        return 1
+    return 0
+
+
 func _fallen_checks() -> PackedStringArray:
     var out := PackedStringArray()
-    if not FileAccess.file_exists(CHECK_COUNTS):
+    # ⚠ THE UNREADABLE CASES ARE `pin_problem`'s AND THIS FUNCTION NO LONGER
+    # DECIDES THEM. Two readers of one file deciding separately whether it is
+    # usable is how they drift apart: this used to accept exactly what it could
+    # parse and say nothing about the rest. `_finish` gates on the refusal before
+    # this runs, so an empty return here now means genuinely nothing to report.
+    if pin_problem(CHECK_COUNTS) != "":
         return out
     var doc = JSON.parse_string(
             FileAccess.open(CHECK_COUNTS, FileAccess.READ).get_as_text())
@@ -780,6 +867,18 @@ func _finish() -> void:
         _write_check_counts()
         quit(0)
         return
+    # ⚠⚠ THE PIN'S READABILITY IS DECIDED BEFORE ITS CONTENTS, AND IT REDS THE
+    # RUN (§25 883). See `pin_problem` for why this is a failure and not a skip.
+    # It is printed FIRST because the `CHECKS FELL` count below is meaningless
+    # when it did not run, and a reader scanning for zeros should meet the
+    # reason before the zero.
+    var pin_bad := pin_problem(CHECK_COUNTS)
+    if pin_bad != "":
+        printerr("PIN UNREADABLE: %s" % pin_bad)
+        printerr("The per-test fall guard DID NOT RUN, so a `CHECKS FELL` count of 0 below "
+                + "says nothing at all. This reds the run deliberately: an unverifiable "
+                + "guard is not a passing one, and the alternative is a green log whose "
+                + "strongest line cannot be told from silence.")
     var fallen := _fallen_checks()
     for line in fallen:
         printerr("CHECKS FELL: %s" % line)
@@ -790,17 +889,25 @@ func _finish() -> void:
                 + "this is per test. If the fall is intended -- an artefact carries less, a "
                 + "test was narrowed -- re-pin with `bash tools/pin_check_counts.sh` and let "
                 + "the diff say so.")
-    if _failures.is_empty() and fallen.is_empty():
+    # ⚠ THE EXIT CODE COMES FROM `exit_code_for` AND THE MESSAGES BRANCH BESIDE
+    # IT. The branches say WHICH of the three fired; the number does not depend
+    # on which branch printed.
+    var code := exit_code_for(_failures.size(), fallen.size(), pin_bad != "")
+    if code == 0:
         print("OK -- %d checks passed" % _checks)
-        quit(0)
+        quit(code)
+    elif _failures.is_empty() and fallen.is_empty():
+        printerr("%d checks passed, and the check pin could not be read, so no row was "
+                % _checks + "enforced")
+        quit(code)
     elif _failures.is_empty():
         printerr("%d checks passed, and the count fell" % _checks)
-        quit(1)
+        quit(code)
     else:
         for f in _failures:
             printerr("FAIL: %s" % f)
         printerr("%d of %d checks failed" % [_failures.size(), _checks])
-        quit(1)
+        quit(code)
 
 
 ## Per-test check counts, so a check that stops running is visible even when the
@@ -2583,6 +2690,111 @@ func test_the_conditions_coverage_holds_its_relations_and_pins_today_s_rows() ->
             + "war/aftermath/overlap sizes, the overlap being the damaged set, the stage "
             + "histogram, the null-stage join, and both files' event vocabularies.")
                     % cross_years.size())
+
+
+# --------------------------------------------------------------------------
+# §25 883: an unreadable pin refuses out loud and reds the run
+# --------------------------------------------------------------------------
+
+func _write_pin_control(name: String, body: String) -> String:
+    var dir := "user://pin_control/"
+    DirAccess.make_dir_recursive_absolute(dir)
+    var path := dir + name
+    var w := FileAccess.open(path, FileAccess.WRITE)
+    w.store_string(body)
+    w.close()
+    return path
+
+
+func test_an_unreadable_check_pin_refuses_out_loud_and_reds_the_run() -> void:
+    """§25 883. THE GUARD THAT COULD GO ABSENT WITHOUT SAYING SO.
+
+    `_fallen_checks` returned an empty list when the pin was missing or
+    unparseable -- and an empty list is exactly what a clean comparison returns.
+    `CHECKS FELL 0` therefore meant either "every row held" or "the guard never
+    ran", and nothing in the log could tell those apart.
+
+    ⚠ THE COST WAS PAID AND MEASURED, WHICH IS WHY THIS IS NOT A STYLE FIX. At
+    Landing G's verification gate -- the run whose whole purpose was to show a
+    fresh pin held -- the only way to establish that the comparison had HAPPENED
+    was to parse the pin by hand afterwards. A check that someone has to
+    remember is not a check.
+
+    ⚠⚠ THESE CONTROLS ARE REAL FILES, NOT STRINGS HANDED TO A REPLICA. The
+    decision under test is `pin_problem`'s reading of a FILE -- whether it
+    exists, opens, parses, and carries `counts` -- so a test that passed it a
+    string would be testing my restatement of that reading. They are written
+    under `user://` and the production path is asserted separately, so the
+    function is exercised on both synthetic failures AND the committed pin.
+    """
+    # ---- THE FIVE WAYS A PIN IS UNUSABLE, each a real file on disk ----
+    var absent := "user://pin_control/does_not_exist.json"
+    if FileAccess.file_exists(absent):
+        DirAccess.remove_absolute(absent)
+    var cases := [
+        {"what": "absent", "path": absent, "says": "ABSENT"},
+        {"what": "empty", "path": _write_pin_control("empty.json", ""), "says": "EMPTY"},
+        {"what": "not JSON at all", "path": _write_pin_control("junk.json", "{not json"),
+                "says": "not valid JSON"},
+        {"what": "a JSON array, not an object",
+                "path": _write_pin_control("array.json", "[1, 2, 3]"),
+                "says": "not a JSON object"},
+        {"what": "an object with no `counts`",
+                "path": _write_pin_control("nocounts.json", "{\"artefacts_seen\": {}}"),
+                "says": "no `counts`"},
+    ]
+    for entry in cases:
+        var c: Dictionary = entry
+        var problem := pin_problem(str(c["path"]))
+        check(problem != "",
+                ("a pin that is %s was accepted silently. Every one of these returns the same "
+                + "empty fall list as a clean comparison, so accepting it makes `CHECKS FELL "
+                + "0` unfalsifiable -- which is the whole of §25 883.") % str(c["what"]))
+        check(problem.contains(str(c["says"])) and problem.contains(str(c["path"])),
+                ("the refusal for a pin that is %s neither said `%s` nor named the file: %s. "
+                + "A refusal that does not say WHICH file and WHY sends the next reader to "
+                + "guess, and the guess is usually that the suite is broken.")
+                        % [str(c["what"]), str(c["says"]), problem])
+
+    # ⚠ THE CONTROL THAT STOPS THIS BEING A FUNCTION THAT ALWAYS REFUSES. A
+    # guard which rejects every pin would pass all five checks above and red
+    # every run forever, which is a worse defect than the silence it replaces.
+    var good := _write_pin_control("good.json",
+            "{\"artefacts_seen\": {}, \"counts\": {\"test_x\": 3}}")
+    check(pin_problem(good) == "",
+            ("a well-formed pin was REFUSED: %s. The five checks above would all pass for a "
+            + "function that refused everything, so this is what makes them evidence.")
+                    % pin_problem(good))
+
+    # ⚠⚠ AND THE COMMITTED PIN ITSELF, so the function is bound to production
+    # and not only to files this test wrote. If this ever refuses, the gate is
+    # about to red for a real reason and this check names it first.
+    check(pin_problem(CHECK_COUNTS) == "",
+            ("the COMMITTED pin at %s is refused by its own guard: %s. This is not a test "
+            + "defect -- it means the tree's pin is unusable and no row is being enforced.")
+                    % [CHECK_COUNTS, pin_problem(CHECK_COUNTS)])
+
+    # ---- AND THE VERDICT: AN UNREADABLE PIN ALONE MUST RED THE RUN ----
+    #
+    # ⚠ THE EXIT CODE IS EXERCISED HERE RATHER THAN INFERRED FROM `_finish`,
+    # which cannot be called twice in a run. `_finish` CALLS `exit_code_for`, so
+    # there is one verdict and this is it -- the `--pin-counts` path once carried
+    # its own copy and was green by construction.
+    check(exit_code_for(0, 0, false) == 0,
+            "a clean run must exit 0, or the gate reds on every green suite")
+    check(exit_code_for(0, 0, true) == 1,
+            "AN UNREADABLE PIN ALONE MUST RED THE RUN. This is the clause §25 883 exists for: "
+            + "with no failures and no falls, a run that could not read its pin used to exit 0 "
+            + "and print ALL GREEN, and the one line that would have said otherwise was "
+            + "indistinguishable from success.")
+    check(exit_code_for(1, 0, false) == 1, "a failure must red the run")
+    check(exit_code_for(0, 1, false) == 1, "a fallen count must red the run")
+    check(exit_code_for(1, 1, true) == 1, "all three together must red the run")
+    # ⚠ AND THE THREE ARE INDEPENDENT, so none masks another: each pair reds too.
+    check(exit_code_for(1, 1, false) == 1 and exit_code_for(1, 0, true) == 1
+                    and exit_code_for(0, 1, true) == 1,
+            "a pair of causes must red the run; if one masked another, the log would name the "
+            + "wrong reason and a reader would fix the wrong thing")
 
 
 func test_the_explorer_s_transform_round_trips_and_refuses_an_unmeasurable_view() -> void:

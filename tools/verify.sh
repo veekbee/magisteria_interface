@@ -660,7 +660,8 @@ echo "== the suite log's anchored zeros =="
 # The string's presence there is evidence the control fired.
 anchored_zeros() {   # anchored_zeros <log>; non-zero if any pattern appears
   local log="$1" bad=0 n pat
-  for pat in '^FAIL: ' '^CHECKS FELL: ' 'NOT ENFORCED' ': SKIPPED' 'String formatting error'; do
+  for pat in '^FAIL: ' '^CHECKS FELL: ' '^PIN UNREADABLE: ' 'NOT ENFORCED' ': SKIPPED' \
+            'String formatting error'; do
     n=$(grep -cE "$pat" "$log" 2>/dev/null || true)
     printf '   %-26s %s\n' "$pat" "${n:-0}"
     if [ "${n:-0}" -ne 0 ]; then bad=1; fi
@@ -674,29 +675,66 @@ else
 fi
 # AND THE ROW HAS A NEGATIVE CONTROL ON THE SAME CODE PATH, because a row that
 # cannot fire is not a row -- the lesson `compile_check.gd` and
-# `fetch_artefacts.py --selftest` both learned the hard way. A planted log
-# carrying one of each must make the function return non-zero.
-zctl=$(mktemp -t anchored)
-printf 'FAIL: planted\nCHECKS FELL: planted\nNOT ENFORCED\nx: SKIPPED\nString formatting error\n' > "$zctl"
-if anchored_zeros "$zctl" >/dev/null; then
-  echo "-- the anchored-zero row does not discriminate: a planted log passed it"; fail=1
-fi
-rm -f "$zctl"
-# ⚠ THE SIXTH ANCHORED ZERO, `^-- `, IS NOT GREPPABLE FROM IN HERE: those lines
-# ARE this script's own output and it does not tee itself. Its invariant is that
-# every `-- ` line sets `fail=1`, and that was AUDITED STATICALLY rather than
-# left as prose: all 16 print sites do set it -- four of them several lines
-# later, and one only through `$probs`, which reaches `fail=1` at the
-# pin-verdict row. A NEW PRINT SITE THAT FORGOT IT WOULD RESTORE THE GAP, which
-# is why the count is named here: re-audit when one is added.
+# `fetch_artefacts.py --selftest` both learned the hard way.
 #
-# ⚠⚠ AND THE COUNT ALREADY MOVED ONCE, BY THIS ROW'S OWN HAND. It was written
-# as 14, audited at 14, and committed at 14 -- while the two branches directly
-# above added the fifteenth and sixteenth in the same edit. A hand-typed count
-# describing the file it sits in is stale the moment that file grows, which is
-# the defect this row exists to mechanise one level down. Corrected forward
-# rather than amended, because a number silently rewritten is a number nobody
-# can date.
+# ⚠⚠ THE CONTROL IS PER PATTERN NOW, AND IT WAS NOT. It planted one of each in a
+# SINGLE log and asserted the function returned non-zero -- which it would have
+# done on the strength of any one pattern, so a MISTYPED pattern among the
+# others was invisible. That is the asymmetric-guard shape: the guard grew a
+# sixth pattern for §25 883 and the control would have certified it without ever
+# matching it. Each pattern is now planted ALONE and must fire on its own.
+#
+# ⚠ THE PATTERN LIST IS NOT RETYPED HERE. It is read out of the function above
+# by `declare -f`, so the control cannot drift from the guard it controls -- a
+# second copy of the list is how the two lists disagree.
+zpats=$(declare -f anchored_zeros | sed -n "s/^ *for pat in //p" | tr -d "\\\\" | sed "s/; do//")
+eval "set -- $zpats"
+zn=0
+for pat in "$@"; do
+  zn=$((zn + 1))
+  zctl=$(mktemp -t anchored)
+  # The pattern is a grep regex; the planted line is it with the anchor removed,
+  # so the line it writes is one the pattern must match.
+  printf '%s\n' "$(printf '%s' "$pat" | sed 's/^\^//')planted" > "$zctl"
+  if anchored_zeros "$zctl" >/dev/null; then
+    echo "-- the anchored-zero row does not discriminate on [$pat]: a log carrying only it passed"
+    fail=1
+  fi
+  rm -f "$zctl"
+done
+if [ "$zn" -ne 6 ]; then
+  echo "-- the anchored-zero control read $zn pattern(s) out of the function, not 6"; fail=1
+else
+  echo "   ok -- each of the $zn anchored patterns fires on its own, planted alone"
+fi
+# ⚠ THE LAST ANCHORED ZERO, `^-- `, IS NOT GREPPABLE FROM IN HERE: those lines
+# ARE this script's own output and it does not tee itself. Its invariant is that
+# every `-- ` line sets `fail=1`, and that is AUDITED STATICALLY rather than
+# left as prose.
+#
+# ⚠⚠ THE COUNT IS DATED AND CARRIES HOW TO RE-DERIVE IT, because it has gone
+# stale TWICE by this row's own hand. **17 print sites as of §25 883, all of
+# them setting `fail=1`** -- most on the same line, several a few lines later,
+# and one only through `$probs`, which reaches `fail=1` at the pin-verdict row.
+# Re-derive rather than trust: every line matching `echo "-- ` must have
+# `fail=1` in its branch, and the audit is to read each one, NOT to grep for
+# adjacency -- two of the seventeen set it five lines and fourteen lines away
+# respectively, so a window-based check reports them as gaps and a reader who
+# trusts the window will "fix" something that is not broken. That happened
+# during this very edit.
+#
+# IT WAS WRITTEN AS 14, AUDITED AT 14 AND COMMITTED AT 14 while two branches
+# above added the fifteenth and sixteenth in the same edit; §25 883 then added
+# the seventeenth. A hand-typed count describing the file it sits in is stale
+# the moment that file grows, which is the defect this row mechanises one level
+# down. Corrected forward each time rather than amended, because a number
+# silently rewritten is a number nobody can date.
+#
+# ⚠ AND `^-- ` IS NO LONGER "THE SIXTH". The pattern loop above carries six
+# patterns since §25 883 added `^PIN UNREADABLE: `, so this one is the seventh
+# anchored zero. The ordinal was wrong the instant that pattern landed, which is
+# the same class of staleness as the count below it -- named here rather than
+# quietly renumbered.
 
 echo
 [ "$fail" -eq 0 ] && echo "ALL GREEN" || echo "FAILED"
