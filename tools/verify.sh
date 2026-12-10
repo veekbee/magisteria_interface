@@ -668,8 +668,25 @@ anchored_zeros() {   # anchored_zeros <log>; non-zero if any pattern appears
   done
   return "$bad"
 }
+# ⚠⚠ THE SIZE OF THE LIST IS DERIVED, NOT TYPED, AND THAT IS NOT A STYLE CHOICE.
+# The absence row below read "all five anchored patterns" for a whole landing
+# after §25 883 added the sixth. The mechanism was right the entire time -- all
+# six were checked and all six printed -- so nothing went unguarded. The ROW
+# LIED ABOUT WHAT IT HAD DONE, which is worse than a row that is merely missing,
+# because a reader trusts it and a reader is all it is for. A figure that can be
+# derived from the thing it describes is right only by coincidence when typed.
+# Derived here, once, and used by BOTH rows below.
+zpats=$(declare -f anchored_zeros | sed -n "s/^ *for pat in //p" | tr -d "\\\\" | sed "s/; do//")
+eval "set -- $zpats"
+znum=$#
+# ⚠ THE LITERAL 6 STAYS HERE AND ONLY HERE. It is an assertion, not a label: a
+# seventh pattern reds this run and makes whoever added it look at this block.
+# That is the opposite job from a count inside a message, which only describes.
+if [ "$znum" -ne 6 ]; then
+  echo "-- the anchored-zero control read $znum pattern(s) out of the function, not 6"; fail=1
+fi
 if anchored_zeros /tmp/test.log; then
-  echo "   ok -- all five anchored patterns absent from the suite log"
+  echo "   ok -- all $znum anchored patterns absent from the suite log"
 else
   echo "-- an anchored zero is non-zero in the suite log, counted above"; fail=1
 fi
@@ -687,25 +704,31 @@ fi
 # ⚠ THE PATTERN LIST IS NOT RETYPED HERE. It is read out of the function above
 # by `declare -f`, so the control cannot drift from the guard it controls -- a
 # second copy of the list is how the two lists disagree.
-zpats=$(declare -f anchored_zeros | sed -n "s/^ *for pat in //p" | tr -d "\\\\" | sed "s/; do//")
-eval "set -- $zpats"
-zn=0
+# ⚠⚠ AND THE OK ROW BELOW USED TO BE ABLE TO PRINT ON TOP OF ITS OWN FAILURE.
+# It was gated on `zn -ne 6`, and `zn` only counted ITERATIONS -- so a pattern
+# that failed to discriminate printed its `--` line, set fail=1, and then this
+# block still announced "each of the 6 anchored patterns fires on its own".
+# The run reds either way, so nothing was ever missed; what was wrong is that
+# the log carried a false ok row beside the failure that contradicted it, and a
+# reader scanning for ok rows would have found confirmation. Same defect as the
+# typed "five" in a different place: a row claiming more than it did. `zbad`
+# now records a real failure, and the ok row is withheld on one.
+zbad=0
 for pat in "$@"; do
-  zn=$((zn + 1))
   zctl=$(mktemp -t anchored)
   # The pattern is a grep regex; the planted line is it with the anchor removed,
   # so the line it writes is one the pattern must match.
   printf '%s\n' "$(printf '%s' "$pat" | sed 's/^\^//')planted" > "$zctl"
   if anchored_zeros "$zctl" >/dev/null; then
     echo "-- the anchored-zero row does not discriminate on [$pat]: a log carrying only it passed"
-    fail=1
+    fail=1; zbad=$((zbad + 1))
   fi
   rm -f "$zctl"
 done
-if [ "$zn" -ne 6 ]; then
-  echo "-- the anchored-zero control read $zn pattern(s) out of the function, not 6"; fail=1
+if [ "$zbad" -eq 0 ]; then
+  echo "   ok -- each of the $znum anchored patterns fires on its own, planted alone"
 else
-  echo "   ok -- each of the $zn anchored patterns fires on its own, planted alone"
+  echo "-- $zbad of $znum anchored patterns did not fire when planted alone, named above"
 fi
 # ⚠ THE LAST ANCHORED ZERO, `^-- `, IS NOT GREPPABLE FROM IN HERE: those lines
 # ARE this script's own output and it does not tee itself. Its invariant is that
@@ -713,28 +736,50 @@ fi
 # left as prose.
 #
 # ⚠⚠ THE COUNT IS DATED AND CARRIES HOW TO RE-DERIVE IT, because it has gone
-# stale TWICE by this row's own hand. **17 print sites as of §25 883, all of
-# them setting `fail=1`** -- most on the same line, several a few lines later,
-# and one only through `$probs`, which reaches `fail=1` at the pin-verdict row.
+# stale THREE TIMES by this row's own hand. **18 print sites as of the derived
+# anchored-zero count, all of them setting `fail=1`** -- most on the same line,
+# several a few lines later, one only through `$probs`, which reaches `fail=1`
+# at the pin-verdict row, and now one through a COUNTER.
 # Re-derive rather than trust: every line matching `echo "-- ` must have
 # `fail=1` in its branch, and the audit is to read each one, NOT to grep for
-# adjacency -- two of the seventeen set it five lines and fourteen lines away
-# respectively, so a window-based check reports them as gaps and a reader who
-# trusts the window will "fix" something that is not broken. That happened
-# during this very edit.
+# adjacency -- three of the eighteen now set it at a distance, so a
+# window-based check reports them as gaps and a reader who trusts the window
+# will "fix" something that is not broken. That happened during the §25 883
+# edit.
+#
+# ⚠⚠ DO NOT RE-DERIVE THIS WITH A BARE `grep -c 'echo "-- '`. That count
+# includes the comment lines that QUOTE the pattern in order to describe it --
+# this block is itself written in the language it counts, so it counts itself.
+# I wrote "the grep returns 19" here and it returned 20 before the edit was
+# finished, because saying so added another quoting line. The figure moved as I
+# described it. Grep the EXECUTABLE lines, which is stable:
+#     grep -nE 'echo "-- ' tools/verify.sh | grep -vE ':[[:space:]]*#' | grep -c .
+# That gives 18. The lesson generalises past this file: a count of a pattern,
+# taken over text that discusses the pattern, measures the discussion too.
+#
+# ⚠ THE EIGHTEENTH IS REACHED THROUGH `zbad`, NOT THROUGH AN ADJACENT
+# ASSIGNMENT. It prints only when `zbad` is non-zero, and `zbad` is incremented
+# on the same line as `fail=1` inside the per-pattern loop above -- so the
+# invariant holds, but it holds through a counter set on an earlier iteration
+# rather than in this branch. It is the furthest-removed of the eighteen and the
+# only one whose `fail=1` may sit in a different loop pass entirely.
 #
 # IT WAS WRITTEN AS 14, AUDITED AT 14 AND COMMITTED AT 14 while two branches
 # above added the fifteenth and sixteenth in the same edit; §25 883 then added
-# the seventeenth. A hand-typed count describing the file it sits in is stale
-# the moment that file grows, which is the defect this row mechanises one level
-# down. Corrected forward each time rather than amended, because a number
-# silently rewritten is a number nobody can date.
+# the seventeenth, and deriving the anchored-zero count added the eighteenth.
+# A hand-typed count describing the file it sits in is stale the moment that
+# file grows, which is the defect this row mechanises one level down. Corrected
+# forward each time rather than amended, because a number silently rewritten is
+# a number nobody can date.
 #
 # ⚠ AND `^-- ` IS NO LONGER "THE SIXTH". The pattern loop above carries six
 # patterns since §25 883 added `^PIN UNREADABLE: `, so this one is the seventh
 # anchored zero. The ordinal was wrong the instant that pattern landed, which is
 # the same class of staleness as the count below it -- named here rather than
-# quietly renumbered.
+# quietly renumbered. ⚠ This ordinal is now the LAST hand-typed figure in this
+# block: the list's size is derived above and printed from `$znum`. If a seventh
+# pattern is ever added, the `-ne 6` assertion reds the run and this sentence is
+# the other place to correct.
 
 echo
 [ "$fail" -eq 0 ] && echo "ALL GREEN" || echo "FAILED"

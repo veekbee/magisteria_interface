@@ -95,6 +95,7 @@
     "test_an_envelope_does_not_refuse_a_value_for_being_uncertain": 11,
     "test_an_exponent_that_inverts_the_rescale_is_refused": 19,
     "test_an_overlay_refuses_a_bundle_it_did_not_bind_against": 2,
+    "test_an_unreadable_check_pin_refuses_out_loud_and_reds_the_run": 20,
     "test_an_unwritten_tile_is_empty_ground_and_not_a_missing_fetch": 7,
     "test_aspect_is_read_through_its_validity_byte_and_never_around_it": 5,
     "test_bicubic_does_not_terrace": 2,
