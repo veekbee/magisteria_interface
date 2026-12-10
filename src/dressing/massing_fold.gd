@@ -155,21 +155,45 @@ const DEFERRED_NEEDS_BANDS_AND_POSITIONS: Array[String] = []
 const CARRIED_NOT_DERIVED: Array[String] = []
 
 ## The four this fold derives from published rules while THE ORACLE CANNOT TELL.
-## Each takes exactly ONE value across all 2,650 states -- `damage` null,
+## Each takes exactly ONE value across every oracle state -- `damage` null,
 ## `damage_year` null, `decay` 0, `occupied` false -- so a comparison on them
 ## discriminates nothing: a fold that hard-coded those four would pass
 ## identically to this one.
 ##
-## THE CAUSE IS STRUCTURAL, NOT A SAMPLING ACCIDENT. The city's 70,586 rows
-## carry six event types -- `zoned`, `built`, `filtered`, `route_laid`,
-## `feature_placed`, `densified` -- and no `cleared`, `renewed`,
-## `sink_designated`, `decayed` or `occupied` row anywhere, because the war and
-## the aftermath are GA-6 and GA-7 and are not built. No choice of check tiles
-## would help.
+## ⚠⚠ NO TOTAL IS TYPED HERE, AND THAT IS THE REPAIR. The count is whatever
+## `_oracle_states` derives from the check file -- each entry's own state plus
+## its present `N`/`S`/`E`/`W` neighbours, over the entries the pin's `n_tiles`
+## declares -- and the suite asserts the entry count against that pin rather
+## than against a number in a comment. Dated, because it moved: **2,609 states
+## at `n_tiles` 535 since `9f2f636`**, and **2,650 at `n_tiles` 544 before it**,
+## when §25 backlog 829's flip regrew both `ga-*` dressings. The old figure was
+## CORRECT when it was written and silently wrong a week later, while the pin's
+## own `n_tiles` stayed current the whole time -- because something reads the
+## pin and nothing read the prose. That asymmetry is the defect, not the digit.
+##
+## ⚠⚠ AND THE CAUSE IS THE ORACLE'S YEARS, NOT AN UNBUILT WAR. This paragraph
+## used to read *"because the war and the aftermath are GA-6 and GA-7 and are
+## not built"*. **That is false:** both are built and fetched, and their rows
+## carry `damaged`, `cleared`, `decayed` and `occupied` in quantity. The
+## constancy it explained is still true for a durable reason instead -- all
+## three check files declare years 1890, 1940, 1990 and 2039, and `t_war` is
+## 2040, so **THE ORACLE'S LATEST YEAR IS EXACTLY ONE BEFORE THE WAR**. No
+## choice of check tiles and no fetch can make it discriminate these four.
+## `test_the_four_unexercised_massing_fields_are_constant_in_the_oracle` ASSERTS
+## that premise from both files -- the oracle's declared years and `war.json` --
+## rather than explaining it, which is precisely what this comment failed to do.
+##
+## ⚠ UNEXERCISED AGAINST THE ORACLE IS NOT UNVERIFIED.
+## `test_the_four_fields_are_verified_against_the_war_and_aftermath_rows`
+## compares all four against the real rows. Two different claims, both true, and
+## neither retires the other.
 ##
 ## THEY ARE STILL IMPLEMENTED FROM THE PUBLISHED MAPPING rather than hard-coded
 ## to their constant values, because a constant is indistinguishable from the
-## rule right up to the moment GA-6 lands and then wrong.
+## rule right up to the moment the war's rows land -- and **that moment has
+## come**. A fold that had hard-coded these four would now be wrong wherever it
+## meets those rows, which is the sentence this comment used to write in the
+## future tense.
 const DERIVED_NOT_EXERCISED: Array[String] = ["damage", "damage_year", "decay", "occupied"]
 
 ## What a field says when this fold cannot determine it. A STRING AND NOT NULL,

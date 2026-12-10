@@ -20626,7 +20626,15 @@ func _doc_at(path: String) -> Dictionary:
 
 
 ## Every oracle state in the check file: each entry's own tile AND its present
-## neighbours, which is 2,650 states for the ground city.
+## neighbours.
+##
+## ⚠ THE TOTAL IS NOT TYPED HERE, BECAUSE A TYPED ONE WENT STALE. It is the
+## entries the pin's `n_tiles` declares plus however many of their four
+## neighbours are present: **2,609 for the ground city at `n_tiles` 535 since
+## `9f2f636`**, and **2,650 at `n_tiles` 544 before it**, when §25 backlog 829's
+## flip regrew the city. Both figures were right about their own version, which
+## is why each is written with the version it belongs to rather than one of them
+## being corrected into the other.
 ##
 ## THE NEIGHBOURS ARE A DICTIONARY KEYED `N`/`S`/`E`/`W` AND AN ABSENT ONE IS
 ## NULL. Read as a list it looks like four records; read as a dictionary without
@@ -20869,9 +20877,34 @@ func test_the_four_unexercised_massing_fields_are_constant_in_the_oracle() -> vo
         print("massing constancy: SKIPPED -- the ground city's check tiles are not fetched")
         return
     var states := _oracle_states(check_doc)
-    check(states.size() > 2000,
-            "the oracle yielded %d states, too few to be the ground city's 2,650"
-                    % states.size())
+    # ⚠⚠ THE COVERAGE IS CHECKED AGAINST THE PIN, NOT AGAINST A TYPED TOTAL. This
+    # read `states.size() > 2000` with the message naming "the ground city's
+    # 2,650" -- a floor that would have held just as well at 2,100, beside a
+    # figure that stopped being true when `9f2f636` regrew the city from 544
+    # check entries to 535. The pin's `n_tiles` is the declaration of how many
+    # entries the file carries, and it is what a truncated or re-emitted read has
+    # to disagree with; a bound derived from the entries this run happened to
+    # read could not catch a truncation at all, because both sides would shrink
+    # together.
+    #
+    # ⚠ THE PIN'S PATH IS DERIVED FROM THE CHECK FILE'S OWN, so the two cannot be
+    # pointed at different dressings. The pin is COMMITTED, unlike the check file
+    # it describes, so an unreadable one is a defect here and not an unfetched
+    # clone -- which is why `n_tiles` absent reads as a failure rather than
+    # defaulting to something that passes.
+    var pin := _doc_at(GROUND_CHECK.get_base_dir() + "/PIN")
+    var declared := int(pin.get("n_tiles", -1))
+    var entries := (check_doc.get("tiles", []) as Array).size()
+    check(declared > 0,
+            ("the ground city's massing pin declares no usable `n_tiles` (read %d), so there "
+            + "is nothing to check the %d entries against. The pin is committed, so this is "
+            + "not an unfetched clone.") % [declared, entries])
+    check(entries == declared,
+            ("the check file carries %d entries and its pin declares `n_tiles` %d. The suite "
+            + "read a different file than the pin describes, or read it partially -- and a "
+            + "partial read is the absence-read-as-a-pass shape, because every per-state "
+            + "measurement below would simply be taken over fewer states. %d oracle states "
+            + "were derived from those entries.") % [entries, declared, states.size()])
     var widest := 0
     for field in MassingFold.DERIVED_NOT_EXERCISED:
         var values := {}
