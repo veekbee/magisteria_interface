@@ -571,6 +571,27 @@ static func pin_problem(path: String) -> String:
     if typeof((doc as Dictionary).get("counts")) != TYPE_DICTIONARY:
         return ("the pin at %s carries no `counts` object, so there are no rows to compare "
                 + "and a fall in any test would be invisible.") % path
+    # ⚠⚠ AN EMPTY `counts` IS STRUCTURALLY VALID AND ENFORCES NOTHING, which is
+    # this row's harm rather than a neighbouring one. The guard would iterate
+    # zero pinned rows, find no fall, and the gate would print `CHECKS FELL 0`
+    # having compared not one test -- indistinguishable from a run where every
+    # row held. The word in the original done condition was "unreadable", and
+    # THAT WORDING WAS NARROWER THAN THE HARM: a pin can be perfectly readable
+    # and still enforce nothing. Refused by name so the two cases cannot be
+    # confused by whoever reads the refusal.
+    #
+    # ⚠ AND IT CANNOT MISFIRE ON THE GATE'S OWN CONTROLS, which was checked
+    # rather than assumed: `--control-no-failure` DOES write a pin with an empty
+    # `counts` (it skips the suite), but that path returns from `_finish` before
+    # this function is reached, and `tools/verify.sh` restores the real pin
+    # afterwards and compares digests. If that restore ever fails, the next run
+    # now REDS here instead of silently enforcing nothing -- which is the
+    # improvement, not a hazard.
+    if (((doc as Dictionary)["counts"]) as Dictionary).is_empty():
+        return ("the pin at %s carries an EMPTY `counts` object. It parses, so nothing calls "
+                + "it broken -- and it enforces NOT ONE ROW: the fall guard would compare "
+                + "zero tests, report nothing, and the gate would print `CHECKS FELL 0` "
+                + "having checked nothing at all.") % path
     return ""
 
 
@@ -2720,6 +2741,14 @@ func test_an_unreadable_check_pin_refuses_out_loud_and_reds_the_run() -> void:
     was to parse the pin by hand afterwards. A check that someone has to
     remember is not a check.
 
+    ⚠⚠ AND "UNREADABLE" WAS NARROWER THAN THE HARM, which is why the sixth case
+    exists. A pin whose `counts` object is EMPTY parses perfectly and enforces
+    not one row: the guard compares zero tests and the gate prints CHECKS FELL 0
+    having checked nothing. That is the same harm -- a gate passing with the
+    guard effectively absent -- reached through a file nothing would call broken.
+    The five malformed cases and this readable one are refused by DIFFERENT
+    names, so a reader of the refusal knows which they have.
+
     ⚠⚠ THESE CONTROLS ARE REAL FILES, NOT STRINGS HANDED TO A REPLICA. The
     decision under test is `pin_problem`'s reading of a FILE -- whether it
     exists, opens, parses, and carries `counts` -- so a test that passed it a
@@ -2742,6 +2771,13 @@ func test_an_unreadable_check_pin_refuses_out_loud_and_reds_the_run() -> void:
         {"what": "an object with no `counts`",
                 "path": _write_pin_control("nocounts.json", "{\"artefacts_seen\": {}}"),
                 "says": "no `counts`"},
+        # ⚠ THE READABLE PIN THAT ENFORCES NOTHING. Every other case here is
+        # malformed; this one parses cleanly and is still useless, which is why
+        # "unreadable" was the wrong word for the harm.
+        {"what": "an object whose `counts` is EMPTY",
+                "path": _write_pin_control("emptycounts.json",
+                        "{\"artefacts_seen\": {}, \"counts\": {}}"),
+                "says": "EMPTY `counts`"},
     ]
     for entry in cases:
         var c: Dictionary = entry
