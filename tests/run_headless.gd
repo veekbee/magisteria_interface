@@ -509,11 +509,6 @@ func _process(_delta: float) -> bool:
 const CHECK_COUNTS := "res://tests/check_counts.json"
 
 
-## Which tests contributed fewer checks than the pin says they did.
-##
-## Reported before the pass/fail line, because a suite that says ALL GREEN
-## having quietly stopped running something has answered a different question
-## from the one the reader asked.
 ## WHY AN UNREADABLE PIN IS A FAILURE AND NOT A SILENCE (§25 883).
 ##
 ## ⚠⚠ `_fallen_checks` USED TO RETURN AN EMPTY LIST ON BOTH OF ITS EARLY EXITS --
@@ -616,6 +611,23 @@ static func exit_code_for(failures: int, fallen: int, pin_unreadable: bool) -> i
     return 0
 
 
+## Which pinned ROWS contributed fewer checks than the pin says they did.
+##
+## Reported before the pass/fail line, because a suite that says ALL GREEN
+## having quietly stopped running something has answered a different question
+## from the one the reader asked.
+##
+## ⚠⚠ "ROWS", NOT "TESTS" -- the `_outside_any_test` bucket is a pinned key and
+## this loop iterates every one of them, so a reported fall can be the bucket.
+##
+## ⚠⚠ AND THIS DOCSTRING WAS DOCUMENTING THE WRONG FUNCTION. It was written for
+## this one; §25 883 (`e0c6644`) inserted `pin_problem` directly beneath it, which
+## left the summary sitting above a readability check that returns no such list.
+## Verified against `e0c6644^`, where these lines stood here. AN INSERTION UNDER
+## AN EXISTING DOCSTRING RE-ATTACHES IT SILENTLY: nothing warns, the compiler
+## cannot care, and the prose stays plausible to a reader because both functions
+## are about the same pin. Adding a function above an existing one means reading
+## what the comment above it claims to describe.
 func _fallen_checks() -> PackedStringArray:
     var out := PackedStringArray()
     # ⚠ THE UNREADABLE CASES ARE `pin_problem`'s AND THIS FUNCTION NO LONGER
@@ -641,6 +653,15 @@ func _fallen_checks() -> PackedStringArray:
     var led := _ledger()
     for name in (pinned as Dictionary):
         var was := int((pinned as Dictionary)[name])
+        # ⚠ "the test" IS RIGHT ON THIS BRANCH AND IS DELIBERATELY NOT REWORDED
+        # to match the two rows that were. The one pinned key that is not a test
+        # is the `_outside_any_test` bucket, and it CANNOT REACH HERE: `_ledger`
+        # sets that key unconditionally, so `led.has(UNATTRIBUTED)` is never
+        # false. Rewording it would also date the comment at the retirement of
+        # `test_the_surface_is_exact_at_every_tile_centre_inside_the_hull`, which
+        # quotes this string verbatim to explain why a retired row cannot be
+        # slipped past the gate. If the bucket is ever made conditional this
+        # branch becomes reachable and the wording is wrong -- change both.
         if not led.has(name):
             out.append("%s: %d -> the test did not run at all" % [str(name), was])
         elif int(led[name]) < was:
@@ -858,7 +879,28 @@ func _write_check_counts() -> void:
         "counts": out,
     }, "  ") + "\n")
     f.close()
-    print("pinned %d test(s), %d checks" % [out.size(), _checks])
+    # ⚠⚠ THIS ROW SAID "pinned 361 test(s)" AND 361 IS NOT A NUMBER OF TESTS.
+    # `_ledger` adds exactly one key that is not a test -- the `_outside_any_test`
+    # bucket -- so this figure has been the test count PLUS ONE for as long as the
+    # bucket has existed, and it read as a test count because that is the word it
+    # used. Nothing was unguarded and the pin file was never wrong: the SUM is
+    # unaffected, which is exactly why it survived this long. A row overstating
+    # its own coverage by one is still the shape of error this whole file exists
+    # to catch, and it was sitting in the tool built to catch it.
+    #
+    # ⚠ NAMING THE POPULATION IS THE FIX, NOT PICKING THE RIGHT NUMBER. Both
+    # readings are wanted: a reader diffing against the committed pin wants the
+    # KEY count (`jq ".counts | length"` gives 361), a reader asking how many
+    # tests ran wants 360. Printing one and labelling it the other is the whole
+    # defect, so print both and say which is which.
+    #
+    # The bucket is derived BY MEMBERSHIP rather than typed as a 1. It is
+    # unconditional today, so a literal would be correct today; make it
+    # conditional later and a typed 1 lies with nothing failing.
+    var bucket := 1 if out.has(UNATTRIBUTED) else 0
+    var tail := (" plus the %s bucket" % UNATTRIBUTED) if bucket == 1 else ""
+    print("pinned %d row(s) -- %d test(s)%s, %d checks"
+            % [out.size(), out.size() - bucket, tail, _checks])
 
 
 func _finish() -> void:
@@ -903,8 +945,13 @@ func _finish() -> void:
     var fallen := _fallen_checks()
     for line in fallen:
         printerr("CHECKS FELL: %s" % line)
+    # ⚠ "row(s)", NOT "test(s)". `_fallen_checks` iterates every PINNED key and
+    # the `_outside_any_test` bucket is one of them, so a fall of 1 reported here
+    # can be the bucket and not a test at all. Same mislabel the pin row above
+    # carried; this one is only wrong on the runs where it fires, which is the
+    # worst moment for a row to overstate what it found.
     if not fallen.is_empty():
-        printerr("%d test(s) contributed fewer checks than tests/check_counts.json pins. A "
+        printerr("%d row(s) contributed fewer checks than tests/check_counts.json pins. A "
                 % fallen.size()
                 + "check that stops running is invisible in a total that went up, which is why "
                 + "this is per test. If the fall is intended -- an artefact carries less, a "
