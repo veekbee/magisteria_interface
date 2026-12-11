@@ -78,8 +78,8 @@ PINS = ("contract/PIN", "assets/fixture/PIN", "assets/terrain/PIN",
         "assets/dressing_readout/da6-compact/PIN",
         "assets/dressing_dem/city/PIN",
         "assets/dressing_dem/ga-1504000507/PIN",
-        "assets/war/91e847f256c9cfb7/PIN",
-        "assets/aftermath/91e847f256c9cfb7/PIN",
+        "assets/war/4c9fa8d461174ddf/PIN",
+        "assets/aftermath/4c9fa8d461174ddf/PIN",
         "assets/dressing_pins/PIN")
 #: ⚠ THE WAR'S AND THE AFTERMATH'S PINS ARE THE EIGHTH EDIT A NEW FETCHED
 #: DIRECTORY NEEDS, AND `unlisted_pins()` IS WHAT SAID SO. `tools/verify.sh`'s

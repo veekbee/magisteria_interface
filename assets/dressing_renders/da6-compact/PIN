@@ -16,16 +16,16 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_renders/da6-compact"
   },
-  "artefact_committed_at": "924330fc8c7555a593cf72ef30ee5451e58b4a89",
-  "_artefact_committed_at_note": "⚠ RE-PINNED 2026-11-27 AT GA-4 ITEM 3b, AND THE RE-PIN IS THE POINT OF THE ENTRY. This pin named `ceb4a0af2b5e` and SIX OF ITS SEVEN DIGESTS WERE STALE -- not because anything here was wrong, but because the upstream artefact moved twice and nothing in this client could notice. GA-3's merge rewrote all four fold references and `render.json` to add `born` and `born_class`; §25 backlog 794 (2) then moved `centres.json` and `render.json` again. A DIGEST PIN ASSERTS SELF-CONSISTENCY AND NEVER CURRENCY, so the comparison this reference anchors read GREEN while measuring against a retired oracle. Found only because a ruling to re-stage the directory led to measuring all seven files instead of the one that was known to have changed. ⚠ AND THE FIELD'S OLD DEFINITION NO LONGER HOLDS AS WRITTEN. The superseded note recorded that `git log -1` named ONE commit for every file separately. It now names THREE -- palette.json has not been touched since `ceb4a0af`, the four folds were last touched at `e4788d3f`, and centres.json and render.json at `924330fc`. The value here is the DIRECTORY's last touch, and the bytes are ONE TREE STATE: every file was extracted from `df04a684`, so the pin spans one upstream TREE even though the files' individual histories diverge. That is the sense in which no pin may span two upstream commits, and it is the sense that matters -- the seven bytes belong together.",
+  "artefact_committed_at": "d5243d77e5f5b472a9b1a9af834443c3a8170f08",
+  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch that path, measured with `git log -1` at `066efbe1` for EACH file separately rather than for the directory: `d5243d77`, owner ruling 2325 step 3 (window 276) F2 -- DA-6's two dressings regrown on the arc re-run's record and plan 068af4b6. MEASURED PER FILE AT `066efbe1`: all 7 at `d5243d77`. An agreement is a result and not a property, so it is measured at every landing and never carried over. Staged to `da6-compact-renders-v4` under the manager's ruling minted at 288 on owner ruling 2252.\n\n⚠ DA-6 READS NO CATALOGUE CONTRACT AT ALL, measured on the staged bytes: its manifest's `catalogue_version` and `catalogue_contract` are both absent. So the catalogue move does not reach this dressing, and it was never \"on v3\" -- a thing it does not read cannot go stale for it.\n\n⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: ⚠ RE-PINNED 2026-11-27 AT GA-4 ITEM 3b, AND THE RE-PIN IS THE POINT OF THE ENTRY. This pin named `ceb4a0af2b5e` and SIX OF ITS SEVEN DIGESTS WERE STALE -- not because anything here was wrong, but because the upstream artefact moved twice and nothing in this client could notice. GA-3's merge rewrote all four fold references and `render.json` to add `born` and `born_class`; §25 backlog 794 (2) then moved `centres.json` and `render.json` again. A DIGEST PIN ASSERTS SELF-CONSISTENCY AND NEVER CURRENCY, so the comparison this reference anchors read GREEN while measuring against a retired oracle. Found only because a ruling to re-stage the directory led to measuring all seven files instead of the one that was known to have changed. ⚠ AND THE FIELD'S OLD DEFINITION NO LONGER HOLDS AS WRITTEN. The superseded note recorded that `git log -1` named ONE commit for every file separately. It now names THREE -- palette.json has not been touched since `ceb4a0af`, the four folds were last touched at `e4788d3f`, and centres.json and render.json at `924330fc`. The value here is the DIRECTORY's last touch, and the bytes are ONE TREE STATE: every file was extracted from `df04a684`, so the pin spans one upstream TREE even though the files' individual histories diverge. That is the sense in which no pin may span two upstream commits, and it is the sense that matters -- the seven bytes belong together.",
   "files": {
-    "fold_1890.json": "89778014550003bbab6fc12382ff23f3ab26496bc4f0126dd5c7f7974339085a",
-    "fold_1940.json": "7797da6747740fce2646bd2a5d3aabf40f579e72b54eef5e4918579550f64a97",
-    "fold_1990.json": "f1e585be449aa83a6f6c61ed9000223e0e706bc3f9c7ea3156763e6dd42a5a3b",
-    "fold_2039.json": "207e22df35c2d9a414e96cf9e34ccb9f84c9213e99a4839207566bc88566c9c9",
-    "palette.json": "2d34c62b1c969127e353bd488dc493d960ec0b10c8be169e689cfd1d71bebaeb",
-    "render.json": "e839314d0f6c149a35baafd096f5bab14b7e7ab518aadff67f83016dfb02fdfe",
-    "centres.json": "7fd8b145c1e6f79024e93c81e229c5498af09cd5cf63da68d3a60a6e9871f1e9"
+    "fold_1890.json": "e677adb278c759252d0252d2f061e4a06d0d9cc9e47924307a55221bcd60b714",
+    "fold_1940.json": "063dca53e5a6bea8dc019a6d9021554ac77ec65b7af2e33ff0c0d3a33855b133",
+    "fold_1990.json": "c523d3a3a0a632de017911234c9a772b091fc8890edfb3d2684a2ba01c5c38f5",
+    "fold_2039.json": "37dab61cfe795895e0b1a006200864f7c1eb9f65c99b37129a85184eaa768c50",
+    "palette.json": "a785936efd8093a5f6dcf6f05ff59a5e22f10c1d399bb2eabe5b381cdeb402a1",
+    "render.json": "d5c0a4b12ff53b91e46ea552e2221cdeea995e2f073e558d6531cb394645f1f8",
+    "centres.json": "3f34f44582f19c01e23cb267860d894a2187caa6d6b78c8aa6f83f86ba5d7cbc"
   },
   "reference_for_dressing_sha256": "sha256:d3da07b0800b74d2d18dcd073b2c708b56b62c5cc865c3fd7304b0735966f880",
   "_reference_for_dressing_sha256_note": "WHICH DRESSING THIS IS A FOLD OF, AND THE BINDING THE LOADER MUST ENFORCE. Every one of the four folds, and palette.json, carries this same value in its own `dressing_sha256` field. The client asserts all of them equal the dressing's RECOMPUTED identity -- not this field, and not each other alone -- because that is what stops a fold of one dressing being compared against another dressing's tiles and reported as a disagreement, or worse as an agreement. A reference stamped with a different dressing's sha256 is refused by name.",
@@ -40,20 +40,20 @@
     "_what": "All seven files. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive, and a clone with none of them is a working clone.",
     "_why_fetched_is_NOT_decision_948": "EVERY FILE HERE IS UNDER 948's LINE AND THE SEVEN TOGETHER ARE OVER IT, AND NEITHER FACT IS WHY THEY ARE FETCHED, exactly as in the dressing's pin. Measured at this re-cut: the largest is fold_2039.json at 7,972,802 bytes, under the 10,485,760-byte threshold, while the seven total 26,396,348 -- two and a half times it. Before the regeneration the largest was 3,123,353 and the total 9,948,731, under it on both readings, so a reader who checked these sizes last time and checks them now gets a different answer to the same question. THIS PIN TAKES NO POSITION ON WHETHER 948 READS PER FILE OR PER ARTEFACT: that is not ruled, and it does not change what happens here, because these bytes are fetched either way. 948 partitions HOW A LARGE ARTEFACT IS HOSTED, not WHETHER A PUBLIC TREE MAY CARRY A SIMULATION ARTEFACT'S CONTENT; the second question is decision 973's and was answered *\"fetched by PIN\"* (decision 2129 (a), owner ruling 2130), and that answer holds whatever the size. `threshold_bytes` is deliberately absent: nothing in the fetcher reads it, and here it would assert the wrong reason.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/da6-compact-renders-v3/",
-    "total_bytes": 32397624,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/da6-compact-renders-v4/",
+    "total_bytes": 32397626,
     "files": {
       "fold_1890.json": {
         "bytes": 825302
       },
       "fold_1940.json": {
-        "bytes": 8810780
+        "bytes": 8810781
       },
       "fold_1990.json": {
-        "bytes": 9304851
+        "bytes": 9304850
       },
       "fold_2039.json": {
-        "bytes": 9648128
+        "bytes": 9648130
       },
       "palette.json": {
         "bytes": 746

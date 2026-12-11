@@ -16,17 +16,17 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing/ga-1503010406"
   },
-  "artefact_committed_at": "8993c2c5a2345553412cbeefe805a4c917ebe567",
-  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch that path, which is contract/PIN's definition of this field, measured here with `git log -1` for EACH file separately rather than for the directory. ⚠ THEY NO LONGER CONVERGE, and this field names the NEWEST, because the artefact as a whole came to rest there; an older per-file date is not wrong about its file, it is just not the artefact's date. MEASURED FOR THIS DRESSING: manifest.json, tiles.jsonl and features.jsonl at `8993c2c5`; routes.jsonl untouched by the flip and still at `06c92d25`. The city regrew in SUBSTANCE -- its airport is seated from 1938, and its event log is byte-identical up to 1937. Owner ruling 2272 put §25 backlog 829's flip (F2, `8993c2c5`) before §25 backlog 813, so these are the bytes `main` carries at the dispatch base `c60da9b9`. The previous reading of this field said \"all four name `06c92d25`\", which was true when written and is recorded here as superseded rather than deleted.",
+  "artefact_committed_at": "c8528b335486046401f28ea5dcd76a3fbbcc348a",
+  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch that path, measured with `git log -1` at `066efbe1` for EACH file separately rather than for the directory: `c8528b33`, owner ruling 2325 step 3 (window 276) F3 -- both `ga-*` dressings regrown on catalogue v4 and the arc re-run's record. ⚠ THEY DO NOT CONVERGE, and this field names the NEWEST, because the artefact as a whole came to rest there; an older per-file date is not wrong about its file, it is just not the artefact's date. MEASURED: features.jsonl, manifest.json, tiles.jsonl at `c8528b33`; routes.jsonl at `06c92d25` -- which is why the staged directory carries all four files while only three moved. Staged to `ga-1503010406-v3` under the manager's ruling minted at 288 on owner ruling 2252.\n\n⚠ THE DRESSING'S OWN MANIFEST NAMES THIS CONTRACT, measured on the staged bytes and not inherited: `catalogue_version` is \"v4\" and `catalogue_contract` is sha256:86ae47c5e20e7ff1ca0a50bbcfe141e30c3ce598b98a51bac4146aaee7b8ca98, which is the digest `assets/dressing/PIN` now carries. Two artefacts naming one value, each read separately.\n\n⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The simulation-repo commit these bytes come from -- the last commit to touch that path, which is contract/PIN's definition of this field, measured here with `git log -1` for EACH file separately rather than for the directory. ⚠ THEY NO LONGER CONVERGE, and this field names the NEWEST, because the artefact as a whole came to rest there; an older per-file date is not wrong about its file, it is just not the artefact's date. MEASURED FOR THIS DRESSING: manifest.json, tiles.jsonl and features.jsonl at `8993c2c5`; routes.jsonl untouched by the flip and still at `06c92d25`. The city regrew in SUBSTANCE -- its airport is seated from 1938, and its event log is byte-identical up to 1937. Owner ruling 2272 put §25 backlog 829's flip (F2, `8993c2c5`) before §25 backlog 813, so these are the bytes `main` carries at the dispatch base `c60da9b9`. The previous reading of this field said \"all four name `06c92d25`\", which was true when written and is recorded here as superseded rather than deleted.",
   "files": {
-    "manifest.json": "6a4c01c2d515050a2ba0238dd35b01697cd92a6efa966a1f05358d675279f854",
-    "tiles.jsonl": "40cc4427cbbff3bb2a1826fbe1ef38d50eb733531ec4a92afcdfe899978acd1c",
-    "features.jsonl": "ed4354d22ab9817291202b43babadd35a006806e82916018dd56b558379af9ef",
+    "manifest.json": "3415f101336056e2f9572bde7caeb4eb9a0105b7cd9f8cdf67c762a07fae495c",
+    "tiles.jsonl": "c45b13ca7a5315660a2318e8d422dc0dba719bd7a120ed062c44bf3c809c6fdb",
+    "features.jsonl": "14e414f9beecaac8c1599151234cd8104a26d832625d0370de848255817d9866",
     "routes.jsonl": "90af8efdf672a19d9ece7cff8ee252bf1c84b2eb701273945d3abe185777c4b9"
   },
-  "manifest_sha256": "sha256:6a4c01c2d515050a2ba0238dd35b01697cd92a6efa966a1f05358d675279f854",
+  "manifest_sha256": "sha256:3415f101336056e2f9572bde7caeb4eb9a0105b7cd9f8cdf67c762a07fae495c",
   "_manifest_sha256_note": "sha256 of manifest.json's BYTES, in the recorder's prefixed form -- the value §22.8.9 calls `base_dressing`, the digest a pin file names as the dressing its author looked at. It is the SAME NUMBER as the `manifest.json` row in `files` above, carried twice deliberately: `files` answers *did the transport deliver these bytes*, and this answers *which dressing does an authored pin file claim*. The duplication is `assets/dressing/da6-compact/PIN`'s and the reason is its reason.",
-  "dressing_sha256": "sha256:aeeb6e875629170b508c62f2cc872534c78ac803f1865f960e0d705c2fd8aa49",
+  "dressing_sha256": "sha256:292f30c18fb319176831d3930572fedd341e4e16c5db1e2f30f59047500c2e61",
   "_dressing_sha256_note": "THE DRESSING'S IDENTITY, AND A DIFFERENT DOMAIN FROM THE FIELD ABOVE -- which is why §23.1745 exists and why both are carried under their own names. sha256 over the four files in a FIXED ORDER -- manifest.json, tiles.jsonl, features.jsonl, routes.jsonl -- each contributing `name` + NUL + `len(bytes)` as decimal + NUL + `bytes`. COMPUTED HERE FROM THE STAGED BYTES, not copied from any simulation-repo field, and then found to equal the `dressing_sha256` that `data/dressing_massing/ga-1503010406/massing_check.json` declares. Agreeing with the recorded value afterwards is the check; it was not the source. That agreement is also what makes the massing check tiles' declaration about THIS dressing rather than some other.",
   "_what_this_pin_deliberately_does_not_carry": "ANY STRING FROM THE MANIFEST. The manifest's free text and tokens are the simulation's to hold and not this tree's to republish (decision 973, with the manifest's prose read and reported before these bytes were staged, per 2130 Q1): so no `generated_by`, no `record.path`, no `readings`, no `generator_commit` as a field of its own, no seed, no settlement, district or plant identifiers -- this pin carries digests, byte counts and a commit, and nothing else. The 2130 Q1 read for THIS manifest found its three free-text fields BYTE-IDENTICAL to `da6-compact`'s, already reported under the same rider, so nothing new crossed. `source.path` is not an exception: it is where this pin read the bytes, which every pin in this repo declares, and not a field copied out of the artefact.",
   "_the_manifest_cannot_cross_edited": "Stated because it bounds what 973's rider can ask for. The manifest's identity IS its bytes, so excluding a field to keep a string out of the host would produce a manifest that fails its own digest -- and the digest is the whole of the transport's check. If a field must not cross, the answer is that the dressing does not cross, not that it crosses edited.",
@@ -34,14 +34,14 @@
     "_what": "All four files. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive, and a clone with none of them is a working clone -- the gate is where their absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
     "_why_fetched_is_NOT_decision_948": "MEASURED HERE: the largest is tiles.jsonl at 9,141,080 bytes, UNDER the 10,485,760-byte threshold, while the four total 11,427,070, over it. So the per-file and per-artefact readings disagree, exactly as they do for `da6-compact`, AND THIS PIN TAKES NO POSITION ON WHICH 948 MEANS -- that is not ruled and it changes nothing here. The reason these are fetched is decision 2129 on decision 973's question, which the owner answered *\"Fetched by PIN\"*, and that answer holds whatever the size.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1503010406-v2/",
-    "total_bytes": 12149744,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1503010406-v3/",
+    "total_bytes": 12149728,
     "files": {
       "manifest.json": {
-        "bytes": 2199491
+        "bytes": 2199476
       },
       "tiles.jsonl": {
-        "bytes": 9856915
+        "bytes": 9856914
       },
       "features.jsonl": {
         "bytes": 17510

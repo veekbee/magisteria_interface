@@ -24,8 +24,8 @@ extends SceneTree
 ## Usage (the dressing id is the one argument):
 ##   godot --headless --quiet -s tools/measure_war_fold.gd -- ga-1504000507
 
-const WAR_DIR := "res://assets/war/91e847f256c9cfb7/"
-const AFT_DIR := "res://assets/aftermath/91e847f256c9cfb7/"
+const WAR_DIR := "res://assets/war/4c9fa8d461174ddf/"
+const AFT_DIR := "res://assets/aftermath/4c9fa8d461174ddf/"
 
 
 func _initialize() -> void:

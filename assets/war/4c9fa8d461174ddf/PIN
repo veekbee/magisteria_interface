@@ -1,6 +1,6 @@
 {
   "_form": "The claim about THE WAR'S ROWS. The files are DATA, this is the CLAIM about them, and the check needs no JSON parser to run.",
-  "artefact": "The war's rows for chain 91e847f256c9cfb7: which structures were hit and how hard, where the installations stand, and what was left behind",
+  "artefact": "The war's rows for chain 4c9fa8d461174ddf: which structures were hit and how hard, where the installations stand, and what was left behind",
   "_why_two_pins_and_not_one": "The war and the aftermath are two generators with two lifecycles: the aftermath can be rebuilt without the war moving, and the held log's order puts the war's rows BEFORE the aftermath's -- an order this tree should not be able to lose by storing them together. Keyed by CHAIN and not by dressing, because that is how the source holds them: four basin-wide files and one tile file per dressing.",
   "ruled_by": [
     "decision 2168",
@@ -14,18 +14,23 @@
     "owner ruling 2252",
     "§25 backlog 826",
     "§25 backlog 830",
-    "§25 backlog 831"
+    "§25 backlog 831",
+    "owner ruling 2325",
+    "owner ruling 2362",
+    "owner ruling 2363",
+    "decision 2364",
+    "§25 backlog 879"
   ],
   "source": {
     "repo": "git@github.com:veekbee/magisteria.git",
-    "path": "data/ground/91e847f256c9cfb7/war/"
+    "path": "data/ground/4c9fa8d461174ddf/war/"
   },
-  "artefact_committed_at": "1fc01503db2912adcb8b924dc84c9d7c840e56d7",
-  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch each path, measured with `git log -1` for EACH file separately and asserted to converge, rather than measured once for the directory. All 6 converge here. ⚠ AND THIS IS NOT THE COMMIT THE MERGE RECORD NAMES. That record names the generators' commit; this field is the DATA's, and the two differ. Measured rather than transcribed, because a carried-forward sha is a stale pin and one command settles it.",
+  "artefact_committed_at": "b1b539d38cfca0fb874cb448702c4b6968a16156",
+  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch each path, measured with `git log -1` on main for EACH of the 6 files separately and asserted to converge, rather than measured once for the directory. All 6 converge on `b1b539d3`, owner ruling 2325 step 4 (window 277) W2: the war and the aftermath regrown on the regrown `ga-*` dressings as chain 4c9fa8d461174ddf, the stale chain 91e847f256c9cfb7 removed from main by owner ruling 2362. The commit was DERIVED here and not transcribed from the message that announced it. ⚠ AND THIS IS STILL NOT THE COMMIT THE MERGE RECORD NAMES: record 288 is at `e5477b70`, which is the landing; this field is the DATA's.\n\n⚠ THREE OF THESE SIX FILES DID NOT MOVE, and the pin says so rather than leaving a reader to infer a whole-chain rewrite from a new chain id: `materiel.jsonl` and both `tiles.*` files carry the digests the retired chain carried. What moved is `war.json`, `structures.jsonl` and `installations.jsonl`. MEASURED on the staged bytes, matched by each row's own `key` and not by position: structures.jsonl holds 1827 rows in both chains, 11 keys retired and 11 new, and all 1816 shared rows identical in content; installations.jsonl, 1 row of 542. A positional comparison reports 1388 rows instead, because the row order diverges from index 250 and position then compares unrelated rows -- recorded because that wrong figure was measured first here and withdrawn before it was relied on.\n\n⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The simulation-repo commit these bytes come from -- the last commit to touch each path, measured with `git log -1` for EACH file separately and asserted to converge, rather than measured once for the directory. All 6 converge here. ⚠ AND THIS IS NOT THE COMMIT THE MERGE RECORD NAMES. That record names the generators' commit; this field is the DATA's, and the two differ. Measured rather than transcribed, because a carried-forward sha is a stale pin and one command settles it.",
   "files": {
-    "war.json": "e5fbaa29783f77c34e7224d76b86acdde76684d481b9879fb16991cbe5d0ef60",
-    "structures.jsonl": "547475db6241648b1ac120001ede0297a0d0fc34daa069d1d544cd8ed2c5a3b9",
-    "installations.jsonl": "9816c4ea45a098046ffa1832ecdb9680fe011b1879ed453ceff635e073cdb17a",
+    "war.json": "45becdaa5bee06142a4e863764dded970ac4e4ca5f2a8611fa924a3ea57156bf",
+    "structures.jsonl": "481b2a7bcd4d8b7787ee28b609717bd744c8ff4c7d7aaaefa83e1343aa472917",
+    "installations.jsonl": "5722010694841bc20abda54878223ea2502958790f3e2da814dfbc40ce5d41a4",
     "materiel.jsonl": "e634f8b03d2688a1b974622602c24e03b9dbec5879bf3928c0ba0d0ee3c201ae",
     "tiles.ga-1503010406.jsonl": "5aa5d01f03175981b9ea524c45894016b5dd8c1efb0d6b8fa1fa75889fb3f77f",
     "tiles.ga-1504000507.jsonl": "a09e77ae9779d1b86c93417137ad53bf0d13612f1a84a133be1cf1600d204877"
@@ -35,16 +40,16 @@
   "_the_gitignore_RULE_WAS_WRITTEN_BEFORE_THESE_BYTES_WERE_STAGED": "⚠ The .gitignore rule, `verify.sh`'s allow pattern, its `ls-files` list, BOTH of its control lists and its `--require` call were all written and proved live BEFORE one real byte was staged. The exclusion was tested in both directions against touched empty files -- the data paths ignored, the pin and `.gdignore` not -- with a check that can fail, because `git check-ignore -v` exits 0 on a NEGATION match too and so cannot answer \"is this ignored\" at all. Recorded because the readouts got this order the other way round and the leak guard caught three files naming a forbidden string.",
   "fetched": {
     "_what": "6 file(s). None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive. A clone without them is a working clone; the GATE is where their absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
-    "_why_fetched_is_NOT_decision_948": "At 1139166 bytes for the set, largest single file 547405, this is under 948's 10,485,760-byte line and the size argument does not reach it. The reason is decision 973's question, answered \"Fetched by PIN\" -- the footing `da6-compact` and both cities' dressings are on.",
+    "_why_fetched_is_NOT_decision_948": "At 1139148 bytes for the set, largest single file 547387, this is under 948's 10,485,760-byte line and the size argument does not reach it. The reason is decision 973's question, answered \"Fetched by PIN\" -- the footing `da6-compact` and both cities' dressings are on.",
     "_host_is_not_authoritative": "the sha256 rows in `files` are the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/war-91e847f256c9cfb7-v1/",
-    "total_bytes": 1139166,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/war-4c9fa8d461174ddf-v1/",
+    "total_bytes": 1139148,
     "files": {
       "war.json": {
         "bytes": 56848
       },
       "structures.jsonl": {
-        "bytes": 547405
+        "bytes": 547387
       },
       "installations.jsonl": {
         "bytes": 253147
@@ -64,27 +69,27 @@
     "_what": "how the files above are checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between. ⚠ AND NO RENAME EITHER, which is why there are two of these pins: both generators emit `tiles.<dressing_id>.jsonl`, so one directory could hold only one of each pair unless staging renamed a file it was also pinning.",
     "files": {
       "war.json": {
-        "upstream": "data/ground/91e847f256c9cfb7/war/war.json",
+        "upstream": "data/ground/4c9fa8d461174ddf/war/war.json",
         "how": "bytes"
       },
       "structures.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/war/structures.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/war/structures.jsonl",
         "how": "bytes"
       },
       "installations.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/war/installations.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/war/installations.jsonl",
         "how": "bytes"
       },
       "materiel.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/war/materiel.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/war/materiel.jsonl",
         "how": "bytes"
       },
       "tiles.ga-1503010406.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/war/tiles.ga-1503010406.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/war/tiles.ga-1503010406.jsonl",
         "how": "bytes"
       },
       "tiles.ga-1504000507.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/war/tiles.ga-1504000507.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/war/tiles.ga-1504000507.jsonl",
         "how": "bytes"
       }
     },

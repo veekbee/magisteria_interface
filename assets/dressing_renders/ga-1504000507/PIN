@@ -16,16 +16,16 @@
     "repo": "git@github.com:veekbee/magisteria.git",
     "path": "data/dressing_renders/ga-1504000507"
   },
-  "artefact_committed_at": "1b21731a94b042dc00427cfa2ab2b13d030b9c1f",
-  "_artefact_committed_at_note": "⚠ RE-STAGED 2026-12-05 AT THE ga- RENDER SETS' MERGE. This pin named `8993c2c5` and carried ONE file; the set now carries SEVEN, and `palette.json` is why the look at this city was impossible before today. The directory's last-touching commit is `1b21731a`. ⚠ AND THE DISTINCTION THIS FIELD EXISTS TO TEACH APPLIES EXACTLY HERE: `centres.json`'s BYTES DID NOT MOVE -- its digest is identical before and after, measured and not assumed -- while the DIRECTORY's commit did, because the six other files were added beside it. So `artefact_committed_at` answers checkability (which upstream tree these seven bytes belong to, and they are ONE tree state) and NOT provenance (which commit authored each file). A reader who took this field for the authorship of centres.json would be wrong, and would be wrong in the direction of thinking the positions had been re-emitted when they had not. SUPERSEDED FROM HERE: The last commit to touch THAT path, measured per file rather than assumed for the set: `8993c2c5`, §25 backlog 829's flip (F2), which regrew both `ga-*` dressings on catalogue v3 and seated the city's airport from 1938. Owner ruling 2272 put that flip before §25 backlog 813, so these bytes are the ones `main` carries at the dispatch base `c60da9b9`. ⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
+  "artefact_committed_at": "c8528b335486046401f28ea5dcd76a3fbbcc348a",
+  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch that path, measured with `git log -1` at `066efbe1` for EACH file separately rather than for the directory: `c8528b33`, owner ruling 2325 step 3 (window 276) F3 -- both `ga-*` dressings regrown on catalogue v4 and the arc re-run's record. MEASURED PER FILE AT `066efbe1`: all 7 at `c8528b33`. An agreement is a result and not a property, so it is measured at every landing and never carried over. Staged to `ga-1504000507-renders-v4` under the manager's ruling minted at 288 on owner ruling 2252.\n\n⚠ THE DRESSING'S OWN MANIFEST NAMES THIS CONTRACT, measured on the staged bytes and not inherited: `catalogue_version` is \"v4\" and `catalogue_contract` is sha256:86ae47c5e20e7ff1ca0a50bbcfe141e30c3ce598b98a51bac4146aaee7b8ca98, which is the digest `assets/dressing/PIN` now carries. Two artefacts naming one value, each read separately.\n\n⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: ⚠ RE-STAGED 2026-12-05 AT THE ga- RENDER SETS' MERGE. This pin named `8993c2c5` and carried ONE file; the set now carries SEVEN, and `palette.json` is why the look at this city was impossible before today. The directory's last-touching commit is `1b21731a`. ⚠ AND THE DISTINCTION THIS FIELD EXISTS TO TEACH APPLIES EXACTLY HERE: `centres.json`'s BYTES DID NOT MOVE -- its digest is identical before and after, measured and not assumed -- while the DIRECTORY's commit did, because the six other files were added beside it. So `artefact_committed_at` answers checkability (which upstream tree these seven bytes belong to, and they are ONE tree state) and NOT provenance (which commit authored each file). A reader who took this field for the authorship of centres.json would be wrong, and would be wrong in the direction of thinking the positions had been re-emitted when they had not. SUPERSEDED FROM HERE: The last commit to touch THAT path, measured per file rather than assumed for the set: `8993c2c5`, §25 backlog 829's flip (F2), which regrew both `ga-*` dressings on catalogue v3 and seated the city's airport from 1938. Owner ruling 2272 put that flip before §25 backlog 813, so these bytes are the ones `main` carries at the dispatch base `c60da9b9`. ⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The last commit to touch that path, measured rather than assumed. It is the commit that landed §25 backlog 794 (2); this file did not exist before it.",
   "files": {
-    "centres.json": "19b8a6983a57e05f16bf5f3ef54d7ff7fbc7c0ff6ad8b85ee04b654ea8a5b709",
-    "fold_1890.json": "70765978caba4d45e451af93b8f4ca021e82f4e7efacb0d92a04892b956eb909",
-    "fold_1940.json": "32d23de9db25fc246a54d403f4c3f1593ea5daaeab26118d5d6a61279fe169a4",
-    "fold_1990.json": "96c088564542eba9d58967595d7ff74cccb0965b89ab49adeb0ce0482f2bae58",
-    "fold_2039.json": "d4c4c2998cce0977eafbc57ef24ea49527ff61623cd9f8726eb61a7b8098e52e",
-    "palette.json": "b45f8c5d220b93d650698af8a641bb0ce4ff65ea66a47bd92148c76630ff4368",
-    "render.json": "55bb338850ec3f53a299bcd35e342bad5cd4408618105568ffc12195187d46fb"
+    "centres.json": "9c8abb546fe636c28b558e99522ea088918dbe2eccd103da97f9e85abbd68558",
+    "fold_1890.json": "d06a9ed9c478f5fed9105d52d1c419086301ee57f62514665ece70746fe2607c",
+    "fold_1940.json": "6dbf41db10ef6b12ed2201e74dc176e2aa2d27d00b6b6e6ddb7b4ed94df185aa",
+    "fold_1990.json": "48692031665fbce6f433386c0e9d086ad036fcb450f00427fa70f2f1f9c77d5a",
+    "fold_2039.json": "8c35a193fcb6db5d9a7ad42c4a16157001d8996aaf6b3a6bcb79517d55d27c54",
+    "palette.json": "ee41c9003b0adecf3159d6d6b97f19d9eda32a96bb051dd96ffe2a51950319bc",
+    "render.json": "992a3ec8235ecd7f58676c3d83415e66b9ee32b9a164040472945f9549054690"
   },
   "reference_for_dressing_sha256": "sha256:291a5f1179fdc89944f4e303f69e6aa2727c03c8f9b7531a3b5d11cb6c04f9aa",
   "_reference_for_dressing_sha256_note": "WHICH DRESSING THESE SEVEN FILES ARE OF, AND A BINDING THAT IS NOW CHECKABLE WHERE THIS PIN USED TO SAY IT WAS NOT. `centres.json`, `palette.json` and `render.json` each carry this value in their own `dressing_sha256`; measured at this staging, ALL THREE AGREE with each other and with the identity `assets/dressing/ga-1504000507/PIN` claims. ⚠ BUT THE ENFORCEMENT IS PARTIAL, AND THAT IS STATED RATHER THAN LEFT TO BE DISCOVERED: `dressing_centres.gd` binds `centres.json` against the dressing's RECOMPUTED identity and the explorer refuses on a mismatch, so the centres are controlled. NOTHING BINDS `palette.json` OR `render.json`: `explorer_view.gd` parses the palette, checks only that it is a Dictionary, and assigns it. A palette stamped with another city's dressing_sha256 would be accepted and drawn. It happens to be harmless TODAY because both ga- palettes and da6-compact's are byte-identical apart from that one field -- which is luck, not a control. Reported with this staging; not fixed here, because a check is a code change with a gate behind it.",
@@ -36,8 +36,8 @@
     "_what": "Seven files, where this pin used to describe one. None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive, and a clone with none of them is a working clone. The GATE is where their absence is refused rather than skipped.",
     "_why_fetched_is_NOT_decision_948": "At 33881 bytes the size argument reaches this barely or not at all. The reason is decision 973's question, which the owner answered \"Fetched by PIN\": this is a simulation artefact's content, and a committed copy would be a second source of the positions this client draws from.",
     "_host_is_not_authoritative": "the sha256 in `files` is the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1504000507-renders-v3/",
-    "total_bytes": 391981,
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/ga-1504000507-renders-v4/",
+    "total_bytes": 391987,
     "files": {
       "centres.json": {
         "bytes": 33881
@@ -46,13 +46,13 @@
         "bytes": 87102
       },
       "fold_1940.json": {
-        "bytes": 89786
+        "bytes": 89788
       },
       "fold_1990.json": {
-        "bytes": 89652
+        "bytes": 89654
       },
       "fold_2039.json": {
-        "bytes": 89646
+        "bytes": 89648
       },
       "palette.json": {
         "bytes": 746

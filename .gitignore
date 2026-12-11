@@ -316,9 +316,9 @@ assets/fixture/fixture_client.bin
 # HOLDS the files, because git cannot re-include a file whose parent directory
 # is excluded, and `/assets/war/**` would take this pin out with the bytes --
 # and a clone with no pin cannot fetch them or even say what is missing.
-/assets/war/91e847f256c9cfb7/**
-!/assets/war/91e847f256c9cfb7/PIN
-!/assets/war/91e847f256c9cfb7/.gdignore
+/assets/war/4c9fa8d461174ddf/**
+!/assets/war/4c9fa8d461174ddf/PIN
+!/assets/war/4c9fa8d461174ddf/.gdignore
 
 # THE AFTERMATH'S ROWS, on the same footing and in a SEPARATE directory with a
 # SEPARATE pin, deliberately: the two are different generators with different
@@ -333,6 +333,6 @@ assets/fixture/fixture_client.bin
 # file while pinning its digest is a change to the artefact being pinned, and
 # the staging step must not be the place a name is decided. Two directories
 # cost two pins; a rename costs the ability to say the bytes are the source's.
-/assets/aftermath/91e847f256c9cfb7/**
-!/assets/aftermath/91e847f256c9cfb7/PIN
-!/assets/aftermath/91e847f256c9cfb7/.gdignore
+/assets/aftermath/4c9fa8d461174ddf/**
+!/assets/aftermath/4c9fa8d461174ddf/PIN
+!/assets/aftermath/4c9fa8d461174ddf/.gdignore

@@ -258,8 +258,8 @@ python3 tools/fetch_artefacts.py --quiet --require assets/dressing_dem/ga-150400
 # them passes most loudly when the rows are absent -- four fields, each constant,
 # green. A gate that allowed these to be missing would re-create exactly the
 # state the rows exist to end, and would report it as a pass.
-python3 tools/fetch_artefacts.py --quiet --require assets/war/91e847f256c9cfb7/PIN || fail=1
-python3 tools/fetch_artefacts.py --quiet --require assets/aftermath/91e847f256c9cfb7/PIN || fail=1
+python3 tools/fetch_artefacts.py --quiet --require assets/war/4c9fa8d461174ddf/PIN || fail=1
+python3 tools/fetch_artefacts.py --quiet --require assets/aftermath/4c9fa8d461174ddf/PIN || fail=1
 # THE BYTES MUST NOT BE COMMITTABLE BY ACCIDENT. 141 MB of tile pyramid and
 # 437 MB of derived layers sit under assets/terrain/ once fetched, against a
 # ~10 MB threshold. The .gitignore keeps them out; this is the check that the
@@ -318,7 +318,7 @@ python3 tools/fetch_artefacts.py --quiet --require assets/aftermath/91e847f256c9
 # below, and BOTH control lists -- because the lesson recorded above is that the
 # pattern and the file list are two separate things and a widening without a
 # control is a guard gone quiet.
-allow='^assets/(terrain/(tiles|layers)|dressing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_massing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_renders/(da6-compact|ga-1503010406|ga-1504000507)|dressing_readout/(da6-compact|ga-1503010406|ga-1504000507)|dressing_dem/(city|ga-1504000507)|war/91e847f256c9cfb7|aftermath/91e847f256c9cfb7|dressing_pins)/(PIN|README\.md|\.gdignore)$'
+allow='^assets/(terrain/(tiles|layers)|dressing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_massing(/(da6-compact|ga-1503010406|ga-1504000507))?|dressing_renders/(da6-compact|ga-1503010406|ga-1504000507)|dressing_readout/(da6-compact|ga-1503010406|ga-1504000507)|dressing_dem/(city|ga-1504000507)|war/4c9fa8d461174ddf|aftermath/4c9fa8d461174ddf|dressing_pins)/(PIN|README\.md|\.gdignore)$'
 tracked=$(git ls-files assets/terrain/tiles assets/terrain/layers assets/dressing \
   assets/dressing_massing assets/dressing_renders assets/dressing_readout \
   assets/dressing_dem assets/war assets/aftermath assets/dressing_pins \
@@ -327,9 +327,9 @@ tracked=$(git ls-files assets/terrain/tiles assets/terrain/layers assets/dressin
 # below already learned. If the allow-list ever widens to swallow a data file,
 # this guard goes silent and reports the swallowing as a pass, so the pattern is
 # asserted against a path it MUST report and one it must NOT.
-ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\nassets/dressing/ga-1503010406/tiles.jsonl\nassets/dressing_massing/massing_contract.json\nassets/dressing_massing/ga-1503010406/massing_check.json\nassets/dressing_renders/ga-1503010406/centres.json\nassets/dressing/ga-1504000507/tiles.jsonl\nassets/dressing_readout/ga-1503010406/massing_readout.json\nassets/dressing_dem/city/dem_clip.npz\nassets/dressing_dem/city/z.f32\nassets/war/91e847f256c9cfb7/war.json\nassets/war/91e847f256c9cfb7/tiles.ga-1503010406.jsonl\nassets/aftermath/91e847f256c9cfb7/tiles.ga-1503010406.jsonl\n' \
+ctl_bad=$(printf 'assets/dressing/da6-compact/tiles.jsonl\nassets/dressing_renders/da6-compact/fold_1890.json\nassets/dressing_pins/pins.json\nassets/dressing/catalogue_contract.json\nassets/dressing/ga-1503010406/tiles.jsonl\nassets/dressing_massing/massing_contract.json\nassets/dressing_massing/ga-1503010406/massing_check.json\nassets/dressing_renders/ga-1503010406/centres.json\nassets/dressing/ga-1504000507/tiles.jsonl\nassets/dressing_readout/ga-1503010406/massing_readout.json\nassets/dressing_dem/city/dem_clip.npz\nassets/dressing_dem/city/z.f32\nassets/war/4c9fa8d461174ddf/war.json\nassets/war/4c9fa8d461174ddf/tiles.ga-1503010406.jsonl\nassets/aftermath/4c9fa8d461174ddf/tiles.ga-1503010406.jsonl\n' \
   | grep -vE "$allow" | tr '\n' ' ')
-ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\nassets/dressing/PIN\nassets/dressing/ga-1503010406/PIN\nassets/dressing/ga-1503010406/.gdignore\nassets/dressing_massing/PIN\nassets/dressing_massing/ga-1503010406/PIN\nassets/dressing_massing/ga-1504000507/PIN\nassets/dressing_massing/da6-compact/PIN\nassets/dressing/ga-1504000507/PIN\nassets/dressing/ga-1504000507/.gdignore\nassets/dressing_readout/ga-1503010406/PIN\nassets/dressing_readout/ga-1504000507/PIN\nassets/dressing_readout/da6-compact/PIN\nassets/dressing_dem/city/PIN\nassets/dressing_dem/city/.gdignore\nassets/dressing_dem/ga-1504000507/PIN\nassets/war/91e847f256c9cfb7/PIN\nassets/war/91e847f256c9cfb7/.gdignore\nassets/aftermath/91e847f256c9cfb7/PIN\nassets/aftermath/91e847f256c9cfb7/.gdignore\n' \
+ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-compact/PIN\nassets/dressing_pins/PIN\nassets/dressing/PIN\nassets/dressing/ga-1503010406/PIN\nassets/dressing/ga-1503010406/.gdignore\nassets/dressing_massing/PIN\nassets/dressing_massing/ga-1503010406/PIN\nassets/dressing_massing/ga-1504000507/PIN\nassets/dressing_massing/da6-compact/PIN\nassets/dressing/ga-1504000507/PIN\nassets/dressing/ga-1504000507/.gdignore\nassets/dressing_readout/ga-1503010406/PIN\nassets/dressing_readout/ga-1504000507/PIN\nassets/dressing_readout/da6-compact/PIN\nassets/dressing_dem/city/PIN\nassets/dressing_dem/city/.gdignore\nassets/dressing_dem/ga-1504000507/PIN\nassets/war/4c9fa8d461174ddf/PIN\nassets/war/4c9fa8d461174ddf/.gdignore\nassets/aftermath/4c9fa8d461174ddf/PIN\nassets/aftermath/4c9fa8d461174ddf/.gdignore\n' \
   | grep -vE "$allow" || true)
 # ⚠ THE FOURTH BAD PATH IS THE CONTRACT ITSELF, AND IT IS THE POINT OF THE
 # WIDENING ABOVE BEING NARROW. `dressing(/da6-compact)?` must still report
@@ -351,14 +351,14 @@ ctl_ok=$(printf 'assets/dressing/da6-compact/PIN\nassets/dressing_renders/da6-co
 # independently. An allow-list widened without its control is a guard gone
 # quiet, and 3e widened it twice.
 # ⚠ AND GA-6/GA-7's THREE NEW BAD PATHS TEST THE TWO CHAIN-KEYED BRANCHES
-# AGAINST THEMSELVES. `war/91e847f256c9cfb7` must still report `war.json` --
+# AGAINST THEMSELVES. `war/4c9fa8d461174ddf` must still report `war.json` --
 # the file carrying 1,079 contest values, 30 parameters and two prose strings
 # citing register numbers, so the one whose commitment would be worst -- AND a
 # tile file beside it, because a branch that reported only the document would
-# hide the rows. `aftermath/91e847f256c9cfb7` is tested the same way. Three
+# hide the rows. `aftermath/4c9fa8d461174ddf` is tested the same way. Three
 # paths for two branches, because the war's directory holds two KINDS of file
 # and a control that exercised one would say nothing about the other.
-want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json assets/dressing/ga-1503010406/tiles.jsonl assets/dressing_massing/massing_contract.json assets/dressing_massing/ga-1503010406/massing_check.json assets/dressing_renders/ga-1503010406/centres.json assets/dressing/ga-1504000507/tiles.jsonl assets/dressing_readout/ga-1503010406/massing_readout.json assets/dressing_dem/city/dem_clip.npz assets/dressing_dem/city/z.f32 assets/war/91e847f256c9cfb7/war.json assets/war/91e847f256c9cfb7/tiles.ga-1503010406.jsonl assets/aftermath/91e847f256c9cfb7/tiles.ga-1503010406.jsonl '
+want_bad='assets/dressing/da6-compact/tiles.jsonl assets/dressing_renders/da6-compact/fold_1890.json assets/dressing_pins/pins.json assets/dressing/catalogue_contract.json assets/dressing/ga-1503010406/tiles.jsonl assets/dressing_massing/massing_contract.json assets/dressing_massing/ga-1503010406/massing_check.json assets/dressing_renders/ga-1503010406/centres.json assets/dressing/ga-1504000507/tiles.jsonl assets/dressing_readout/ga-1503010406/massing_readout.json assets/dressing_dem/city/dem_clip.npz assets/dressing_dem/city/z.f32 assets/war/4c9fa8d461174ddf/war.json assets/war/4c9fa8d461174ddf/tiles.ga-1503010406.jsonl assets/aftermath/4c9fa8d461174ddf/tiles.ga-1503010406.jsonl '
 if [ "$ctl_bad" != "$want_bad" ] || [ -n "$ctl_ok" ]; then
   echo "-- the tracked-bytes allow-list does not discriminate: a fetched data file"
   echo "   was reported as [$ctl_bad] and the pin as [$ctl_ok]"; fail=1

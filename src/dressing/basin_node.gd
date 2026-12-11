@@ -35,7 +35,7 @@ extends Node2D
 
 ## The fetched rows and the committed raster this view reads. None of these
 ## paths names a simulation repository; they are this tree's own asset layout.
-const WAR_DIR := "res://assets/war/91e847f256c9cfb7/"
+const WAR_DIR := "res://assets/war/4c9fa8d461174ddf/"
 const RESIDENCE_MANIFEST := "res://assets/terrain/residence_overview.json"
 const RESIDENCE_IMAGE := "res://assets/terrain/residence_overview.png"
 

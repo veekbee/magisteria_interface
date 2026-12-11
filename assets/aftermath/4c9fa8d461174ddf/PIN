@@ -1,6 +1,6 @@
 {
   "_form": "The claim about THE AFTERMATH'S ROWS, on the same footing as the war's pin beside it.",
-  "artefact": "The aftermath's rows for chain 91e847f256c9cfb7: when each tile emptied and the stages it decayed through, and where the last people held on",
+  "artefact": "The aftermath's rows for chain 4c9fa8d461174ddf: when each tile emptied and the stages it decayed through, and where the last people held on",
   "_why_two_pins_and_not_one": "See the war's pin. Separate because the generators and their lifecycles are separate, and because the source basenames collide across the two directories.",
   "ruled_by": [
     "decision 2168",
@@ -14,14 +14,19 @@
     "owner ruling 2252",
     "§25 backlog 826",
     "§25 backlog 830",
-    "§25 backlog 831"
+    "§25 backlog 831",
+    "owner ruling 2325",
+    "owner ruling 2362",
+    "owner ruling 2363",
+    "decision 2364",
+    "§25 backlog 879"
   ],
   "source": {
     "repo": "git@github.com:veekbee/magisteria.git",
-    "path": "data/ground/91e847f256c9cfb7/aftermath/"
+    "path": "data/ground/4c9fa8d461174ddf/aftermath/"
   },
-  "artefact_committed_at": "1fc01503db2912adcb8b924dc84c9d7c840e56d7",
-  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch each path, measured with `git log -1` for EACH file separately and asserted to converge, rather than measured once for the directory. All 2 converge here. ⚠ AND THIS IS NOT THE COMMIT THE MERGE RECORD NAMES. That record names the generators' commit; this field is the DATA's, and the two differ. Measured rather than transcribed, because a carried-forward sha is a stale pin and one command settles it.",
+  "artefact_committed_at": "b1b539d38cfca0fb874cb448702c4b6968a16156",
+  "_artefact_committed_at_note": "The simulation-repo commit these bytes come from -- the last commit to touch each path, measured with `git log -1` on main for EACH of the 2 files separately and asserted to converge. Both converge on `b1b539d3`, owner ruling 2325 step 4 (window 277) W2, the same commit the war pin names; the stale chain 91e847f256c9cfb7 was removed from main by owner ruling 2362. Derived, not transcribed.\n\n⚠ BOTH DIGESTS ARE THE RETIRED CHAIN'S, UNCHANGED, AND THAT IS NOT A STALE PIN. `ee542e27...` and `09ac735a...` are exactly what chain 91e847f256c9cfb7 carried, across 18026 and 429 rows. The pin records this because a reader who sees a new chain id and an unmoved digest should be able to find the answer here instead of re-deriving the question: the aftermath WAS regrown, and it is insensitive BY CONSTRUCTION to what moved. Its builder does not read `structures.jsonl` at all -- it reads the dressing, the war's two tile files (themselves unmoved), and `installations.jsonl` only for holdout seats, and the single installation row that moved changed only `housed_in`. ⚠ THIS IS NOT THIS TREE'S FINDING TO MAKE: it was raised from here as a measurement and answered from the generators by the simulation's own lane, with §25 backlog 879's F1 regrowing every committed aftermath from the current tools and asserting byte-equality. Recorded as an answer received, not as a claim this pin can check.\n\n⚠ EVERYTHING BELOW DESCRIBES THE PREVIOUS VALUE AND IS KEPT AS SUPERSEDED, not deleted: it was measured and true of the commit this field used to name, and a note silently rewritten each time its subject moves is a note nobody can date. SUPERSEDED FROM HERE: The simulation-repo commit these bytes come from -- the last commit to touch each path, measured with `git log -1` for EACH file separately and asserted to converge, rather than measured once for the directory. All 2 converge here. ⚠ AND THIS IS NOT THE COMMIT THE MERGE RECORD NAMES. That record names the generators' commit; this field is the DATA's, and the two differ. Measured rather than transcribed, because a carried-forward sha is a stale pin and one command settles it.",
   "files": {
     "tiles.ga-1503010406.jsonl": "ee542e2762c3201348be495896a8c7fce0f3603c60e3dfaf0c91264c29f8a7c7",
     "tiles.ga-1504000507.jsonl": "09ac735aeb16b4e01275bd82dd1ea7331321373253dc1e6622c445ddc00f7a1f"
@@ -33,7 +38,7 @@
     "_what": "2 file(s). None of these bytes is committed; tools/fetch_artefacts.py is the only sanctioned way they arrive. A clone without them is a working clone; the GATE is where their absence is refused rather than skipped, by the `--require` line in tools/verify.sh.",
     "_why_fetched_is_NOT_decision_948": "At 1623759 bytes for the set, largest single file 1586014, this is under 948's 10,485,760-byte line and the size argument does not reach it. The reason is decision 973's question, answered \"Fetched by PIN\" -- the footing `da6-compact` and both cities' dressings are on.",
     "_host_is_not_authoritative": "the sha256 rows in `files` are the whole of the check. A move of hosting is a one-field edit here and changes no contract (decision 948, decision 972).",
-    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/aftermath-91e847f256c9cfb7-v1/",
+    "host_base": "${MAGISTERIA_ARTEFACT_HOST}/aftermath-4c9fa8d461174ddf-v1/",
     "total_bytes": 1623759,
     "files": {
       "tiles.ga-1503010406.jsonl": {
@@ -48,11 +53,11 @@
     "_what": "how the files above are checkable against `artefact_committed_at` in a simulation checkout: `bytes` -- the committed bytes staged unchanged, with no vendor tool, projection or re-encoding in between. ⚠ AND NO RENAME EITHER, which is why there are two of these pins: both generators emit `tiles.<dressing_id>.jsonl`, so one directory could hold only one of each pair unless staging renamed a file it was also pinning.",
     "files": {
       "tiles.ga-1503010406.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/aftermath/tiles.ga-1503010406.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/aftermath/tiles.ga-1503010406.jsonl",
         "how": "bytes"
       },
       "tiles.ga-1504000507.jsonl": {
-        "upstream": "data/ground/91e847f256c9cfb7/aftermath/tiles.ga-1504000507.jsonl",
+        "upstream": "data/ground/4c9fa8d461174ddf/aftermath/tiles.ga-1504000507.jsonl",
         "how": "bytes"
       }
     },
