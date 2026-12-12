@@ -1054,11 +1054,67 @@ func test_the_fetched_dressings_identity_holds_and_both_digests_are_literals_her
     §23.1745 name, written as strings, so that a substitution is a failure here
     rather than a silent success.
 
+    ⚠ THE PROVENANCE SENTENCE ABOVE IS KEPT AS SUPERSEDED, not reworded: it was
+    true for years, and of a DIFFERENT value. Owner rulings 2140 and 2141 name
+    `d3da07b0...` as the accepted compact dressing, 2141 by eye in the explorer
+    at every year from 1877 to 2039. The regrowth moved that digest, and for a
+    time NO ruling named the new one -- an artefact recording a digest is not an
+    acceptance of it.
+    ⚠ THE CONTENT DIGEST BELOW IS NAMED BY OWNER RULING 2365, which CARRIES
+    2141's acceptance to the regrown bytes. It is a CARRY AND NOT A NEW LOOK,
+    and the distinction is load-bearing here:
+      * for the committed renders -- the medium of 2140's look -- the equality
+        is MEASURED: 16 of 16 pixel-equal with identical image data, only the
+        PNG text chunk naming the digest moved;
+      * for THIS CLIENT'S EXPLORER -- the medium of 2141's look -- the same
+        equality is DERIVED and NOT measured. The colour path ends in float32
+        and the density moves sit far below a step, which is sound and is not a
+        measurement, because nobody has rendered the regrown dressing in the
+        explorer and compared it.
+    A citation that let a reader think the explorer had been re-checked would be
+    worse than no citation, so the two halves are written with their own verbs.
+    ⚠ WHAT 2365 DOES NOT CARRY, so no later edit reaches for it by analogy: the
+    SPRAWLED dressing of 2140, which was not asked; and DA-9's re-emission,
+    owner ruling 2325's step 5. A check reading the sprawled identity against an
+    old literal is CORRECT and must not be "fixed" to match this one.
+    ⚠ AND THE WITNESSES ARE NOT SYMMETRIC. The content digest has four
+    independent ones -- the staged bytes, this tree's pin, 14 current upstream
+    `da6-compact` artefacts, and the simulation's own loader on its main. The
+    MANIFEST digest has two, this tree's measurement and its pin, and is named
+    in no upstream file at all, which is right for a manifest file's own sha256
+    and is why "both were verified" would be true and would mislead.
+
     AND THE TWO DIGESTS ARE ASSERTED TO BE DIFFERENT NUMBERS. They are
     different domains -- the manifest FILE's bytes against the four files'
     CONTENT -- and the cheapest wrong simplification of this class is to
     compute one and copy it to the other, which no single-digest check would
     catch.
+
+    ⚠ BOTH LITERALS MOVED AT OWNER RULING 2325 STEP 3/4, when `da6-compact` was
+    regrown on catalogue v4 and the arc re-run's record. They named `9f51fa8d...`
+    and `d3da07b0...` before, true of the dressing before the regrowth and named
+    here so a reader can date the change instead of finding a bare edit. THE
+    MECHANISM IS UNCHANGED: still literals, still not read from the pin, so a
+    wholesale substitution still fails here.
+
+    ⚠⚠ THE TWO NEW VALUES ARE NOT EQUALLY WITNESSED. The CONTENT digest has
+    three independent witnesses -- the staged bytes compute it, the pin carries
+    it, and the simulation names it in 14 of its own current `da6-compact`
+    artefacts. The MANIFEST digest has NONE of those third parties: it is the
+    manifest file's own sha256, a local measurement rather than a published
+    identity, so it rests on the bytes and the pin. Recorded because "both were
+    verified" is true and hides that only one has an outside witness.
+
+    ⚠⚠⚠ AND THE OLD CONTENT DIGEST APPEARS TWICE MORE IN THIS FILE, NEITHER
+    OF WHICH MAY MOVE WITH THIS ONE. `DRESS_SHA` tags SYNTHETIC centres written
+    by `_synth_centres` and read back by the same tests, so it needs internal
+    consistency and nothing else; and `other` in the palette-binding test is the
+    PLANTED MISMATCH whose whole job is to differ from the identity it is checked
+    against. A blind replace of all three would have PASSED THIS GATE -- the
+    control still differs from `ident`, the fixture still round-trips -- while
+    making two values that track nothing look like they track the live dressing.
+    That is why the edit here is anchored on the `== "sha256:..."` comparison and
+    not on the digest.
     """
     var d := DressingLoad.load_from()
     if not d.is_present():
@@ -1072,12 +1128,12 @@ func test_the_fetched_dressings_identity_holds_and_both_digests_are_literals_her
     check(d.identity_holds(),
             "the fetched dressing failed its identity: %s" % str(d.identity_problems))
     check(d.computed_manifest_sha256
-                    == "sha256:9f51fa8dcc31716879d7e24a1eba327674377e31f47525c90440222deb5e0cab",
+                    == "sha256:02d43c00ad8ff5b78e41ba7b293de867fe819e33e2f6a38612eb61580d8a08cc",
             "the manifest file's digest is %s, not the value §22.8.9 calls base_dressing"
                     % d.computed_manifest_sha256)
     check(d.computed_dressing_sha256
-                    == "sha256:d3da07b0800b74d2d18dcd073b2c708b56b62c5cc865c3fd7304b0735966f880",
-            "the dressing's content digest is %s, not the value the owner's rulings name"
+                    == "sha256:59bd6cbf29dd2ac8e74f45dd3fcea173e5ef682f5e6e4491380141d97f7f5da4",
+            "the dressing's content digest is %s, not the regrown dressing's MEASURED identity"
                     % d.computed_dressing_sha256)
     check(d.computed_manifest_sha256 != d.computed_dressing_sha256,
             "the two digests came out equal, so one is being copied from the other; they "
@@ -30901,7 +30957,13 @@ func test_the_severity_order_is_derived_from_the_contract_and_not_typed() -> voi
     var rows: Array = []
     for name in c.types:
         rows.append({"type": name, "damage_states": (c.types[name] as Dictionary)["damage_states"]})
-    check(rows.size() == 52, "the contract names %d types, not 52" % rows.size())
+    # ⚠ THE FIGURE CARRIES ITS VERSION NOW. v3 named 52 types; v4 names 60,
+    # which is v3's 52 unchanged plus 8 new. This read a bare `52` until owner
+    # ruling 2325 step 3 re-staged the contract, and a figure with no version
+    # beside it is why that landed as a RED CHECK rather than as something
+    # anyone had thought about. The count is a tripwire on the loop above having
+    # read every type, so it must move WITH the artefact, not be relaxed.
+    check(rows.size() == 60, "the contract names %d types, not v4's 60" % rows.size())
     var order := WarFold.severity_order(rows)
     check(order.size() == 4, "the derived severity order has %d states, not four" % order.size())
     check(order[0] == WarFold.UNTOUCHED,

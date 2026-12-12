@@ -244,11 +244,11 @@
     ]
   },
   "digests": {
-    "res://assets/dressing/ga-1503010406/PIN": "sha256:e4987a94023b8d46690b64b5fea287652ea5a65be9ac39afef0bd2132ea61941",
-    "res://assets/dressing/ga-1503010406/features.jsonl": "sha256:ed4354d22ab9817291202b43babadd35a006806e82916018dd56b558379af9ef",
-    "res://assets/dressing/ga-1503010406/manifest.json": "sha256:6a4c01c2d515050a2ba0238dd35b01697cd92a6efa966a1f05358d675279f854",
+    "res://assets/dressing/ga-1503010406/PIN": "sha256:b96a35ad52507df7a12591f33d413def5389f3b65b30bf935ac78aa4b0a67d1a",
+    "res://assets/dressing/ga-1503010406/features.jsonl": "sha256:14e414f9beecaac8c1599151234cd8104a26d832625d0370de848255817d9866",
+    "res://assets/dressing/ga-1503010406/manifest.json": "sha256:3415f101336056e2f9572bde7caeb4eb9a0105b7cd9f8cdf67c762a07fae495c",
     "res://assets/dressing/ga-1503010406/routes.jsonl": "sha256:90af8efdf672a19d9ece7cff8ee252bf1c84b2eb701273945d3abe185777c4b9",
-    "res://assets/dressing/ga-1503010406/tiles.jsonl": "sha256:40cc4427cbbff3bb2a1826fbe1ef38d50eb733531ec4a92afcdfe899978acd1c",
+    "res://assets/dressing/ga-1503010406/tiles.jsonl": "sha256:c45b13ca7a5315660a2318e8d422dc0dba719bd7a120ed062c44bf3c809c6fdb",
     "res://assets/dressing_dem/city/PIN": "sha256:db7ac8d08e29c5843f5cbcd61c8ad0ece1f0f8c8b15439aa8e645ae6659b8eac",
     "res://assets/dressing_dem/city/clip.json": "sha256:431d4df333f9e9dec4f50ecbbf5c6d8613ac20c8887828c349085d5ec514e0e9",
     "res://assets/dressing_massing/massing_contract.json": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
@@ -265,7 +265,7 @@
     "res://src/terrain/pyramid_field.gd": "sha256:1fe146c506f73b084ac607064c9e29f89abb7dccc4de1af347d777ae18a00c43",
     "res://src/terrain/tile_pyramid.gd": "sha256:38961c095f4298de2cfa7e21c1f39189d56452a8c1020f9f5ebfadb9c624b5c0"
   },
-  "measured_at_commit": "6151924",
+  "measured_at_commit": "2e55171",
   "vertical_exaggeration": 1.0,
   "year": 2039
 }

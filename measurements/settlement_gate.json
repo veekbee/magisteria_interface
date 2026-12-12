@@ -19,7 +19,7 @@
   "dressings": {
     "da6-compact": {
       "_role": "A DA-6 CHECK DRESSING AND NOT A GROUND-ARC SETTLEMENT, so the owner's walk does not turn on it (the manager's ruling at item 5's plan). Condition 3 reads false on it at three years; a reader who did not know the role would read a true negative as the gate shutting on the owner's city",
-      "check_sha256": "sha256:7c7317cc73574d71493961fc979321af2f4c69f5749bffdd7ade70717aba5648",
+      "check_sha256": "sha256:bd8aa9a2c92014a780e733d4428626de588511b560e35ca4fae8f305b9a0d341",
       "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
@@ -152,7 +152,7 @@
     },
     "ga-1503010406": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:5287e714aa150c13d960c7a6aac9fc6d22413da1d2838a59aa9ec9c0210fbf52",
+      "check_sha256": "sha256:3080d3ee78c92ede3cc4baa0e3a79b1855077956cf92c16352b44c14e1f36381",
       "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
@@ -296,7 +296,7 @@
     },
     "ga-1504000507": {
       "_role": "a ground-arc settlement",
-      "check_sha256": "sha256:650e4406a2e96e2e0a2347f72de34ca52a0f2220131b73148fa1afce8c3566a6",
+      "check_sha256": "sha256:453beb96d931ca16dde8b318cd3b829175507d5469f5bbca4a36d9f6970d60de",
       "contract_sha256": "sha256:663ccec85a6c6732139414af8ef73f1bc0a54eba15a9ffaf6f6493bc5ffff5cb",
       "declared_years": [
         1890,
@@ -439,7 +439,7 @@
       }
     }
   },
-  "measured_at_commit": "df4a46b",
+  "measured_at_commit": "2e55171",
   "ruled_by": [
     "decision 2170",
     "decision 1040",
