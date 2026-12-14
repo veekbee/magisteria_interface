@@ -86,6 +86,7 @@ var declared_n: int = -1
 ## are LATTICE INDICES -- `cols[patch] * k + j` and `rows[patch] * k + i`. No
 ## published source gave them, so item 2 carried them as the one pair the fold
 ## could not derive, taken from the oracle's own states for the 544 check tiles
+## -- the pre-flip count, dated in `MassingFold`'s header, now 535 --
 ## and unavailable for everything else: 95 of the ground city's 151 patches had
 ## no position at all.
 ##

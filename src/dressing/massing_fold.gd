@@ -21,8 +21,40 @@ extends RefCounted
 ## cannot derive it at all; and that this fold derives it while the oracle
 ## cannot tell whether the derivation is right. Collapsing those into "the fold
 ## agrees with the check tiles" would overclaim by SEVEN of nineteen fields.
-## Every count below was measured over the 544 check tiles AND their present
-## neighbours -- 2,650 states -- not estimated.
+## Every count below was measured over the ground city's check tiles AND their
+## present neighbours -- not estimated.
+##
+## ⚠⚠ THE POPULATION THOSE COUNTS WERE MEASURED OVER HAS SINCE MOVED, AND THIS
+## LINE IS WHERE THAT IS DATED FOR THE WHOLE FILE. It read "the 544 check tiles
+## ... 2,650 states" in the present tense. Re-measured 2026-12-13 from
+## `massing_check.json` itself: **535 check tiles + 2,074 neighbour entries =
+## 2,609 states**, down from 544 and 2,650 at §25 backlog 829's flip.
+##
+## SO EVERY "of 2,650" AND "of 544" IS THE POPULATION BEFORE THAT FLIP -- here,
+## and in `MassingCity`, `DressingFold`, `DressingCentres` and the suite's own
+## docstrings, which point back to this line rather than repeat these figures.
+## They are kept as dated history rather than restated, because re-typing one
+## figure into twenty docstrings is exactly what let a single move go unnoticed
+## in twenty places.
+##
+## WHAT MAKES THEM STILL WORTH READING IS THAT THE GATE RE-ASSERTS THEM EVERY
+## RUN, over whatever the oracle currently holds. `route_facts`,
+## `street_through`, `route_corners`, `born_for` and the `gx`/`gy` match are
+## each asserted by `tests/run_headless.gd`, which derives its own denominator
+## and prints it -- so a GREEN GATE is the current evidence, and the figures
+## here are the record of when each reading was settled, not the evidence that
+## it still holds. The one exception is marked where it sits: the Python
+## verification behind the route-facts test ran once, out of band, before any
+## of this was written, and has never been re-run against any oracle.
+##
+## THE TOTAL IS A SUM OVER A MOVING POPULATION and not a constant: each check
+## tile contributes itself plus its present neighbours. The nine tiles 829
+## removed took 41 states with them, and the states-per-tile ratio barely moved
+## (2,650/544 = 4.871, 2,609/535 = 4.877) -- so the drop was proportional, and
+## NOTHING ABOUT THE SHAPE OF THE CHECK CHANGED, only its size. That is the
+## reason these counts are still worth keeping as history: a proportional
+## shrink does not invalidate a reading that was verified over the old set.
+## §25 backlog 884.
 
 ## The ELEVEN this fold derives and the oracle genuinely checks. Each was
 ## measured to take at least two values whose second-commonest appears more

@@ -287,7 +287,9 @@ static func fold(rows: Array, year: int) -> Dictionary:
     #
     # `MassingFold.born_for` already holds this rule and already agrees with the
     # oracle: it reproduces the committed reference's own `born`/`born_class` on
-    # all 4,267 tiles of `fold_1890`, and the check tiles' states on all 2,650.
+    # all 4,267 tiles of `fold_1890`, and the check tiles' states on all 2,650 --
+    # the pre-flip population, dated in `MassingFold`'s header, which names what
+    # still re-asserts it every gate run.
     # Writing the rule again here would be two implementations of one rule INSIDE
     # ONE CLIENT, which is the opposite of what W2 is for -- two independent
     # implementations are worth having across the REPOSITORY boundary and worth
@@ -298,14 +300,23 @@ static func fold(rows: Array, year: int) -> Dictionary:
     # tile's rows, and those sum to the whole.
     #
     # ⚠ THE `cleared` BRANCH ABOVE RESETS A TILE AND `born_for` DOES NOT KNOW
-    # ABOUT IT. Neither reachable dressing carries a single `cleared` or
-    # `renewed` row -- measured: six event types across 72,471 rows in one and
-    # 70,586 in the other, and neither of those two among them -- so the
+    # ABOUT IT. No reachable dressing carries a single `cleared` or `renewed`
+    # row -- re-measured 2026-12-13 over all THREE reachable dressings, six
+    # event types in each and neither of those two among them: 72,471 rows in
+    # `da6-compact`, 75,018 in `ga-1503010406`, 785 in `ga-1504000507` -- so the
     # divergence is unexercised and the reference cannot witness it either. If a
     # dressing ever clears a tile, `born_for` will report the birth that the
     # clearing erased, and THE FOLD COMPARISON IS WHAT WILL SAY SO, because the
     # reference computes it the other way. Recorded rather than guessed at: the
     # rule for `born` after a clear is not published anywhere this client reads.
+    #
+    # ⚠ THIS SENTENCE WAS WRONG IN ITS POPULATION AND NOT ONLY IN A DIGIT, which
+    # is why a staleness sweep for the number would not have caught it. It read
+    # "Neither reachable dressing ... 72,471 rows in one and 70,586 in the
+    # other": TWO, when there are three. `ga-1504000507` was never counted at
+    # all, and `ga-1503010406` grew 70,586 -> 75,018 when §25 backlog 877 regrew
+    # both `ga-*` dressings on catalogue v4. `da6-compact`'s 72,471 never moved,
+    # which is exactly why the pair went on reading as current. §25 backlog 884.
     var by_tile := {}
     for r: Dictionary in rows:
         if int(r["calendar_year"]) > year:

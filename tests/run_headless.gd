@@ -21344,6 +21344,14 @@ func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
     DIAGONAL steps, and de-duplication is load-bearing because a tile entered
     and left in the same diagonal direction appears ONCE in the oracle.
 
+    ⚠ THAT PYTHON RUN IS THE ONE FIGURE IN THIS BODY THAT NOTHING RE-ASSERTS.
+    It ran once, out of band, over the pre-flip population -- 544 check tiles
+    and 2,650 states, now 535 and 2,609, dated in `MassingFold`'s header -- and
+    it has never been re-run against any oracle since. What carries the claim
+    TODAY is this test, which derives its own denominator from the oracle it is
+    handed and prints it; the Python run is why the reading is right, not
+    evidence that it still is.
+
     `street_through` IS DECISION 2217's WORDING: a street-kind route holding the
     tile at an INTERIOR index. The ground kinds come from the contract's own
     `ground_kind` map and are never decided here.
@@ -21486,8 +21494,17 @@ func test_the_massing_folds_born_agrees_with_the_check_tiles() -> void:
     var rows := DressingFold.read_rows(GROUND_CITY + "tiles.jsonl")
     check(rows.size() > 50000, "only %d rows were read from the ground city, so this test is "
             % rows.size() + "comparing against a truncated dressing")
-    # INDEXED ONCE. Scanning 70,586 rows per state would be 187 million row
-    # visits for one assertion, which is a test nobody runs twice.
+    # INDEXED ONCE. Scanning the ground city's rows once per oracle state would
+    # be hundreds of millions of row visits for one assertion, which is a test
+    # nobody runs twice. Re-measured 2026-12-13: 75,018 rows x 2,609 states =
+    # 195.7 million.
+    #
+    # ⚠ DATED BECAUSE BOTH MULTIPLICANDS MOVED, AND THE OLD PRODUCT IS WHAT
+    # PROVES WHICH TWO THEY WERE. It read "70,586 rows ... 187 million", and
+    # 70,586 x 2,650 = 187.1 million reproduces that exactly -- so the figures
+    # were the ground city before §25 backlog 877's regrow and the oracle at
+    # `n_tiles` 544 before `9f2f636`. `MassingFold`'s dated note carries the
+    # state count's own move. §25 backlog 884.
     var by_tile := {}
     for r: Dictionary in rows:
         var k := MassingFold.tile_key(r["tile"])
@@ -22247,8 +22264,9 @@ func test_the_seat_agrees_with_the_check_tiles_feature_rects() -> void:
     `seat_in_box` against the contract's own `seat_cases` (rect, `seated_pm` and
     `counted`), `band()` against `out.streets` on 1,088 entries across three
     cities, and decision 2217's two clauses against `street_through` on 2,650
-    states. A rule assembled from verified parts is the only kind that passes
-    first time for a reason.
+    states -- the pre-flip population, dated in `MassingFold`'s header. A rule
+    assembled from verified parts is the only kind that passes first time for a
+    reason.
 
     DECISION 2217 IS WHAT MAKES THE STATION SEAT WHOLE: on a transport-class
     feature a corridor is not cut, because the corridor is the feature's own

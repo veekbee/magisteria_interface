@@ -30,10 +30,12 @@ extends RefCounted
 ##
 ## ⚠ THIS IS AN INDEX OF A VERIFIED FUNCTION AND NOT A SECOND IMPLEMENTATION OF
 ## ITS RULE. `MassingFold.route_facts` is verified against the oracle on all
-## 2,650 states, and it scans every route for ONE tile. Calling it per tile over
-## a whole city is 11 routes x ~139 tiles x ~17,000 tiles — about 26 million
-## inner visits at 2039 — so the loop is inverted here: each route is walked
-## once and its facts are pushed into the tiles it holds.
+## 2,650 states -- the pre-flip population, dated in `MassingFold`'s header,
+## which also names what re-asserts it every gate run -- and it scans every
+## route for ONE tile. Calling it per tile over a whole city is 11 routes x ~139
+## tiles x ~17,000 tiles — about 26 million inner visits at 2039 — so the loop
+## is inverted here: each route is walked once and its facts are pushed into the
+## tiles it holds.
 ##
 ## THE PER-(ROUTE, POSITION) LOGIC BELOW IS A TRANSCRIPTION OF THAT FUNCTION'S,
 ## AND A TRANSCRIPTION IS EXACTLY WHAT WENT WRONG AT ITEM 3c: the Python script
@@ -112,8 +114,17 @@ static func features_to(feature_rows: Array, year: int) -> Array:
 
 ## `tile_key` -> the rows that touch that tile, so the fold is not a scan.
 ##
-## Indexed once: scanning 70,586 rows per tile would be 3.4 BILLION row visits
-## over a whole city, which is not a run anybody repeats.
+## Indexed once: scanning a city's rows once per tile would be billions of row
+## visits over a whole city, which is not a run anybody repeats. Re-measured
+## 2026-12-13: 75,018 rows x 48,051 distinct tiles = 3.60 billion for
+## `ga-1503010406`, and 72,471 x 48,155 = 3.49 billion for `da6-compact`.
+##
+## ⚠ DATED BECAUSE IT MOVED, AND A PRODUCT DATES FASTER THAN ITS PARTS. This
+## read "70,586 rows ... 3.4 BILLION", which was `ga-1503010406` before §25
+## backlog 877 regrew it on catalogue v4. BOTH multiplicands move -- the rows
+## with a regrow and the tile count with them -- so the headline figure is stale
+## whenever either is, while still reading like a settled order of magnitude.
+## The argument it supports is unchanged. §25 backlog 884.
 static func index_rows(rows: Array) -> Dictionary:
     var by_tile := {}
     for r: Dictionary in rows:
@@ -143,8 +154,9 @@ static func index_rows(rows: Array) -> Dictionary:
 ## So what is NEW here is the four massing-specific fields and the ASSEMBLY —
 ## positions, route facts, the condition rows and the feature's seat — and the
 ## assembly is what a whole-city run can get wrong while every rule stays right.
-## Each of those four is itself a verified rule: the centres' indices (0 of 2,650
-## disagreeing, two independent sources), `route_facts` (0 of 2,650),
+## Each of those four is itself a verified rule, each count taken over the
+## pre-flip population `MassingFold`'s header dates: the centres' indices
+## (0 of 2,650 disagreeing, two independent sources), `route_facts` (0 of 2,650),
 ## `condition_for`, and `seat_for_feature` (58 of 58 feature rects).
 static func state_for(tile: Array, tile_k: String, year: int, folded: Dictionary,
         rows: Array, facts: Dictionary, feat_of: Dictionary, seats: Dictionary,
