@@ -29,8 +29,32 @@
 set -u
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 99
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
-LOG="$(mktemp -t preflight)"
-trap 'rm -f "$LOG"' EXIT
+# ⚠⚠ ONE LOG PER CHECK, AND THE DIRECTORY SURVIVES A FAILURE. This was a single
+# shared file that every check overwrote, with `trap rm EXIT` on top -- so the
+# only diagnosis that ever reached the operator was the ONE `last line:` below,
+# for every failure including the last, because the trap deleted the file before
+# anyone could read it. The script does not stop at the first failure, so check
+# N+1 destroyed check N's output as well. A pre-flight whose whole purpose is to
+# be read at the moment of committing cannot also be the thing that throws the
+# reason away: re-running the underlying tool by hand was the only way to see
+# what it had said.
+LOGDIR="$(mktemp -d -t preflight)"
+# A pre-flight that cannot write its logs must not silently run without them:
+# with LOGDIR empty, every `>"$log"` would aim at /NN-slug.log and each check
+# would fail for a reason that has nothing to do with what it checks.
+[ -n "$LOGDIR" ] && [ -d "$LOGDIR" ] || {
+  printf 'PRE-FLIGHT FAILED: could not create a log directory.\n'; exit 98; }
+# ⚠ KEPT ONLY ON FAILURE, so a clean run leaves nothing behind. `PREFLIGHT_KEEP=0`
+# forces removal and is what `--selftest` passes to its deliberately-failing
+# child, which would otherwise litter a directory on every selftest.
+_preflight_cleanup() {
+  if [ "${fails:-0}" -ne 0 ] && [ "${PREFLIGHT_KEEP:-1}" = "1" ]; then
+    printf '  the failing checks'"'"' full output is kept at %s\n' "$LOGDIR"
+  else
+    rm -rf "$LOGDIR"
+  fi
+}
+trap _preflight_cleanup EXIT
 fails=0
 checks=0
 
@@ -41,12 +65,18 @@ skip() { # skip <label> <why>; NOT counted, because it checked nothing
 run() {   # run <label> <command...>
   local label="$1"; shift
   checks=$((checks + 1))
-  "$@" >"$LOG" 2>&1
+  # The index keeps the files in run order; the slug makes them identifiable
+  # without opening them. Both are derived from what ran, never passed in.
+  local slug log
+  slug=$(printf '%s' "$label" | tr -cs 'a-zA-Z0-9' '-' | cut -c1-40)
+  log="$LOGDIR/$(printf '%02d' "$checks")-${slug}.log"
+  "$@" >"$log" 2>&1
   local rc=$?
   if [ "$rc" -eq 0 ]; then
     printf '  [ok %d] %s\n' "$rc" "$label"
   else
-    printf '  [FAIL %d] %s -- last line: %s\n' "$rc" "$label" "$(tail -1 "$LOG")"
+    printf '  [FAIL %d] %s -- last line: %s\n' "$rc" "$label" "$(tail -1 "$log")"
+    printf '           full output: %s\n' "$log"
     fails=$((fails + 1))
   fi
 }
@@ -56,7 +86,8 @@ run() {   # run <label> <command...>
 # compile check must fail and this script must exit NON-ZERO. A pre-flight that
 # cannot fail is the defect it was written to prevent, one level up.
 if [ "${1:-}" = "--selftest" ]; then
-  out=$(GODOT=/nonexistent/godot-does-not-exist bash "${BASH_SOURCE[0]}" 2>&1)
+  out=$(GODOT=/nonexistent/godot-does-not-exist PREFLIGHT_KEEP=0 \
+        bash "${BASH_SOURCE[0]}" 2>&1)
   rc=$?
   if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "PRE-FLIGHT FAILED"; then
     echo "preflight --selftest: ok -- an unusable GODOT makes this script exit $rc"

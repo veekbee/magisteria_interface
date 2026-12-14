@@ -25,6 +25,16 @@ const CONTROL_PASS := "--control-no-failure"
 
 var _failures: Array[String] = []
 var _checks: int = 0
+
+## The pinned total, summed from the pin's own rows, or -1 when the comparison
+## was REFUSED (an unreadable pin, or an `artefacts_seen` mismatch).
+##
+## ⚠ -1 IS NOT ZERO AND MUST NEVER PRINT AS A TOTAL. A refused comparison has no
+## pinned total to report, and printing 0 there would read as "the pin says
+## zero" -- absence rendered as a measurement, which is the shape this file
+## exists to catch. `_fallen_checks` sets it and nothing else does, so the total
+## cannot disagree with the fall list about which pin it came from.
+var _pinned_total: int = -1
 var _scene_root: Node = null
 var _frames: int = 0
 
@@ -650,6 +660,13 @@ func _fallen_checks() -> PackedStringArray:
                 + "regression, so the comparison is refused rather than reported as a fall.")
         return out
     var pinned: Dictionary = (doc as Dictionary).get("counts", {})
+    # ⚠ SET HERE AND NOWHERE ELSE. This is the one point that has already decided
+    # the pin is readable AND comparable -- every refusal above returned before
+    # it. A second reader computing the total somewhere else is how the total and
+    # the fall list come to describe different pins.
+    _pinned_total = 0
+    for k in (pinned as Dictionary):
+        _pinned_total += int((pinned as Dictionary)[k])
     var led := _ledger()
     for name in (pinned as Dictionary):
         var was := int((pinned as Dictionary)[name])
@@ -960,21 +977,46 @@ func _finish() -> void:
     # ⚠ THE EXIT CODE COMES FROM `exit_code_for` AND THE MESSAGES BRANCH BESIDE
     # IT. The branches say WHICH of the three fired; the number does not depend
     # on which branch printed.
+    # ⚠⚠ THE PINNED TOTAL IS FORMATTED ONCE, HERE, ON A PATH EVERY RUN TAKES, AND
+    # APPENDED BELOW BY CONCATENATION. Three of the four verdict branches have
+    # never printed in this tree's history, so a `%` placed inside one of them is
+    # a PREDICTION rather than a tested line -- and a GDScript arity mismatch is a
+    # RUNTIME error that `tools/check_format_specifiers.py` does not catch, since
+    # it reads specifiers and not argument counts. Formatting here means the only
+    # formatting that happens is formatting every run exercises.
+    #
+    # ⚠ A RISE IS REPORTED AND DELIBERATELY NOT RED. `exit_code_for` is untouched:
+    # a rise is the expected result of an artefact carrying more, and reddening it
+    # would make every re-vendor landing wait on a re-pin. The defect this closes
+    # is that the pinned total was never PRINTED, so a rise left no trace at all;
+    # whether it should also red the run is a scope question and not this change's.
+    var pin_note := ""
+    if _pinned_total < 0:
+        pin_note = " (pinned total NOT COMPARED, so this total stands alone)"
+    elif _pinned_total == _checks:
+        pin_note = " (pinned %d, equal)" % _pinned_total
+    elif _checks > _pinned_total:
+        pin_note = (" (pinned %d, so %d MORE ran than the pin declares -- a RISE, which no "
+                % [_pinned_total, _checks - _pinned_total]
+                + "guard reds: re-pin with `bash tools/pin_check_counts.sh` to declare it)")
+    else:
+        pin_note = (" (pinned %d, so %d FEWER ran than the pin declares)"
+                % [_pinned_total, _pinned_total - _checks])
     var code := exit_code_for(_failures.size(), fallen.size(), pin_bad != "")
     if code == 0:
-        print("OK -- %d checks passed" % _checks)
+        print(("OK -- %d checks passed" % _checks) + pin_note)
         quit(code)
     elif _failures.is_empty() and fallen.is_empty():
-        printerr("%d checks passed, and the check pin could not be read, so no row was "
-                % _checks + "enforced")
+        printerr(("%d checks passed, and the check pin could not be read, so no row was "
+                % _checks + "enforced") + pin_note)
         quit(code)
     elif _failures.is_empty():
-        printerr("%d checks passed, and the count fell" % _checks)
+        printerr(("%d checks passed, and the count fell" % _checks) + pin_note)
         quit(code)
     else:
         for f in _failures:
             printerr("FAIL: %s" % f)
-        printerr("%d of %d checks failed" % [_failures.size(), _checks])
+        printerr(("%d of %d checks failed" % [_failures.size(), _checks]) + pin_note)
         quit(code)
 
 

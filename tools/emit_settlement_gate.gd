@@ -62,6 +62,17 @@ func _init() -> void:
                 + "file's header on why it is passed and not typed")
         return
     var commit := str(args[0])
+    # ⚠⚠ THE 2039 SEAM SENTENCE'S FIGURES ARE DERIVED HERE, NOT TYPED INTO IT.
+    # It carried "committed at e6f8488 and measured at 5b52f38" and a literal "20
+    # digests". Both shas were stale and had been for a week -- they were
+    # 375c1da/6151924 on 2026-12-05 and 0ed6bf5/2e55171 by 2026-12-13 -- because
+    # the declaration they describe is RE-EMITTED, so every typed pair restales at
+    # the next emission. Re-typing today's pair would have fixed nothing. Read
+    # BEFORE the output document is built, so the value cannot depend on the order
+    # the document's keys happen to be evaluated in.
+    var band_doc := _doc(BAND_DECL)
+    var band_measured_at := str(band_doc.get("measured_at_commit", ""))
+    var band_digest_n := int((band_doc.get("digests", {}) as Dictionary).size())
     var contract := _doc(CONTRACT)
     var cat := CatalogueContract.load_from()
     if contract.is_empty() or not cat.present:
@@ -398,8 +409,15 @@ func _init() -> void:
                 + "unstated one."),
         "_ga_1503010406_2039_seam_is_read_not_rebuilt": ("That band costs about 500 s to "
                 + "build, so its seam pair is READ from measurements/"
-                + "band_ga-1503010406_2039.json, committed at e6f8488 and measured at "
-                + "5b52f38. That declaration carries 20 digests of its own code closure and "
+                + "band_ga-1503010406_2039.json, measured at "
+                + (band_measured_at if band_measured_at != "" else
+                        "AN UNRECORDED COMMIT -- that declaration carries no "
+                        + "measured_at_commit field, which is itself the finding")
+                + ". Its COMMITTING commit is deliberately not named here: it cannot be "
+                + "known at emission, because this file is committed after it is written "
+                + "(see this emitter's header and §23.1104). That declaration carries "
+                + ("%d digests" % band_digest_n)
+                + " of its own code closure and "
                 + "inputs, and the suite REFUSES it when any has moved. Every other value "
                 + "in condition 2 is measured here, and kerb_m_read is read from the "
                 + "register. ⚠ A digest asserts self-consistency, never provenance: the "
