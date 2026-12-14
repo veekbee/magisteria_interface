@@ -114,7 +114,7 @@
     "test_every_constant_the_slice_reads_is_a_whole_number": 5,
     "test_every_control_the_legend_names_is_reachable_from_a_real_event": 47,
     "test_every_declared_encoding_variant_loads_and_names_rules_this_build_implements": 5,
-    "test_every_dimensionless_footprint_is_an_edge_or_sized_by_rule": 8,
+    "test_every_dimensionless_footprint_is_an_edge_or_sized_by_rule": 10,
     "test_every_first_version_kind_has_a_base_to_draw": 15,
     "test_every_keyed_pixel_joins_to_a_cell": 2,
     "test_every_name_the_recorded_session_contributes_is_ruled_on_the_allow_side": 19,
