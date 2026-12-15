@@ -50,6 +50,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import urllib.error
@@ -258,6 +259,62 @@ def host_state(path: Path, want: str) -> str:
     return "equal" if sha256_file(path) == want else "MISMATCH"
 
 
+def git_tracked(path: Path) -> str:
+    """"tracked", "untracked" or "unknown" -- AND UNKNOWN IS NOT UNTRACKED.
+
+    ⚠ THE THREE-WAY ANSWER IS THE WHOLE POINT. `--refresh` overwrites a staged
+    file, so the question it rests on is "does the repository hold a copy of
+    these bytes". Reading an answer git did not give as "no" would make every
+    environment where git cannot answer -- a plain export of the tree, a broken
+    index, git absent from PATH -- into one where this tool silently overwrites
+    files. 128 means COULD NOT TELL and is treated as tracked, which refuses.
+
+    Exit 1 from `ls-files --error-unmatch` is specifically "no such path in the
+    index". Outside a repository git exits 128 and a bad option 129, so 1 is a
+    narrow enough signal to read as untracked and everything else is not.
+    """
+    try:
+        done = subprocess.run(
+            ("git", "-C", str(ROOT), "ls-files", "--error-unmatch", "--", str(path)),
+            capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if done.returncode == 0:
+        return "tracked"
+    if done.returncode == 1:
+        return "untracked"
+    return "unknown"
+
+
+def refreshable(path: Path, enabled: bool) -> tuple:
+    """(may_replace, the reason) -- the entire policy behind `--refresh`.
+
+    ITS OWN FUNCTION SO IT CAN HAVE A CONTROL, and because the reason is
+    printed either way: a refusal that does not say which of the three cases it
+    is leaves the operator to guess between "I forgot the flag" and "git says
+    the repo owns this file".
+
+    ⚠ IT IS NOT CALLED UNLESS A ROW ACTUALLY MISMATCHES. Without that, a run
+    over the 496-row artefact would invoke git 496 times to answer a question
+    no row had raised -- and an ordinary run of this tool would start shelling
+    out to git, which until this flag it never did.
+    """
+    if not enabled:
+        return False, ("--refresh was not given, and a mismatch is reported "
+                       "rather than repaired by default")
+    state = git_tracked(path)
+    if state == "tracked":
+        return False, ("git tracks this path, so the REPOSITORY is the authority "
+                       "for its bytes and a fetch must not overwrite it -- that "
+                       "is a history question, not a fetching one")
+    if state == "unknown":
+        return False, ("git could not say whether this path is tracked, and an "
+                       "answer git did not give is not permission to overwrite")
+    return True, ("untracked, so under decision 948 the host is the only "
+                  "authority for these bytes and the PIN says what they must "
+                  "hash to")
+
+
 def verify_hosts(rows: list, quiet: bool) -> int:
     """Compare every locally-hosted staged file with its pinned digest. Never writes.
 
@@ -309,11 +366,30 @@ def verify_hosts(rows: list, quiet: bool) -> int:
     return 0
 
 
-def fetch_one(row: dict, timeout: float) -> str:
-    """Returns a one-word outcome; raises SystemExit on a verifiable failure."""
+def fetch_one(row: dict, timeout: float, may_replace: bool = False) -> str:
+    """Returns a one-word outcome; raises SystemExit on a verifiable failure.
+
+    `may_replace` is the whole of what `--refresh` grants, and the CALLER
+    decides it per row -- see `refreshable`. Defaulting it to False keeps every
+    existing caller, including this file's own selftest, at the old behaviour.
+
+    ⚠⚠ A REPLACEMENT NEVER DELETES THE DESTINATION FIRST, AND THAT MAKES THIS
+    STRICTLY SAFER THAN THE MANUAL STEP IT REPLACES. The instruction this flag
+    automates was "delete it and re-run", which has a window where the file is
+    gone and the re-run can then fail -- an unreachable host, a wrong digest --
+    leaving nothing at all. Here the bytes go to a temporary file, must hash to
+    the PIN before anything moves, and then REPLACE the destination in one
+    step. A refresh that fails for any reason leaves the mismatching file
+    exactly as it was, which is a state the checker understands and reports.
+    """
     dest, want = row["path"], row["sha256"]
+    replacing = False
     if dest.exists():
-        return "matches" if sha256_file(dest) == want else "MISMATCH"
+        if sha256_file(dest) == want:
+            return "matches"
+        if not may_replace:
+            return "MISMATCH"
+        replacing = True
     if not row["host"]:
         return "no-host"
     # A destination three directories deep does not exist in a fresh clone.
@@ -345,7 +421,7 @@ def fetch_one(row: dict, timeout: float) -> str:
             f"Nothing was written. The digest is authoritative and the host is not, "
             f"so this is the host being wrong rather than the PIN.")
     tmp.replace(dest)
-    return "fetched"
+    return "refreshed" if replacing else "fetched"
 
 
 def missing_required(rows: list[dict], required: set) -> list[dict]:
@@ -421,6 +497,50 @@ def selftest() -> int:
         if missing_required(rows_list, {here / "PIN"}):
             problems.append("a required row that is PRESENT was reported missing")
 
+        # `--refresh`'S THREE CASES, AND THE MIDDLE ONE IS THE WHOLE REASON THE
+        # POLICY IS A FUNCTION. A file is planted that exists and does NOT hash
+        # to its pin -- the exact state the flag exists for.
+        #
+        # ⚠ TWO OF THESE THREE ARE SILENT WHEN WRONG. A policy that wrongly
+        # permits overwrites a file nobody asked it to touch and the only trace
+        # is bytes that now match; a policy that wrongly refuses just leaves the
+        # old instruction working. Only the refusals are visible, so the
+        # PERMITTING case is asserted too, in both directions.
+        planted = pin.parent / "a" / "one.png"      # exists, empty; the pin wants "aa"*32
+        if fetch_one(rows["a/one.png"], 1.0) != "MISMATCH":
+            problems.append("a planted file that does not hash to its pin was not "
+                            "reported MISMATCH, so the flag's whole premise is wrong")
+        if refreshable(planted, False)[0]:
+            problems.append("a replacement was permitted with --refresh OFF, so the "
+                            "default would silently overwrite")
+        # UNKNOWN: this path is outside the repository, so git cannot answer for
+        # it. The answer must be a refusal and NOT a permission.
+        if refreshable(planted, True)[0]:
+            problems.append("git could not answer for a path outside the repository and "
+                            "that was read as PERMISSION to overwrite -- an unknown "
+                            "answer must refuse")
+        if git_tracked(planted) != "unknown":
+            problems.append("a path outside the repository was classified %r rather than "
+                            "unknown" % git_tracked(planted))
+        # TRACKED: this very file. Must refuse, because the repository holds it.
+        if refreshable(ROOT / "tools" / "fetch_artefacts.py", True)[0]:
+            problems.append("a TRACKED path was permitted for replacement, so a fetch "
+                            "could overwrite a file the repository is the authority for")
+        if git_tracked(ROOT / "tools" / "fetch_artefacts.py") != "tracked":
+            problems.append("this file is not classified as tracked, so the tracked "
+                            "branch is never exercised and the check above proves nothing")
+        # UNTRACKED: a path inside the repository that git does not know. Nothing
+        # is created for this -- the policy does not ask whether a file exists,
+        # which is `fetch_one`'s question, so a name suffices.
+        probe = ROOT / ".fetch-artefacts-selftest-untracked-probe"
+        if git_tracked(probe) != "untracked":
+            problems.append("an untracked path inside the repository was classified %r, "
+                            "so the only PERMITTING branch is never reached and every "
+                            "refusal above would pass vacuously" % git_tracked(probe))
+        if not refreshable(probe, True)[0]:
+            problems.append("an untracked path was REFUSED, so --refresh could never "
+                            "repair the one case it exists for")
+
         # `unlisted_pins` AGAINST A PLANTED PIN, AND ITS CONTROL. A walker that
         # found nothing would pass this check by doing nothing at all, so the
         # positive case is a pin deliberately planted at a path PINS does not
@@ -467,7 +587,11 @@ def selftest() -> int:
     print("  fetch selftest: %s" % ("FAILED" if problems else "host_base, row override and "
                                     "no-host all behave; no URL decides a path; --require "
                                     "reports an absent required row and only that; an "
-                                    "unlisted pin is reported and a listed one is not; the host comparator reports equal, MISMATCH on one byte, and absent"))
+                                    "unlisted pin is reported and a listed one is not; the host comparator reports equal, MISMATCH on one byte, and absent; "
+                                    "a mismatching file is reported MISMATCH, and --refresh is "
+                                    "REFUSED with the flag off, REFUSED for a git-tracked path, "
+                                    "REFUSED when git cannot tell, and PERMITTED only for an "
+                                    "untracked one"))
     return 1 if problems else 0
 
 
@@ -484,6 +608,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="compare every locally-hosted staged file with its pinned "
                          "digest and exit; writes nothing and fetches nothing. The "
                          "restage-in-place check, in under a second.")
+    ap.add_argument("--refresh", action="store_true",
+                    help="replace a staged file that MISMATCHES its PIN, and ONLY "
+                         "where git does not track it. Without this a mismatch is "
+                         "reported and nothing is written. Never deletes first: the "
+                         "replacement is a verified temporary file moved into place, "
+                         "so a failed refresh leaves the old bytes untouched.")
     ap.add_argument("--require", action="append", default=[], metavar="PIN",
                     help="fail unless every fetched row of this pin is present afterwards. "
                          "For a gate, where an absent artefact is a run that did not happen "
@@ -534,13 +664,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             tally[state] = tally.get(state, 0) + 1
             continue
         outcome = fetch_one(r, a.timeout)
+        why = ""
+        # ⚠ THE POLICY IS CONSULTED ONLY ONCE A ROW HAS ACTUALLY MISMATCHED, so
+        # an ordinary run never shells out to git and a 496-row artefact does
+        # not ask a question no row raised. The second `fetch_one` re-hashes
+        # the destination, which costs one hash on a path that is already a
+        # fault being repaired.
+        if outcome == "MISMATCH" and a.refresh:
+            may, why = refreshable(r["path"], True)
+            if may:
+                outcome = fetch_one(r, a.timeout, may_replace=True)
         tally[outcome.split(" ")[0]] = tally.get(outcome.split(" ")[0], 0) + 1
         if not a.quiet or outcome not in ("matches", "fetched"):
             print(f"  {r['name']}: {outcome}")
         if outcome == "MISMATCH":
             failed = True
-            print(f"      present but does not match its PIN. Delete it and re-run; "
-                  f"this tool will not overwrite a file it did not fetch.")
+            print(f"      present but does not match its PIN. Not replaced: "
+                  f"{why or 'the refresh policy was not consulted'}.")
+            print(f"      Delete it and re-run, or pass --refresh where that is "
+                  f"permitted; this tool will not overwrite a file it did not fetch.")
         elif outcome == "no-host":
             print(f"      absent and no host configured in {r['pin'].relative_to(ROOT)}. "
                   f"That is a valid clone -- checks needing it will skip and say so.")
