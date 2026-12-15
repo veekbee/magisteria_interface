@@ -322,6 +322,7 @@ func _initialize() -> void:
     _run(test_the_seat_reproduces_the_contracts_three_seat_cases, "test_the_seat_reproduces_the_contracts_three_seat_cases")
     _run(test_the_four_unexercised_massing_fields_are_constant_in_the_oracle, "test_the_four_unexercised_massing_fields_are_constant_in_the_oracle")
     _run(test_the_massing_folds_route_facts_agree_with_the_check_tiles, "test_the_massing_folds_route_facts_agree_with_the_check_tiles")
+    _run(test_the_real_density_survives_the_fold_and_is_reported, "test_the_real_density_survives_the_fold_and_is_reported")
     _run(test_the_massing_folds_born_agrees_with_the_check_tiles, "test_the_massing_folds_born_agrees_with_the_check_tiles")
     _run(test_the_dressing_loader_is_not_hard_coded_to_one_city, "test_the_dressing_loader_is_not_hard_coded_to_one_city")
     _run(test_the_numeric_comparator_refuses_a_real_difference, "test_the_numeric_comparator_refuses_a_real_difference")
@@ -3667,10 +3668,20 @@ func test_the_unexercised_fold_branches_do_what_the_rules_say() -> void:
     """THE FOUR BRANCHES THE COMMITTED DRESSING NEVER REACHES, on rows built
     here by hand.
 
-    `cleared`, `renewed` and `sink_designated` appear ZERO times in this
-    dressing's 49,929 tile rows, and no features or routes row carries
-    `removed`. So the reference comparison -- which is otherwise the whole of
-    W2's evidence -- says nothing whatever about them.
+    `cleared`, `renewed` and `sink_designated` appear ZERO times in ANY reachable
+    dressing, and no features or routes row carries `removed`. So the reference
+    comparison -- which is otherwise the whole of W2's evidence -- says nothing
+    whatever about them.
+
+    ⚠ RE-MEASURED 2026-12-13 ACROSS ALL THREE REACHABLE DRESSINGS, and the old
+    wording is why it had to be. It read "this dressing's 49,929 tile rows": a
+    figure that NAMES NO CITY, so it could not be repaired by re-measuring one.
+    Six event types in each dressing and none of those three among them --
+    72,471 rows in `da6-compact`, 75,018 in `ga-1503010406`, 785 in
+    `ga-1504000507`. The 49,929 was a single undated count from `3644b80`'s
+    window, before §25 backlog 877 regrew both `ga-*` dressings on catalogue v4.
+    The CLAIM was and remains true; it was the population that was unstated.
+    §25 backlog 884.
 
     THIS TEST STOPS THEM BEING SILENTLY WRONG. IT CANNOT MAKE THEM RIGHT. Its
     expectations come from the rules as written, not from any committed
@@ -21468,6 +21479,90 @@ func test_the_massing_folds_route_facts_agree_with_the_check_tiles() -> void:
             + "street_through on %d; route_corners differs on %d of %d determinable, with %d "
                     % [bad_through, bad_corners, compared, undeterminable]
             + "excluded at patch boundaries, which should now be 0 (§25 backlog 794 landed)")
+
+
+func test_the_real_density_survives_the_fold_and_is_reported() -> void:
+    """The ground city's OWN `density_per_km2`, which until now reached only a pixel.
+
+    ⚠ WHY THIS EXISTS, AND IT IS THE FIXTURE DEFECT IN ITS PUREST FORM. Twelve
+    places in this suite set `density_per_km2`, and every one of them INVENTS
+    the value -- 1.0, 50.0, 100.0, 500.0, 900.0 -- so they prove the shading
+    arithmetic and say nothing whatever about the field ARRIVING. The only
+    consumer of the real value is `DressingDraw`'s tile colour, where it is
+    divided by the reference and becomes a hue. So if the fold ever dropped the
+    field or zeroed it, every tile would shade at its base colour, the city
+    would look entirely plausible, and NO GATE WOULD SAY A WORD. Decision 2369
+    filed exactly that as an owner item -- the real density reaches neither a
+    print nor a check. This is both.
+
+    ⚠⚠ IT ASSERTS STRUCTURE AND PRINTS QUANTITY, and the split is deliberate.
+    A folded COUNT cannot be asserted here without re-deriving the carry rule,
+    and a correct replica of the thing under test is worse than no test at all.
+    What can be asserted without replicating anything is that the field
+    survives, and that every value present came from the dressing rather than
+    from arithmetic -- a CARRY is exact, so exact equality is the right test and
+    a computed value would betray itself. The distribution is PRINTED rather
+    than pinned because the artefact may legitimately be regrown, and the class
+    list is printed rather than checked because a non-residential class gaining
+    a density upstream is a legitimate change this gate must not refuse.
+    """
+    if not FileAccess.file_exists(GROUND_CITY + "tiles.jsonl"):
+        print("real density: SKIPPED -- the ground city's rows are not fetched")
+        return
+    var rows := DressingFold.read_rows(GROUND_CITY + "tiles.jsonl")
+    check(rows.size() > 50000, "only %d rows were read from the ground city, so the real "
+            % rows.size() + "density is being judged against a truncated dressing")
+
+    # EVERY DENSITY THE ARTEFACT ITSELF CARRIES, so a value the fold computed
+    # rather than carried has nowhere to hide.
+    var from_rows := {}
+    for r: Dictionary in rows:
+        if r.has("density_per_km2") and r["density_per_km2"] != null:
+            from_rows[float(r["density_per_km2"])] = true
+
+    var fold := DressingFold.fold(rows, 2039)
+    var nonzero := 0
+    var zeroed := 0
+    var classes_with := {}
+    var invented := ""
+    var top := 0.0
+    for key in fold:
+        var s: Dictionary = fold[key]
+        if s["class"] == null:
+            continue
+        var raw = s.get("density_per_km2")
+        if raw == null:
+            continue
+        var v := float(raw)
+        if v > 0.0:
+            nonzero += 1
+            classes_with[str(s["class"])] = true
+            if v > top:
+                top = v
+            if invented == "" and not from_rows.has(v):
+                invented = "tile %s carries %.6f, which no row of the dressing carries" % [
+                        str(key), v]
+        else:
+            zeroed += 1
+
+    check(nonzero > 0, ("not one of the %d folded states carries a non-zero density, so the "
+                    % fold.size())
+            + "field did not survive the fold. Every tile would shade at its base colour and "
+            + "the city would still look plausible, which is why this is a check and not an eye")
+    check(invented == "", "the fold produced a density the dressing does not carry, so it was "
+            + "computed where it should have been carried: " + invented)
+
+    # FIGURES, NOT A VERDICT. The print next door earned that rule: a line that
+    # states its own conclusion is prose overclaiming the code, in the gate's
+    # own output, where a reader is most likely to trust it.
+    var names := PackedStringArray()
+    for c in classes_with:
+        names.append(str(c))
+    names.sort()
+    print("real density at 2039: %d folded states carry a non-zero density and %d carry zero, "
+                    % [nonzero, zeroed]
+            + "highest %.3f per km2, over %d distinct values in the dressing; carried by: %s"
+                    % [top, from_rows.size(), ", ".join(names)])
 
 
 func test_the_massing_folds_born_agrees_with_the_check_tiles() -> void:
