@@ -256,16 +256,16 @@
     "res://src/dressing/city_ground.gd": "sha256:4e999d159bbfc4bf0e7937e9e8663ff864ee6d44c871697da9b5f4d735ebe869",
     "res://src/dressing/city_surface.gd": "sha256:4fa939b9f89276ae50bbbdcd14f60a55d44ba9cb66bdcc524acb31e47bfa45a1",
     "res://src/dressing/dem_clip.gd": "sha256:e3c1deba60434913f47cd3507543e797ac533634888681102c6ff38a2ee5886a",
-    "res://src/dressing/dressing_centres.gd": "sha256:b0b607d4084821029af2d3937cee077ebe52444ec0d3fe986858735e1d0e722d",
-    "res://src/dressing/dressing_fold.gd": "sha256:c3ee0c29148ab059146c8e376282ededd73f1a962167bfc1ef7e2f7053eada27",
-    "res://src/dressing/massing_city.gd": "sha256:fbe057561b110b6a674eeeb916424b9492b2619aea67b2789f32f2aa1021507e",
+    "res://src/dressing/dressing_centres.gd": "sha256:7bf1a54f493b5fdc1343d9936799163b3da76032a1106c71fa2dc4431019f481",
+    "res://src/dressing/dressing_fold.gd": "sha256:ba224e6fad3dc4f3ee3df6158220c7c8301df3aad9a8a3956180a01979e4a0ba",
+    "res://src/dressing/massing_city.gd": "sha256:972c7cb54d03573ea636ba1eb2de3272a9dad77342d1d29cc1123a983105f653",
     "res://src/dressing/seam_blend.gd": "sha256:5fb053f97819226b2387ee6865be3abe13b4b2c87845fcc71d758354a9d0a35a",
     "res://src/terrain/detail_field.gd": "sha256:a26ab64d667777308cfb5c1c6308563a79e6e789c3c0cdacd39ae5ebba63054d",
     "res://src/terrain/heightfield.gd": "sha256:7dbd46ee312b89a609ebfe9f9ed4bd795b01d8f1e70d4ee78f0506be4d4cabfc",
     "res://src/terrain/pyramid_field.gd": "sha256:1fe146c506f73b084ac607064c9e29f89abb7dccc4de1af347d777ae18a00c43",
     "res://src/terrain/tile_pyramid.gd": "sha256:38961c095f4298de2cfa7e21c1f39189d56452a8c1020f9f5ebfadb9c624b5c0"
   },
-  "measured_at_commit": "2e55171",
+  "measured_at_commit": "e97e659",
   "vertical_exaggeration": 1.0,
   "year": 2039
 }
