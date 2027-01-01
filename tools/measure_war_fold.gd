@@ -24,8 +24,11 @@ extends SceneTree
 ## Usage (the dressing id is the one argument):
 ##   godot --headless --quiet -s tools/measure_war_fold.gd -- ga-1504000507
 
-const WAR_DIR := "res://assets/war/4c9fa8d461174ddf/"
-const AFT_DIR := "res://assets/aftermath/4c9fa8d461174ddf/"
+## 2369 (e) removed the chain segment from both paths: the rows now sit directly
+## in the parent, and the chain id is carried by each PIN rather than by a
+## directory name. These two constants are the only place this script names them.
+const WAR_DIR := "res://assets/war/"
+const AFT_DIR := "res://assets/aftermath/"
 
 
 func _initialize() -> void:

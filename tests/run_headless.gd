@@ -839,8 +839,8 @@ func _artefacts_seen() -> Dictionary:
         # to be a state this dictionary can express -- in that state the fold can
         # read a tile's damage and not its decay, which is a different look
         # rather than a smaller one.
-        "war_rows": _pin_first_file_present("res://assets/war/4c9fa8d461174ddf/"),
-        "aftermath_rows": _pin_first_file_present("res://assets/aftermath/4c9fa8d461174ddf/"),
+        "war_rows": _pin_first_file_present("res://assets/war/"),
+        "aftermath_rows": _pin_first_file_present("res://assets/aftermath/"),
     }
 
 
@@ -30952,8 +30952,8 @@ func test_the_citys_ground_in_the_running_scene_lands_on_the_terrain() -> void:
 # §25 backlogs 826 and 831: the war's and the aftermath's rows
 # --------------------------------------------------------------------------
 
-const WAR_DIR := "res://assets/war/4c9fa8d461174ddf/"
-const AFT_DIR := "res://assets/aftermath/4c9fa8d461174ddf/"
+const WAR_DIR := "res://assets/war/"
+const AFT_DIR := "res://assets/aftermath/"
 const WAR_DOC := WAR_DIR + "war.json"
 
 

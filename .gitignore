@@ -314,11 +314,21 @@ assets/fixture/fixture_client.bin
 #
 # SAME LEVEL RULE as every block above: the pattern ends at the directory that
 # HOLDS the files, because git cannot re-include a file whose parent directory
-# is excluded, and `/assets/war/**` would take this pin out with the bytes --
-# and a clone with no pin cannot fetch them or even say what is missing.
-/assets/war/4c9fa8d461174ddf/**
-!/assets/war/4c9fa8d461174ddf/PIN
-!/assets/war/4c9fa8d461174ddf/.gdignore
+# is excluded -- and a clone with no pin cannot fetch the bytes or even say what
+# is missing.
+#
+# THE CHAIN SEGMENT IS GONE FROM THIS PATH (2369 (e)): the rows now sit directly
+# in `/assets/war/`, so the directory that HOLDS them is `/assets/war/` itself
+# and that is where the pattern ends. The sentence this block used to carry --
+# that `/assets/war/**` "would take this pin out with the bytes" -- was true
+# only while the pin lived one level deeper. It does not hold now: `**` matches
+# DESCENDANTS of `assets/war`, never `assets/war` itself, so the pin and the
+# `.gdignore` are DIRECT CHILDREN of a directory that is not excluded and can
+# still be re-included. The rule is unchanged; only the level it lands on moved.
+# Checked with `git check-ignore -v`, not assumed -- see the control below.
+/assets/war/**
+!/assets/war/PIN
+!/assets/war/.gdignore
 
 # THE AFTERMATH'S ROWS, on the same footing and in a SEPARATE directory with a
 # SEPARATE pin, deliberately: the two are different generators with different
@@ -333,6 +343,7 @@ assets/fixture/fixture_client.bin
 # file while pinning its digest is a change to the artefact being pinned, and
 # the staging step must not be the place a name is decided. Two directories
 # cost two pins; a rename costs the ability to say the bytes are the source's.
-/assets/aftermath/4c9fa8d461174ddf/**
-!/assets/aftermath/4c9fa8d461174ddf/PIN
-!/assets/aftermath/4c9fa8d461174ddf/.gdignore
+# Same level, same reason, same chain segment removed by 2369 (e).
+/assets/aftermath/**
+!/assets/aftermath/PIN
+!/assets/aftermath/.gdignore

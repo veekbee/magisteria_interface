@@ -85,8 +85,8 @@ const FOLDS_WAR_ROWS := true
 ## ⚠ TWO DIRECTORIES BECAUSE THEY ARE TWO ARTEFACTS WITH TWO LIFECYCLES, and
 ## `WarFold.held_log` is the one place their order is decided (decision 2168).
 ## Nothing here concatenates them.
-const WAR_TILES := "res://assets/war/4c9fa8d461174ddf/"
-const AFTERMATH_TILES := "res://assets/aftermath/4c9fa8d461174ddf/"
+const WAR_TILES := "res://assets/war/"
+const AFTERMATH_TILES := "res://assets/aftermath/"
 const CITY_RENDERS := "res://assets/dressing_renders/ga-1503010406/"
 const CITY_DEM := "res://assets/dressing_dem/city/"
 const CONTRACT := "res://assets/dressing_massing/massing_contract.json"
